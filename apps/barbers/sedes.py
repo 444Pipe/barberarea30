@@ -22,6 +22,7 @@ SEDES = {
         'nombre': 'Restrepo',
         'direccion': 'C.C. Sunrise, Local 114 · Piso 1, Restrepo',
         'caja': True,
+        'logo': 'images/logos/sede_restrepo.webp',
     },
     SEDE_CUMARAL: {
         'nombre': 'Cumaral',
@@ -29,6 +30,8 @@ SEDES = {
         # página de reserva dicen solo "Sede Cumaral".
         'direccion': '',
         'caja': False,
+        # Cumaral tiene su propio logo ("Área 30 MS Urban").
+        'logo': 'images/logos/sede_cumaral.webp',
     },
 }
 
@@ -55,11 +58,25 @@ def sede_usa_caja(slug):
     return SEDES.get(slug, SEDES[SEDE_PRINCIPAL])['caja']
 
 
+def sede_logo_url(slug):
+    """URL del logo de la sede (cada una tiene el suyo), o '' si no tiene."""
+    path = SEDES.get(slug, {}).get('logo')
+    if not path:
+        return ''
+    from django.conf import settings
+    from django.templatetags.static import static
+    try:
+        return static(path)
+    except ValueError:
+        # Almacenamiento con manifiesto sin collectstatic (pruebas, arranque en frío).
+        return settings.STATIC_URL + path
+
+
 def sedes_json(slugs=None):
     """Lista de sedes para el front, en el orden de SEDES."""
     return [
         {'slug': slug, 'nombre': info['nombre'], 'direccion': info['direccion'],
-         'caja': info['caja']}
+         'caja': info['caja'], 'logo': sede_logo_url(slug)}
         for slug, info in SEDES.items()
         if slugs is None or slug in slugs
     ]

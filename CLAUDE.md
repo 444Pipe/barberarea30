@@ -132,6 +132,7 @@ La sede vive en el barbero (`Barber.sede`, por defecto `restrepo`); **una reserv
   - **"Frank" solo existe en la sede con caja**: `Barber.is_frank` y `get_frank_barber()` exigen sede con caja, así un "Franklin" de Cumaral no hereda los turnos de 2 h ni el pago diario.
   - Liquidar pago (`pay_barber_view`), vales e **insumos de inventario** (`register_consumables_view`) rechazan barberos/citas de Cumaral.
   - Clientes: las visitas cuentan en cualquier sede, pero **"gastado" suma solo citas de sedes con caja**.
+- **Cada sede tiene su logo** (dueño, nov-2026): Restrepo el de siempre, Cumaral "Área 30 MS Urban". Ruta en `SEDES[...]['logo']` (versiones livianas en `static/images/logos/sede_*.webp`; el original de Cumaral es `logo sede cumaral.jpeg`); `sedes_json` lo manda como `logo` y lo pintan las tarjetas de sede de `/reservar/` y el selector de `/services/`. El menú de arriba sigue con el logo de Restrepo.
 - Panel: en Barberos, pestañas por sede y campo Sede en la ficha (tope de 8 barberos **por sede**); en Reservas, filtro de sede y etiqueta en las citas de Cumaral.
 - Pendiente: la dirección de Cumaral (vacía en `sedes.py`; los correos dicen "Sede Cumaral"). Decisiones del dueño (nov-2026): **los mismos administradores manejan Cumaral** (no crear un rol limitado a esa sede) y **los horarios son iguales a los de Restrepo** — mismo horario semanal por defecto y `BlockedDate` (cierres y horario especial) uno solo para todo el club, no por sede. Pruebas: `SedesTests`.
 

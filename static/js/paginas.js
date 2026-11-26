@@ -41,6 +41,7 @@
     box.innerHTML = items.map(function (it) {
       return '<button type="button" class="pg-chip" data-key="' + esc(it.key) + '" aria-pressed="' + (it.key === current) + '"' +
         (it.dot ? ' style="--dot:' + it.dot + '"' : '') + '>' + (it.dot ? '<i aria-hidden="true"></i>' : '') +
+        (it.img ? '<img src="' + esc(it.img) + '" alt="" width="28" height="28" loading="lazy" data-sede-logo="' + esc(it.key) + '">' : '') +
         esc(it.label) + (it.n != null ? ' <small>' + it.n + '</small>' : '') + '</button>';
     }).join('');
     box.onclick = function (e) {
@@ -149,7 +150,7 @@
         else if (sedes.length === 1) sede = sedes[0].slug;
         if (sedeBar && sedes.length > 1) {
           sedeBar.hidden = false;
-          chips(sedeBar, sedes.map(function (x) { return { key: x.slug, label: 'Sede ' + x.nombre }; }), sede, function (key) {
+          chips(sedeBar, sedes.map(function (x) { return { key: x.slug, label: 'Sede ' + x.nombre, img: x.logo }; }), sede, function (key) {
             sede = key; current = 'todos';
             history.replaceState(null, '', location.pathname + '?sede=' + key);
             draw();

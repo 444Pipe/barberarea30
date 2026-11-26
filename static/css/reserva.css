@@ -107,7 +107,14 @@
 .rsv-sede { display: grid; gap: 12px; }
 .rsv-sede-t { margin: 0; font-family: var(--a30-display); font-weight: 600; font-size: 20px; color: #fff; }
 .rsv-sedes { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rsv-sede-opt { display: grid; gap: 3px; text-align: left; min-width: 0; min-height: 68px; align-content: center; border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 12px 15px; transition: border-color 0.2s ease, background-color 0.2s ease; }
+/* Cada tarjeta lleva el logo de su sede: arriba en celular, a la izquierda en pantallas anchas */
+.rsv-sede-logo { flex: none; width: 60px; height: 60px; object-fit: contain; }
+.rsv-sede-logo[data-sede-logo="cumaral"] { border-radius: 50%; }
+.rsv-sede-txt { display: grid; gap: 3px; min-width: 0; }
+.rsv-picked-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rsv-picked-main .rsv-sede-logo { width: 44px; height: 44px; }
+.rsv-sede-opt { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; text-align: left; min-width: 0; min-height: 68px; border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 12px 15px; transition: border-color 0.2s ease, background-color 0.2s ease; }
+@media (min-width: 640px) { .rsv-sede-opt { flex-direction: row; align-items: center; gap: 16px; } .rsv-sede-logo { width: 68px; height: 68px; } }
 .rsv-sede-opt b { font-family: var(--a30-display); font-weight: 600; font-size: 19px; line-height: 1.2; color: #fff; }
 .rsv-sede-opt small { font-size: 12px; line-height: 1.35; color: var(--rsv-muted); }
 .rsv-sede-opt:hover { border-color: var(--a30-gold); }

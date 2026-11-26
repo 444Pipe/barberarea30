@@ -333,6 +333,12 @@
     renderSede(); renderAgain(); renderServices(); renderDays(); renderSlots(); renderBarbers(); renderSummary();
   }
 
+  // Cada sede tiene su propio logo (lo manda el servidor en `sedes[].logo`).
+  function sedeLogo(s) {
+    return s.logo ? '<img class="rsv-sede-logo" data-sede-logo="' + esc(s.slug) + '" src="' + esc(s.logo) +
+      '" alt="" width="64" height="64" loading="lazy" decoding="async">' : '';
+  }
+
   function renderSede() {
     if (!el.sede) return;
     el.sede.hidden = !multiSede();
@@ -340,15 +346,15 @@
     var cur = S.sede ? sedeBySlug(S.sede) : null;
     if (cur && !S.sedeOpen) {
       el.sedeBox.innerHTML =
-        '<div class="rsv-picked"><div><b>Sede ' + esc(cur.nombre) + '</b>' +
-        (cur.direccion ? '<small>' + esc(cur.direccion) + '</small>' : '') + '</div>' +
+        '<div class="rsv-picked"><div class="rsv-picked-main">' + sedeLogo(cur) + '<div><b>Sede ' + esc(cur.nombre) + '</b>' +
+        (cur.direccion ? '<small>' + esc(cur.direccion) + '</small>' : '') + '</div></div>' +
         '<button type="button" class="rsv-link" data-act="sede-change">Cambiar</button></div>';
       return;
     }
     el.sedeBox.innerHTML = '<div class="rsv-sedes" role="group" aria-label="Sedes">' + S.sedes.map(function (s) {
       return '<button type="button" class="rsv-sede-opt" data-sede="' + esc(s.slug) + '" aria-pressed="' +
-        (S.sede === s.slug) + '"><b>' + esc(s.nombre) + '</b><small>' + esc(s.direccion || 'Meta') + '</small>' +
-        (ESTILO[s.slug] ? '<i>' + ESTILO[s.slug] + '</i>' : '') + '</button>';
+        (S.sede === s.slug) + '">' + sedeLogo(s) + '<span class="rsv-sede-txt"><b>' + esc(s.nombre) + '</b><small>' +
+        esc(s.direccion || 'Meta') + '</small>' + (ESTILO[s.slug] ? '<i>' + ESTILO[s.slug] + '</i>' : '') + '</span></button>';
     }).join('') + '</div>';
   }
 
