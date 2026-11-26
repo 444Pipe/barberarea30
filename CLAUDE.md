@@ -217,7 +217,7 @@ El asistente de 4 pasos de `/booking/` ya no existe. La reserva es una **página
 - **Orden:** las secciones del inicio van numeradas (01, 02…) con un contador CSS en `.in-home > .in-sec`, todos los encabezados van alineados a la izquierda (`.in-head.is-split`, con el enlace o los botones a la derecha) y la fila del equipo reparte las columnas según cuántos barberos haya.
 - La barra del hero muestra la **próxima hora libre real** (mismas APIs que `/reservar/`, para el primer servicio destacado). Si falla, se queda en "Reserva en línea": nunca inventa una hora.
 - El **horario está escrito una sola vez**, en la tabla `#in-hours` de "Visítanos" (`data-dow` = días de la semana, 0 = domingo). `inicio.js` marca la fila de hoy y la copia al hero. Si cambia el horario, se cambia ahí.
-- El menú de escritorio aparece desde `lg` (1024px); en tablet se usa el menú de celular. En celular hay una barra "Reservar cita" fija que aparece al pasar el hero y deja libre la esquina del botón flotante de redes.
+- El menú de escritorio aparece desde `lg` (1024px); en tablet se usa el menú de celular. En celular hay una barra "Reservar cita" fija que aparece al pasar el hero y deja libre la esquina del botón flotante de redes. Mientras está oculta va con `opacity: 0` + `visibility: hidden`, **no** corrida bajo el borde con `translateY`: en iPhone (Safari 26) la página se dibuja detrás de la barra flotante del navegador y lo "escondido" ahí abajo se ve como una mancha dorada.
 
 ### Páginas interiores del sitio público (nov-2026): `/services/`, `/profesionales/`, `/gallery/`
 

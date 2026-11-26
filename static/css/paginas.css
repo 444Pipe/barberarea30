@@ -61,7 +61,10 @@
 .pg-empty-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
 
 /* ── Catálogo de servicios ── */
-.pg-svcs { display: grid; gap: 14px; }
+/* minmax(0, 1fr): sin esto la tarjeta crecía con su contenido y en pantallas de 320px la página se salía de lado */
+.pg-svcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pg-svc-top, .pg-svc-foot { flex-wrap: wrap; }
+.pg-svc h2 { overflow-wrap: anywhere; }
 .pg-svc { --tier: var(--a30-cream); display: flex; flex-direction: column; gap: 18px; padding: 24px 22px 22px; background: var(--a30-panel); border: 1px solid var(--in-edge); border-top: 2px solid var(--tier); transition: border-color 0.2s ease, background-color 0.2s ease; }
 .pg-svc.is-silver { --tier: #c9ced6; }
 .pg-svc.is-gold { --tier: var(--a30-gold); }
