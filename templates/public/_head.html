@@ -1,0 +1,41 @@
+{% load static %}{# <head> común de las páginas públicas de estilo sobrio. Cada página pone su <title> y su descripción antes de incluirlo. #}
+  <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+  <link rel="icon" type="image/png" sizes="512x512" href="{% static 'images/favicon30.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'images/favicon30.png' %}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c0a07">
+
+  <!-- Google Fonts: Playfair Display, Montserrat & Italianno (script del hero) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Italianno&family=Montserrat:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS (menú superior y utilidades) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            gold: { DEFAULT: '#C9A24A', dark: '#A8802F', light: '#ECD48E' },
+            jet: { DEFAULT: '#0C0A07', card: '#14110C', lighter: '#1D1912' },
+            smoke: '#EFE7D6'
+          },
+          fontFamily: {
+            sans: ['Montserrat', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+  <link rel="stylesheet" href="{% static 'css/animations.css' %}">
+  <!-- Estilo sobrio: inicio.css (base y piezas comunes) + paginas.css (páginas interiores) -->
+  <link rel="stylesheet" href="{% static 'css/inicio.css' %}">
+  <link rel="stylesheet" href="{% static 'css/paginas.css' %}">
+  <link rel="stylesheet" href="{% static 'css/letrero.css' %}">
+  <!-- Tema por sede: Restrepo elegante (base) / Cumaral urbano. Lo activa paginas.js con <html data-sede> -->
+  <link rel="stylesheet" href="{% static 'css/tema_sede.css' %}">

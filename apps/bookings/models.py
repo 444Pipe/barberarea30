@@ -124,6 +124,29 @@ class Booking(models.Model):
                         raise ValidationError(err)
 
     @property
+    def sede(self):
+        """Sede de la reserva = la de su barbero (sin barbero → la principal)."""
+        from apps.barbers.sedes import SEDE_PRINCIPAL
+        return self.barber.sede if self.barber else SEDE_PRINCIPAL
+
+    @property
+    def sede_label(self):
+        from apps.barbers.sedes import sede_nombre
+        return sede_nombre(self.sede)
+
+    @property
+    def sede_direccion(self):
+        from apps.barbers.sedes import SEDES
+        return SEDES[self.sede]['direccion'] if self.sede in SEDES else ''
+
+    @property
+    def uses_cashflow(self):
+        """¿Esta cita se cobra en caja? Las de una sede sin caja (Cumaral) no:
+        son solo agenda y se cierran con "Atendida", sin venta ni comisión."""
+        from apps.barbers.sedes import sede_usa_caja
+        return sede_usa_caja(self.sede)
+
+    @property
     def phone_digits(self):
         """Teléfono del cliente solo con dígitos, con 57 si es un celular local
         de 10 dígitos. Para armar enlaces tel:+… y wa.me/… en las plantillas."""

@@ -94,6 +94,13 @@
       {% else %}
       <input type="hidden" id="filter-barber" value="">
       {% endif %}
+      {# Filtro de sede: aparece cuando ya hay barberos en más de una sede #}
+      {% if not only_my_bookings and sedes|length > 1 and user_role != 'barber' %}
+      <select id="filter-sede" onchange="loadBookings()" class="admin-select" aria-label="Sede">
+        <option value="">Todas las sedes</option>
+        {% for s in sedes %}<option value="{{ s.slug }}">Sede {{ s.nombre }}</option>{% endfor %}
+      </select>
+      {% endif %}
       <select id="filter-status" onchange="loadBookings()" class="admin-select">
         <option value="">Todos los estados</option>
         <option value="pending">Pendiente</option>
@@ -369,15 +376,21 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     fetch('/api/barbers/').then(r => r.json()).then(barbers => {
       const sel = document.getElementById('filter-barber');
       if (sel && sel.tagName === 'SELECT') {
+        const multi = new Set(barbers.map(b => b.sede)).size > 1;
         barbers.forEach(b => {
           const opt = document.createElement('option');
-          opt.value = b.id; opt.textContent = b.display_name;
+          opt.value = b.id; opt.textContent = multi ? `${b.display_name} · ${b.sede_label}` : b.display_name;
           sel.appendChild(opt);
         });
       }
     });
     loadBookings();
   });
+
+  function sedeFilterValue() {
+    const el = document.getElementById('filter-sede');
+    return el ? el.value : '';
+  }
 
   function debounceSearch() {
     clearTimeout(searchTimeout);
@@ -397,6 +410,7 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     if (dateFrom) params.set('date_from', dateFrom);
     if (dateTo) params.set('date_to', dateTo);
     if (search) params.set('search', search);
+    if (sedeFilterValue()) params.set('sede', sedeFilterValue());
 
     fetch('/api/admin/bookings/?' + params.toString())
       .then(r => r.json())
@@ -471,6 +485,7 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
           <span class="w-2 h-2 rounded-full" style="background: ${escAttr(b.barber_color || '#D4AF37')}"></span>
           <span class="text-smoke/80">${esc(b.barber_name || '')}</span>
         </span>
+        ${b.uses_cashflow === false ? `<div class="mt-1"><span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 uppercase tracking-wider">Sede ${esc(b.sede_label || '')}</span></div>` : ''}
       </td>
       <td class="px-4 py-3 text-smoke/60">${b.date}</td>
       <td class="px-4 py-3 text-smoke/60">${formatTime12(b.time)}</td>
@@ -478,12 +493,17 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
       <td class="px-4 py-3">${statusBadge[b.status] || statusBadge.pending}</td>
       <td class="px-4 py-3">
         <div class="flex flex-col gap-1.5 items-start">
-          ${b.status !== 'completed' && b.status !== 'cancelled' ? `
+          ${b.status !== 'completed' && b.status !== 'cancelled' ? (b.uses_cashflow === false ? `
+            <button onclick="markAttended(${b.id})" title="Sede sin caja: se cierra sin cobro"
+              class="w-full px-3 py-1.5 bg-violet-600/20 text-violet-300 border border-violet-500/30 rounded text-[0.6rem] hover:bg-violet-600/40 transition-colors font-bold tracking-wider">
+              ✓ ATENDIDA
+            </button>
+          ` : `
             <button onclick="openCheckout(${b.id})"
               class="w-full px-3 py-1.5 bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 rounded text-[0.6rem] hover:bg-emerald-600/40 transition-colors font-bold tracking-wider">
               💰 COBRAR
             </button>
-          ` : ''}
+          `) : ''}
           <!-- Dropdown de acciones secundarias -->
           <div class="relative w-full">
             <button onclick="toggleActionsMenu(this)"
@@ -584,6 +604,24 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     .catch(() => alert('Error de conexión al cambiar el estado.'));
   }
 
+  // Citas de una sede sin caja (Cumaral): se cierran sin cobro. No crea venta
+  // ni comisión; el servidor rechaza esto para las citas de Restrepo.
+  function markAttended(id) {
+    const b = (window.__bookingsById && window.__bookingsById[id]) || {};
+    if (!confirm(`¿Marcar como atendida la cita de ${b.client_name || 'este cliente'}? No se registra ningún cobro en caja.`)) return;
+    fetch(`/api/admin/bookings/${id}/attend/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRF() },
+      body: '{}'
+    })
+    .then(r => r.json().then(d => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (ok && !d.error) loadBookings();
+      else alert(d.error || 'No se pudo marcar la cita como atendida.');
+    })
+    .catch(() => alert('Error de conexión.'));
+  }
+
   function cancelBookingRow(id, name) {
     if (!confirm(`¿Cancelar la reserva de ${name}? El barbero quedará con ese horario libre.`)) return;
     fetch(`/api/admin/bookings/${id}/`, {
@@ -610,6 +648,7 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     if (status) params.set('status', status);
     if (dateFrom) params.set('date_from', dateFrom);
     if (dateTo) params.set('date_to', dateTo);
+    if (sedeFilterValue()) params.set('sede', sedeFilterValue());
     window.open('/api/admin/bookings/export/?' + params.toString());
   }
 
@@ -900,14 +939,19 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     document.getElementById('walkin-time').value = localISOTime.split('T')[1].substring(0, 5);
 
     if (document.getElementById('walkin-service').options.length <= 1) {
-      fetch('/api/servicios-nativos/')
+      // Cada sede tiene su carta: se listan todas agrupadas por sede. El servicio
+      // decide la sede ("Cualquier barbero" reparte entre los de esa sede) y el
+      // servidor rechaza un servicio con un barbero de otra sede.
+      fetch('/api/servicios-nativos/?sede=todas')
         .then(r => r.json())
         .then(data => {
           const sel = document.getElementById('walkin-service');
-          sel.innerHTML = '<option value="">Seleccione un servicio...</option>';
-          data.servicios.forEach(s => {
-            sel.innerHTML += `<option value="${s.id}" data-price="${s.price}">${s.name} - $${parseInt(s.price).toLocaleString('es-CO')}</option>`;
-          });
+          const sedes = [...new Set(data.servicios.map(s => s.sede))];
+          const nombre = slug => slug.charAt(0).toUpperCase() + slug.slice(1);
+          const opt = s => `<option value="${s.id}" data-price="${s.price}" data-sede="${esc(s.sede)}">${esc(s.name)} - $${parseInt(s.price).toLocaleString('es-CO')}</option>`;
+          sel.innerHTML = '<option value="">Seleccione un servicio...</option>' + (sedes.length > 1
+            ? sedes.map(sd => `<optgroup label="Sede ${esc(nombre(sd))}">${data.servicios.filter(s => s.sede === sd).map(opt).join('')}</optgroup>`).join('')
+            : data.servicios.map(opt).join(''));
         });
     }
 
@@ -916,9 +960,11 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
         .then(r => r.json())
         .then(barbers => {
           const sel = document.getElementById('walkin-barber');
-          sel.innerHTML = '<option value="any">Cualquier Barbero Disponible</option>';
+          // "Cualquiera" reparte entre los barberos de la sede del servicio elegido.
+          const multi = new Set(barbers.map(b => b.sede)).size > 1;
+          sel.innerHTML = `<option value="any">Cualquier Barbero Disponible${multi ? ' (de la sede del servicio)' : ''}</option>`;
           barbers.forEach(b => {
-            sel.innerHTML += `<option value="${b.id}">${b.display_name || b.nombre}</option>`;
+            sel.innerHTML += `<option value="${b.id}">${esc(b.display_name || b.nombre)}${multi ? ' · ' + esc(b.sede_label) : ''}</option>`;
           });
         });
     }
@@ -1190,10 +1236,11 @@ function _loadEditBarbers(currentBarberId) {
     .then(r => r.json())
     .then(barbers => {
       sel.innerHTML = '<option value="">Sin asignar</option>';
+      const multi = new Set(barbers.map(b => b.sede)).size > 1;
       barbers.forEach(b => {
         const opt = document.createElement('option');
         opt.value = b.id;
-        opt.textContent = b.display_name;
+        opt.textContent = multi ? `${b.display_name} · ${b.sede_label}` : b.display_name;
         if (String(b.id) === String(currentBarberId)) opt.selected = true;
         sel.appendChild(opt);
       });

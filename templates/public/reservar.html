@@ -14,7 +14,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -38,6 +38,8 @@
   <link rel="stylesheet" href="{% static 'css/animations.css' %}">
   <link rel="stylesheet" href="{% static 'css/letrero.css' %}">
   <link rel="stylesheet" href="{% static 'css/reserva.css' %}">
+  <!-- Tema por sede: Restrepo elegante (base) / Cumaral urbano. Lo activa reserva.js con <html data-sede> -->
+  <link rel="stylesheet" href="{% static 'css/tema_sede.css' %}">
 </head>
 <body class="rsv-page-body bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet">
 
@@ -51,15 +53,27 @@
   </nav>
 
   <header class="rsv-hero">
-    <div class="rsv-stars" aria-hidden="true">★★★★★</div>
     <h1 class="font-serif text-4xl md:text-5xl font-bold text-white">Reserva tu <span class="text-gold italic font-light">cita</span></h1>
-    <p>Elige servicio, día y hora. Todo en esta pantalla.</p>
+    <p>Tres pasos y listo. Todo en esta pantalla.</p>
+    <!-- Indicador de avance: reserva.js marca cada paso (.is-active / .is-done) y al tocarlo baja a ese paso -->
+    <ol class="rsv-prog" id="rsv-prog" aria-label="Pasos de la reserva">
+      <li data-step="svc" class="is-active"><button type="button">Servicio</button></li>
+      <li data-step="when"><button type="button">Día y hora</button></li>
+      <li data-step="data"><button type="button">Tus datos</button></li>
+    </ol>
   </header>
 
   <main class="rsv" id="rsv">
     <div class="rsv-layout" id="rsv-layout">
 
       <div class="rsv-form">
+        <!-- Sede: solo aparece cuando hay barberos activos en más de una (Restrepo / Cumaral).
+             Con una sola sede reserva.js lo deja oculto y nada cambia para el cliente. -->
+        <section class="rsv-sede" id="rsv-sede" aria-labelledby="rsv-sede-t" hidden>
+          <h2 class="rsv-sede-t" id="rsv-sede-t">¿En qué sede te atendemos?</h2>
+          <div id="rsv-sede-box"></div>
+        </section>
+
         <div class="rsv-again" id="rsv-again" hidden>
           <p>Hola, <span id="rsv-again-name"></span>. ¿Lo de siempre?<strong id="rsv-again-what"></strong></p>
           <div class="rsv-again-btns">
@@ -68,42 +82,65 @@
           </div>
         </div>
 
-        <section class="rsv-blk" id="rsv-blk-svc" aria-labelledby="rsv-t-svc">
-          <h2 class="rsv-t" id="rsv-t-svc">Servicio</h2>
-          <div id="rsv-svc-box"><p class="rsv-empty">Cargando servicios…</p></div>
+        <!-- Tres pasos. reserva.js pone .is-active al que toca, .is-done al resuelto (número → visto,
+             resumen en el título) y .is-locked al que aún no toca (plegado, con su aviso). -->
+        <section class="rsv-step is-active" id="rsv-blk-svc" aria-labelledby="rsv-t-svc">
+          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">1</span><span id="rsv-t-svc">Servicio</span></h2>
+          <p class="rsv-lock">Primero elige la sede.</p>
+          <div class="rsv-body"><div class="rsv-body-in">
+            <div id="rsv-svc-box"><p class="rsv-empty">Cargando servicios…</p></div>
+          </div></div>
         </section>
 
-        <section class="rsv-blk" id="rsv-blk-day" aria-labelledby="rsv-t-day">
-          <h2 class="rsv-t" id="rsv-t-day">Día</h2>
-          <div class="rsv-scroll" id="rsv-days"></div>
+        <section class="rsv-step is-locked" id="rsv-blk-when" aria-labelledby="rsv-t-when">
+          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">2</span><span id="rsv-t-when">Día y hora</span><span class="rsv-t-val" id="rsv-v-when"></span></h2>
+          <p class="rsv-lock">Primero elige un servicio.</p>
+          <div class="rsv-body" id="rsv-body-when"><div class="rsv-body-in">
+            <div class="rsv-sub">
+              <h3 class="rsv-sub-t">¿Con quién? <small>Opcional</small></h3>
+              <div class="rsv-scroll" id="rsv-barbers"></div>
+              <!-- Aviso de celular: aparece si hay más barberos de los que caben y se va al deslizar -->
+              <p class="rsv-swipe" id="rsv-barbers-hint" hidden></p>
+            </div>
+            <div class="rsv-sub">
+              <h3 class="rsv-sub-t">Día</h3>
+              <div class="rsv-scroll" id="rsv-days"></div>
+            </div>
+            <div class="rsv-sub">
+              <h3 class="rsv-sub-t">Hora <small id="rsv-time-note"></small></h3>
+              <div class="rsv-slots" id="rsv-slots"></div>
+            </div>
+          </div></div>
         </section>
 
-        <section class="rsv-blk" id="rsv-blk-time" aria-labelledby="rsv-t-time">
-          <h2 class="rsv-t" id="rsv-t-time">Hora <small id="rsv-time-note"></small></h2>
-          <div class="rsv-slots" id="rsv-slots"><p class="rsv-empty">Elige un servicio para ver las horas libres.</p></div>
-        </section>
-
-        <section class="rsv-blk" id="rsv-blk-barber" aria-labelledby="rsv-t-barber">
-          <h2 class="rsv-t" id="rsv-t-barber">Barbero <small>opcional</small></h2>
-          <div class="rsv-scroll" id="rsv-barbers"></div>
-        </section>
-
-        <section class="rsv-blk" id="rsv-blk-data" aria-labelledby="rsv-t-data">
-          <h2 class="rsv-t" id="rsv-t-data">Tus datos <button type="button" class="rsv-link is-quiet" id="rsv-forget" hidden></button></h2>
-          <div class="rsv-fields">
-            <label class="rsv-sr" for="rsv-name">Nombre</label>
-            <input class="rsv-field" id="rsv-name" type="text" autocomplete="name" placeholder="Nombre" maxlength="150">
-            <label class="rsv-sr" for="rsv-phone">WhatsApp</label>
-            <input class="rsv-field" id="rsv-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="WhatsApp" maxlength="20">
-          </div>
-          <button type="button" class="rsv-link" id="rsv-more" aria-expanded="false" aria-controls="rsv-extra">+ Agregar correo o una nota (opcional)</button>
-          <div class="rsv-blk" id="rsv-extra" hidden>
-            <label class="rsv-sr" for="rsv-email">Correo</label>
-            <input class="rsv-field" id="rsv-email" type="email" autocomplete="email" placeholder="Correo, para recibir la confirmación">
-            <label class="rsv-sr" for="rsv-notes">Nota para el barbero</label>
-            <textarea class="rsv-field" id="rsv-notes" rows="2" maxlength="500" placeholder="Nota para el barbero"></textarea>
-          </div>
-          <label class="rsv-optin"><input type="checkbox" id="rsv-optin">Quiero recibir promociones por WhatsApp</label>
+        <section class="rsv-step is-locked" id="rsv-blk-data" aria-labelledby="rsv-t-data">
+          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">3</span><span id="rsv-t-data">Tus datos</span><span class="rsv-t-val" id="rsv-v-data"></span></h2>
+          <p class="rsv-lock">Elige la hora y te pedimos solo nombre y WhatsApp.</p>
+          <div class="rsv-body" id="rsv-body-data"><div class="rsv-body-in">
+            <div class="rsv-fields">
+              <div class="rsv-fg">
+                <label for="rsv-name">Nombre</label>
+                <input class="rsv-field" id="rsv-name" type="text" autocomplete="name" placeholder="Tu nombre" maxlength="150">
+              </div>
+              <div class="rsv-fg">
+                <label for="rsv-phone">WhatsApp</label>
+                <input class="rsv-field" id="rsv-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="300 123 4567" maxlength="20">
+              </div>
+            </div>
+            <button type="button" class="rsv-link" id="rsv-more" aria-expanded="false" aria-controls="rsv-extra">+ Agregar correo o una nota (opcional)</button>
+            <div class="rsv-blk" id="rsv-extra" hidden>
+              <div class="rsv-fg">
+                <label for="rsv-email">Correo, para recibir la confirmación</label>
+                <input class="rsv-field" id="rsv-email" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com">
+              </div>
+              <div class="rsv-fg">
+                <label for="rsv-notes">Nota para el barbero</label>
+                <textarea class="rsv-field" id="rsv-notes" rows="2" maxlength="500" placeholder="Algo que debamos saber"></textarea>
+              </div>
+            </div>
+            <label class="rsv-optin"><input type="checkbox" id="rsv-optin">Quiero recibir promociones por WhatsApp</label>
+            <button type="button" class="rsv-link is-quiet" id="rsv-forget" hidden></button>
+          </div></div>
         </section>
 
         <p class="rsv-err" id="rsv-err" role="alert" hidden></p>
@@ -137,7 +174,6 @@
     </div>
   </footer>
 
-{% include "public/_credito_af.html" %}
   <script src="{% static 'js/reserva.js' %}" defer></script>
 </body>
 </html>

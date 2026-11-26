@@ -116,3 +116,20 @@ nav#navbar::before {
   background: var(--a30-ink);
   pointer-events: none;
 }
+
+/* ═══ Acabados generales del sitio público (nov-2026) ═══
+   Usan las variables --a30-*, así que siguen el tema de cada sede. */
+/* Los enlaces del menú a una sección (#servicios, #visitanos) bajan suave */
+html { scroll-behavior: smooth; }
+/* Barra de desplazamiento fina, en los tonos del sitio (computador) */
+html { scrollbar-width: thin; scrollbar-color: var(--a30-gold-deep) var(--a30-ink); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--a30-ink); }
+::-webkit-scrollbar-thumb { background: var(--a30-gold-deep); border: 2px solid var(--a30-ink); }
+::-webkit-scrollbar-thumb:hover { background: var(--a30-gold); }
+/* Texto seleccionado y foco de teclado, iguales en todas las páginas */
+::selection { background: var(--a30-gold); color: var(--a30-ink); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--a30-gold-soft); outline-offset: 3px; }
+/* Los toques en celular no dejan el recuadro gris del navegador */
+a, button { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

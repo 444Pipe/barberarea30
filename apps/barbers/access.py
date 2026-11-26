@@ -29,9 +29,24 @@ def resolve_target_barber(request):
 
     barbers = []
     if is_admin:
+        # Con más de una sede en uso, el nombre lleva la sede para no confundir
+        # a dos barberos de locales distintos en el selector.
+        from .sedes import SEDES
+        orden_sedes = list(SEDES)   # Restrepo primero: sigue siendo el barbero por defecto
+        todos = sorted(
+            Barber.objects.order_by('display_order', 'id'),
+            key=lambda b: orden_sedes.index(b.sede) if b.sede in orden_sedes else len(orden_sedes),
+        )
+        varias_sedes = len({b.sede for b in todos}) > 1
         barbers = [
-            {'id': b.id, 'name': b.display_name, 'color': b.color_tag}
-            for b in Barber.objects.order_by('display_order', 'id')
+            {
+                'id': b.id,
+                'name': f'{b.display_name} · {b.sede_label}' if varias_sedes else b.display_name,
+                'color': b.color_tag,
+                'sede': b.sede,
+                'uses_cashflow': b.uses_cashflow,
+            }
+            for b in todos
         ]
     if barber is None:
         if is_admin and barbers:

@@ -13,10 +13,14 @@
       <button id="btn-add-barber" onclick="openAddBarber()" class="px-5 py-2.5 rounded-md bg-gradient-to-r from-gold-dark to-gold text-jet text-xs tracking-widest uppercase font-bold hover:shadow-lg hover:shadow-gold/20 transition-all">
         + Agregar Barbero
       </button>
-      <span id="limit-warning" class="hidden text-[0.6rem] text-red-400 tracking-widest uppercase mt-2 font-bold">Límite de 8 barberos alcanzado</span>
+      <span id="limit-warning" class="hidden text-[0.6rem] text-red-400 tracking-widest uppercase mt-2 font-bold">Límite de {{ max_por_sede }} barberos alcanzado en esta sede</span>
       {% endif %}
     </div>
   </div>
+
+  <!-- Sedes: cada barbero pertenece a una. Cumaral es solo agenda (sin caja ni comisiones). -->
+  <div class="flex flex-wrap items-center gap-2" id="sede-tabs" role="group" aria-label="Filtrar por sede"></div>
+  <p id="sede-note" class="hidden text-xs text-sky-300/80 bg-sky-500/10 border border-sky-500/20 rounded-lg px-4 py-3"></p>
 
   <!-- Barber Cards -->
   <div id="barber-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -59,10 +63,17 @@
           <label class="admin-label">Teléfono</label>
           <input type="text" name="phone" class="admin-input" placeholder="+57 312 000 0000">
         </div>
-        <div>
+        <div id="commission-field">
           <label class="admin-label">Comisión (%)</label>
           <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input" placeholder="40" value="40">
         </div>
+      </div>
+      <div>
+        <label class="admin-label" for="barber-sede">Sede</label>
+        <select name="sede" id="barber-sede" class="admin-input" onchange="onSedeChange()">
+          {% for s in sedes %}<option value="{{ s.slug }}">{{ s.nombre }}</option>{% endfor %}
+        </select>
+        <p id="sede-help" class="text-[0.6rem] text-smoke/40 mt-1"></p>
       </div>
       <div>
         <label class="admin-label">Bio / Especialidades</label>
@@ -134,28 +145,70 @@
   </div>
 </div>
 
+{{ sedes|json_script:"sedes-data" }}
 <script>
 const userRole = "{{ user_role }}";
+const SEDES = JSON.parse(document.getElementById('sedes-data').textContent);
+const MAX_POR_SEDE = {{ max_por_sede }};
+let allBarbers = [];
+let sedeFilter = new URLSearchParams(location.search).get('sede') || '';   // '' = todas
+if (sedeFilter && !SEDES.some(s => s.slug === sedeFilter)) sedeFilter = '';
 document.addEventListener('DOMContentLoaded', loadBarbers);
+
+function sedeInfo(slug) { return SEDES.find(s => s.slug === slug) || SEDES[0]; }
+
+// Pestañas de sede + aviso de la sede elegida + tope por sede.
+function renderSedeUI() {
+  const tabs = document.getElementById('sede-tabs');
+  const count = slug => allBarbers.filter(b => !slug || b.sede === slug).length;
+  const tab = (slug, label) => `
+    <button type="button" onclick="setSedeFilter('${slug}')" aria-pressed="${sedeFilter === slug}"
+      class="px-4 py-2 rounded-md border text-[0.65rem] tracking-widest uppercase font-semibold transition-all ${sedeFilter === slug
+        ? 'bg-gold/15 border-gold/50 text-gold' : 'bg-jet border-white/10 text-smoke/50 hover:text-gold hover:border-gold/30'}">
+      ${label} <span class="opacity-60">(${count(slug)})</span>
+    </button>`;
+  tabs.innerHTML = tab('', 'Todas las sedes') + SEDES.map(s => tab(s.slug, s.nombre)).join('');
+
+  const note = document.getElementById('sede-note');
+  const info = sedeFilter ? sedeInfo(sedeFilter) : null;
+  if (info && !info.caja) {
+    note.textContent = `Sede ${info.nombre}: solo agenda. Sus reservas no entran a caja, comisiones, sellos ni ROI; las citas se cierran con "Atendida" en vez de "Cobrar".`;
+    note.classList.remove('hidden');
+  } else {
+    note.classList.add('hidden');
+  }
+
+  // El tope es por sede. En "Todas" el botón queda visible: el servidor valida.
+  const btnAdd = document.getElementById('btn-add-barber');
+  const warning = document.getElementById('limit-warning');
+  if (btnAdd && warning) {
+    const full = !!sedeFilter && count(sedeFilter) >= MAX_POR_SEDE;
+    btnAdd.style.display = full ? 'none' : 'block';
+    warning.classList.toggle('hidden', !full);
+  }
+}
+
+function setSedeFilter(slug) {
+  sedeFilter = slug;
+  renderSedeUI();
+  renderBarberCards(allBarbers.filter(b => !sedeFilter || b.sede === sedeFilter));
+}
+
+// En el formulario: una sede sin caja no usa comisión.
+function onSedeChange() {
+  const info = sedeInfo(document.getElementById('barber-sede').value);
+  document.getElementById('commission-field').classList.toggle('hidden', !info.caja);
+  document.getElementById('sede-help').textContent = info.caja
+    ? 'Sus citas se cobran en caja y generan comisión.'
+    : 'Solo agenda: sus citas no entran a caja ni generan comisión.';
+}
 
 function loadBarbers() {
   fetch('/api/admin/barbers/')
     .then(r => r.json())
     .then(barbers => {
-      renderBarberCards(barbers);
-      
-      // Control barber limit
-      const btnAdd = document.getElementById('btn-add-barber');
-      const warning = document.getElementById('limit-warning');
-      if (btnAdd && warning) {
-        if (barbers.length >= 8) {
-          btnAdd.style.display = 'none';
-          warning.classList.remove('hidden');
-        } else {
-          btnAdd.style.display = 'block';
-          warning.classList.add('hidden');
-        }
-      }
+      allBarbers = barbers;
+      setSedeFilter(sedeFilter);
       const wantHours = new URLSearchParams(location.search).get('horario');
       const target = wantHours && barbers.find(x => String(x.id) === wantHours);
       if (target && !window.__hoursAutoOpened && typeof openUnavailability === 'function') {
@@ -172,7 +225,10 @@ function loadBarbers() {
 function renderBarberCards(barbers) {
   const container = document.getElementById('barber-cards');
   if (!barbers.length) {
-    container.innerHTML = '<div class="text-center text-smoke/30 text-sm py-12 col-span-full">No hay barberos registrados</div>';
+    const canAdd = ['admin', 'superadmin'].includes(userRole);
+    container.innerHTML = `<div class="text-center text-smoke/30 text-sm py-12 col-span-full">${sedeFilter
+      ? `Aún no hay barberos en la sede ${esc(sedeInfo(sedeFilter).nombre)}.${canAdd ? ' Agrégalos con el botón “+ Agregar Barbero”.' : ''}`
+      : 'No hay barberos registrados'}</div>`;
     return;
   }
   container.innerHTML = barbers.map(b => `
@@ -189,6 +245,7 @@ function renderBarberCards(barbers) {
             <span class="text-[0.6rem] ${b.is_available ? 'text-emerald-400' : 'text-red-400'}">${b.is_available ? 'Activo' : 'Inactivo'}</span>
             ${b.only_custom_hours ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 uppercase tracking-wider">Horario a elección</span>' : ''}
           </div>
+          <span class="inline-block mt-1.5 text-[0.55rem] px-1.5 py-0.5 rounded uppercase tracking-wider ${b.uses_cashflow ? 'bg-gold/10 text-gold/80' : 'bg-violet-500/15 text-violet-300'}">Sede ${esc(b.sede_label || '')}${b.uses_cashflow ? '' : ' · solo agenda'}</span>
         </div>
       </div>
       <div class="flex items-center justify-between text-[0.65rem] text-smoke/40 mb-4 border-t border-white/5 pt-3">
@@ -197,7 +254,7 @@ function renderBarberCards(barbers) {
       </div>
       <div class="flex gap-2">
         <a href="/admin-panel/barbers/my-agenda/?barber=${b.id}" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Agenda</a>
-        <a href="/admin-panel/mis-estadisticas/?barber=${b.id}" title="Estadísticas de ventas" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Ventas</a>
+        ${b.uses_cashflow ? `<a href="/admin-panel/mis-estadisticas/?barber=${b.id}" title="Estadísticas de ventas" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Ventas</a>` : ''}
         ${['operational_admin', 'admin', 'superadmin'].includes(userRole) ? `
         <button onclick="openUnavailability(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" title="Bloqueos y horario de trabajo" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-amber-400 hover:border-amber-400/30 transition-all">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -248,6 +305,9 @@ function openAddBarber() {
   document.getElementById('barber-form').dataset.mode = 'create';
   document.getElementById('credentials-section').classList.remove('hidden');
   resetAvatarPreview();
+  // Sede: la de la pestaña abierta (o la primera, Restrepo).
+  document.getElementById('barber-sede').value = sedeFilter || SEDES[0].slug;
+  onSedeChange();
   document.getElementById('barber-modal').classList.remove('hidden');
 }
 
@@ -266,6 +326,8 @@ function editBarber(id) {
       if (form.commission_percentage) { form.commission_percentage.value = b.commission_percentage || 40; }
       form.bio.value = b.bio || '';
       form.is_available.checked = b.is_available;
+      document.getElementById('barber-sede').value = b.sede || SEDES[0].slug;
+      onSedeChange();
       form.dataset.mode = 'edit';
       form.dataset.barberId = id;
       // Credenciales en modo edición (solo superadmin)
@@ -303,6 +365,7 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
   if (form.commission_percentage) formData.append('commission_percentage', form.commission_percentage.value);
   formData.append('bio', form.bio.value);
   formData.append('is_available', form.is_available.checked);
+  formData.append('sede', document.getElementById('barber-sede').value);
 
   const isEdit = form.dataset.mode === 'edit';
 
@@ -330,7 +393,7 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
   .then(r => r.json().then(data => ({ ok: r.ok, status: r.status, data })))
   .then(({ ok, data }) => {
     if (!ok) {
-      const msg = data.detail || data.new_username || JSON.stringify(data);
+      const msg = data.detail || data.sede || data.new_username || data.non_field_errors || JSON.stringify(data);
       alert('Error: ' + msg);
       return;
     }

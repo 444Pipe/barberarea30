@@ -308,8 +308,26 @@ from django.http import JsonResponse
 import json
 
 def obtener_barberos_nativos(request):
-    """Endpoint nativo de barberos para JS Vanilla"""
-    barberos_qs = Barber.objects.filter(is_available=True).prefetch_related('specialties')
+    """Endpoint nativo de barberos para JS Vanilla.
+
+    GET /api/barberos-nativos/[?sede=restrepo|cumaral|todas]
+
+    Sin `sede` devuelve solo los de la sede principal (Restrepo): es lo que
+    esperan el inicio y cualquier página vieja en caché, que no saben de sedes.
+    `/reservar/` pide `?sede=todas` y filtra en el navegador según la sede que
+    elija el cliente. `sedes` trae solo las sedes que tienen barberos activos:
+    mientras Cumaral no tenga ninguno, el sitio público no muestra el selector.
+    """
+    from .sedes import SEDE_PRINCIPAL, sede_valida, sedes_json
+
+    activos = Barber.objects.filter(is_available=True)
+    sedes_activas = set(activos.values_list('sede', flat=True))
+
+    pedido = (request.GET.get('sede') or '').strip().lower()
+    barberos_qs = activos.prefetch_related('specialties').order_by('display_order', 'id')
+    if pedido != 'todas':
+        barberos_qs = barberos_qs.filter(sede=sede_valida(pedido) or SEDE_PRINCIPAL)
+
     barberos = []
     for b in barberos_qs:
         especialidades = ', '.join([s.name for s in b.specialties.all()])
@@ -318,8 +336,13 @@ def obtener_barberos_nativos(request):
             'nombre': b.display_name,
             'especialidad': especialidades,
             'avatar': b.avatar.url if b.avatar else None,
+            'sede': b.sede,
         })
-    return JsonResponse({'barberos': barberos}, safe=False)
+    return JsonResponse({
+        'barberos': barberos,
+        'sedes': sedes_json(sedes_activas),
+        'sede_principal': SEDE_PRINCIPAL,
+    }, safe=False)
 
 
 # ─── Barber Unavailability ────────────────────────────────
@@ -971,7 +994,8 @@ def finalizar_cita(request):
     # No marcar 'completed': process_checkout (cashflow) rechaza reservas ya
     # 'completed' y la cita nunca podría facturarse (sin Sale, sin comisión).
     # Dejarla 'confirmed' la mantiene cobrable; completed_at registra la atención.
-    cita.status = 'confirmed'
+    # Las de una sede sin caja (Cumaral) no se cobran aquí: quedan cerradas.
+    cita.status = 'confirmed' if cita.uses_cashflow else 'completed'
     cita.notes = observaciones
 
     # Fijar el timestamp de finalización para dejar constancia de que fue atendida

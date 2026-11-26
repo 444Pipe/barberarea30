@@ -1351,10 +1351,12 @@ def fix_frank_history_view(request):
     from django.utils import timezone
     from django.db import transaction
 
-    frank = Barber.objects.filter(display_name__icontains='frank').first()
+    from apps.barbers.sedes import SEDES_CON_CAJA
+    con_caja = Barber.objects.filter(sede__in=SEDES_CON_CAJA)
+    frank = con_caja.filter(display_name__icontains='frank').first()
     if not frank:
-        frank = Barber.objects.filter(user__first_name__icontains='frank').first()
-        
+        frank = con_caja.filter(user__first_name__icontains='frank').first()
+
     if not frank:
         return Response({'error': 'Frank no encontrado'}, status=404)
 
@@ -1768,6 +1770,13 @@ def register_barber_advance_view(request, barber_id):
     except Barber.DoesNotExist:
         return Response({'error': 'Barbero no encontrado'}, status=404)
 
+    # Los vales salen de la caja: solo para barberos de una sede con caja.
+    if not barber.uses_cashflow:
+        return Response({
+            'error': f'{barber.display_name} es de la sede {barber.sede_label}, '
+                     'que no maneja caja en este sistema.'
+        }, status=400)
+
     raw_amount = request.data.get('amount')
     reason = (request.data.get('reason') or '').strip()
     payment_source = (request.data.get('payment_source') or 'cash').strip()
@@ -1875,6 +1884,13 @@ def pay_barber_view(request, barber_id):
         barber = Barber.objects.get(id=barber_id)
     except Barber.DoesNotExist:
         return Response({'error': 'Barbero no encontrado'}, status=404)
+
+    # Los pagos salen de la caja: solo para barberos de una sede con caja.
+    if not barber.uses_cashflow:
+        return Response({
+            'error': f'{barber.display_name} es de la sede {barber.sede_label}, '
+                     'que no maneja caja en este sistema.'
+        }, status=400)
 
     # El pago de Frank se automatiza en el cierre diario ("Pago Diario: Franko").
     # Liquidarlo también por aquí lo pagaría dos veces.

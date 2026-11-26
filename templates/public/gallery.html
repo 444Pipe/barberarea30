@@ -2,269 +2,71 @@
 {% load static %}
 <html lang="es">
 <head>
-  <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
-  <link rel="icon" type="image/png" sizes="512x512" href="{% static 'images/favicon30.png' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/favicon30.png' %}">
-
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0c0a07">
-  <title>Galería VIP - Área 30 Barber Club en Restrepo</title>
-  
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            gold: { DEFAULT: '#C9A24A', dark: '#A8802F', light: '#ECD48E' },
-            jet: { DEFAULT: '#0C0A07', card: '#14110C', lighter: '#1D1912' },
-            smoke: '#EFE7D6'
-          },
-          fontFamily: {
-            sans: ['Montserrat', 'sans-serif'],
-            serif: ['Playfair Display', 'serif'],
-          }
-        }
-      }
-    }
-  </script>
-  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
-  <link rel="stylesheet" href="{% static 'css/animations.css' %}">
-  <link rel="stylesheet" href="{% static 'css/letrero.css' %}">
+  <title>Galería - Área 30 Barber Club en Restrepo</title>
+  <meta name="description" content="Cortes, fades y barbas hechos en Área 30 Barber Club. Mira el trabajo de cada barbero y reserva tu cita.">
+{% include "public/_head.html" %}
 </head>
-<body class="bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet">
-  
-  <nav class="sticky top-0 z-50 bg-jet/90 backdrop-blur-md border-b border-gold/20">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
-      <a href="/" class="flex items-center">
-        <img src="{% static 'images/AREA 30.png' %}" alt="Area 30 Barber Club" class="h-16 w-auto object-contain">
-      </a>
-      <div class="hidden md:flex gap-8 items-center">
-        <a href="/reels/" class="text-xs tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">Reels</a>
-        <a href="/reservar/" class="px-6 py-2.5 gold-btn text-xs tracking-widest uppercase font-semibold rounded-sm">Reserva tu Cita</a>
+<body class="in-page bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet">
+{% include "public/_nav.html" with activo="galeria" %}
+
+  <main id="contenido">
+    <!-- Diseño: static/css/paginas.css · datos e interacción: static/js/paginas.js -->
+    <header class="pg-hero">
+      <div class="in-wrap">
+        <nav class="pg-crumb" aria-label="Ruta"><a href="/">Inicio</a><span aria-hidden="true">/</span><span>Galería</span></nav>
+        <h1>Trabajos del <em>club.</em></h1>
+        <p class="in-lead">Cortes hechos en nuestras sillas. Toca una foto para verla en grande.</p>
       </div>
-      <a href="/" class="md:hidden text-xs uppercase tracking-widest text-smoke/70 hover:text-gold">Volver</a>
-    </div>
-  </nav>
+    </header>
 
-  <!-- Galería de imágenes -->
-  <section class="pt-6 pb-10 px-4">
-    <div class="max-w-7xl mx-auto">
-
-      <!-- Título -->
-      <h1 class="text-2xl md:text-3xl font-serif font-bold mb-1 text-white tracking-wide text-center">
-        Galería de <span class="text-gold italic font-light">Maestros</span>
-      </h1>
-      <p class="text-smoke/50 text-xs text-center mb-6">Nuestro portafolio de cortes y trabajos realizados</p>
-
-      <!-- Filtro por barbero -->
-      <div class="flex flex-wrap justify-center gap-3 mb-6" id="gallery-filters">
-        <button onclick="filterGallery('')" class="filter-btn active px-5 py-2 text-xs tracking-widest uppercase border border-gold/30 rounded-sm text-smoke/70 hover:text-gold hover:border-gold transition-all" data-filter="">
-          Todos
-        </button>
-      </div>
-
-      <!-- Grid de imágenes -->
-      <div id="gallery-grid" class="columns-1 sm:columns-2 lg:columns-3 gap-4 space-y-4">
-        <!-- Se carga dinámicamente -->
-      </div>
-
-      <!-- Estado vacío -->
-      <div id="gallery-empty" class="hidden text-center py-12">
-        <svg class="w-16 h-16 mx-auto mb-4 text-smoke/20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-        </svg>
-        <p class="text-smoke/40 text-sm tracking-widest uppercase">Próximamente nuevas fotos</p>
-      </div>
-
-      <!-- Loading -->
-      <div id="gallery-loading" class="text-center py-10">
-        <div class="inline-block w-8 h-8 border-2 border-gold/30 border-t-gold rounded-full animate-spin"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Modal lightbox -->
-  <div id="lightbox" class="fixed inset-0 z-50 bg-black/95 hidden items-center justify-center p-4 cursor-zoom-out" onclick="closeLightbox()">
-    <button onclick="closeLightbox()" class="absolute top-6 right-6 text-smoke/60 hover:text-gold text-3xl transition-colors">&times;</button>
-    <img id="lightbox-img" src="" alt="" class="max-w-full max-h-[90vh] object-contain rounded-sm cursor-default" onclick="event.stopPropagation()">
-    <div id="lightbox-caption" class="absolute bottom-6 left-0 right-0 text-center">
-      <p id="lightbox-title" class="text-gold font-serif text-lg"></p>
-      <p id="lightbox-barber" class="text-smoke/50 text-xs tracking-widest uppercase mt-1"></p>
-    </div>
-  </div>
-
-  <script>
-    let allImages = [];
-    let currentFilter = '';
-
-    async function loadGallery() {
-      try {
-        const resp = await fetch('/api/gallery/');
-        if (!resp.ok) throw new Error('Error');
-        allImages = await resp.json();
-        buildFilters();
-        renderGallery();
-      } catch (e) {
-        console.error(e);
-      } finally {
-        document.getElementById('gallery-loading').classList.add('hidden');
-      }
-    }
-
-    function buildFilters() {
-      const container = document.getElementById('gallery-filters');
-      const barbers = [...new Set(allImages.filter(i => i.barber_name).map(i => JSON.stringify({id: i.barber, name: i.barber_name})))].map(b => JSON.parse(b));
-      barbers.forEach(b => {
-        const btn = document.createElement('button');
-        btn.className = 'filter-btn px-5 py-2 text-xs tracking-widest uppercase border border-gold/30 rounded-sm text-smoke/70 hover:text-gold hover:border-gold transition-all';
-        btn.dataset.filter = b.id;
-        btn.textContent = b.name;
-        btn.onclick = () => filterGallery(b.id);
-        container.appendChild(btn);
-      });
-    }
-
-    function filterGallery(barberId) {
-      currentFilter = barberId;
-      document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.classList.toggle('active', String(btn.dataset.filter) === String(barberId));
-        if (btn.classList.contains('active')) {
-          btn.classList.add('bg-gold/10', 'text-gold', 'border-gold');
-        } else {
-          btn.classList.remove('bg-gold/10', 'text-gold', 'border-gold');
-        }
-      });
-      renderGallery();
-    }
-
-    function renderGallery() {
-      const grid = document.getElementById('gallery-grid');
-      const empty = document.getElementById('gallery-empty');
-      const filtered = currentFilter ? allImages.filter(i => i.barber == currentFilter) : allImages;
-
-      if (filtered.length === 0) {
-        grid.innerHTML = '';
-        empty.classList.remove('hidden');
-        return;
-      }
-      empty.classList.add('hidden');
-
-      grid.innerHTML = filtered.map(img => `
-        <div class="break-inside-avoid group cursor-pointer gallery-item" onclick="openLightbox('${img.image}', '${(img.title || '').replace(/'/g, "\\'")}', '${(img.barber_name || '').replace(/'/g, "\\'")}')">
-          <div class="relative overflow-hidden rounded-sm border border-white/5 hover:border-gold/30 transition-all duration-500">
-            <img src="${img.image}" alt="${img.title || 'Galería'}" class="w-full object-cover group-hover:scale-105 transition-transform duration-700" loading="lazy">
-            <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-4">
-              <div>
-                ${img.title ? `<p class="text-gold font-serif text-sm">${img.title}</p>` : ''}
-                ${img.barber_name ? `<p class="text-smoke/60 text-xs tracking-wider uppercase mt-1">${img.barber_name}</p>` : ''}
-              </div>
-            </div>
+    <section class="pg-body">
+      <div class="in-wrap">
+        <div class="pg-bar">
+          <div class="pg-chips" id="pg-gal-chips" role="group" aria-label="Filtrar por barbero" hidden></div>
+        </div>
+        <div class="pg-gal" id="pg-gal">
+          <div class="in-spin" role="status" aria-label="Cargando fotos"></div>
+        </div>
+        <div class="pg-empty" id="pg-gal-empty" hidden>
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <h2>Pronto, nuevas fotos</h2>
+          <p>Estamos armando el portafolio. Mientras tanto puedes ver nuestros videos o seguirnos en Instagram.</p>
+          <div class="pg-empty-btns">
+            <a href="/reels/" class="in-ghost">Ver reels</a>
+            <a href="https://www.instagram.com/area30barberclub" target="_blank" rel="noopener" class="in-ghost">Instagram</a>
           </div>
         </div>
-      `).join('');
+      </div>
+    </section>
 
-      // Animate items on scroll for mobile
-      if ('IntersectionObserver' in window) {
-        const observer = new IntersectionObserver((entries) => {
-          entries.forEach(entry => {
-            if (entry.isIntersecting) {
-              entry.target.style.opacity = '1';
-              entry.target.style.transform = 'translateY(0)';
-              observer.unobserve(entry.target);
-            }
-          });
-        }, { threshold: 0.1 });
-        document.querySelectorAll('.gallery-item').forEach(item => {
-          item.style.opacity = '0';
-          item.style.transform = 'translateY(20px)';
-          item.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
-          observer.observe(item);
-        });
-      }
-    }
-
-    function openLightbox(src, title, barber) {
-      const lb = document.getElementById('lightbox');
-      const img = document.getElementById('lightbox-img');
-      img.src = src;
-      img.alt = title || (barber ? 'Trabajo de ' + barber : 'Galería');
-      document.getElementById('lightbox-title').textContent = title;
-      document.getElementById('lightbox-barber').textContent = barber;
-      lb.classList.remove('hidden');
-      lb.classList.add('flex');
-      document.body.style.overflow = 'hidden';
-    }
-
-    function closeLightbox() {
-      const lb = document.getElementById('lightbox');
-      lb.classList.add('hidden');
-      lb.classList.remove('flex');
-      document.body.style.overflow = '';
-    }
-
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
-
-    // Activar el filtro "Todos" por defecto
-    filterGallery('');
-    loadGallery();
-  </script>
-
-  <footer class="bg-black pt-24 pb-12 px-4 border-t border-white/5">
-    <div class="max-w-7xl mx-auto">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-16 mb-20">
-        <div class="lg:col-span-4 pr-8">
-          <div class="text-3xl font-serif font-bold tracking-widest text-gold mb-6 uppercase">ÁREA 30</div>
-          <p class="text-smoke/60 text-sm font-light leading-relaxed mb-8">
-            Más que una barbería, un club privado. Estamos ubicados en el C.C. Sunrise en Restrepo.
-          </p>
-          <div class="flex gap-4">
-            <a href="https://www.instagram.com/area30barberclub" target="_blank" class="w-10 h-10 rounded-full border border-gold/20 flex items-center justify-center text-smoke/40 hover:text-gold transition-all">
-               <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
-            </a>
-            <a href="https://wa.me/573112651032" target="_blank" class="w-10 h-10 rounded-full border border-gold/20 flex items-center justify-center text-smoke/40 hover:text-gold transition-all">
-               <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-            </a>
-          </div>
-        </div>
-        <div class="lg:col-span-8 h-48 rounded-sm overflow-hidden border border-white/10">
-           <iframe title="Ubicación de Área 30 Barber Club" src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3845.159330468472!2d-73.5643613!3d4.2584017!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8e3fd3dc559d0e9b%3A0x72ec03db6b5c4f56!2s%C3%81rea%2030%20Barber%20Cub!5e0!3m2!1ses!2sco!4v1746100000000!5m2!1ses!2sco" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy"></iframe>
+    <section class="in-sec is-alt in-final">
+      <div class="in-wrap" data-reveal>
+        <span class="in-eyebrow">El siguiente puede ser el tuyo</span>
+        <h2 class="in-h2">Tu silla te <em>espera.</em></h2>
+        <p>Elige servicio, día y hora en una sola pantalla.</p>
+        <div class="in-final-btns">
+          <a href="/reservar/" class="in-solid">Reserva tu cita</a>
+          <a href="/profesionales/" class="in-ghost">Conocer al equipo</a>
         </div>
       </div>
-      <p class="text-[0.6rem] tracking-[0.2em] font-bold text-smoke/20 uppercase text-center">&copy; 2026 Área 30 Barber Club. Restrepo, Meta - Colombia. | <a href="/admin-panel/login/" class="hover:text-gold transition-colors">Acceso Staff</a></p>
-    </div>
-  </footer>
+    </section>
+  </main>
 
-  <!-- Botón Flotante de Redes Sociales (FAB) -->
-  <div class="fab-container">
-    <div id="fab-list" class="fab-social-list">
-      <a href="https://wa.me/573112651032" target="_blank" class="social-item" data-label="WhatsApp">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
-      </a>
-      <a href="https://www.instagram.com/area30barberclub" target="_blank" class="social-item" data-label="Instagram">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
-      </a>
-      <a href="https://www.tiktok.com/@area30barberclub" target="_blank" class="social-item" data-label="TikTok">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.17-2.86-.6-4.12-1.31a6.34 6.34 0 0 1-2.02-1.84v9.33c.02 1.44-.32 2.91-1.03 4.15a6.52 6.52 0 0 1-9 2.5 6.52 6.52 0 0 1-2.5-9 6.52 6.52 0 0 1 9-2.5v4.1c-1.31-.67-3.03-.43-4.1.58a2.44 2.44 0 0 0-.65 2.14 2.44 2.44 0 0 0 2.14 2.14 2.44 2.44 0 0 0 2.14-.65c.65-.65.89-1.6.65-2.5v-13z"/></svg>
-      </a>
+  <!-- Visor de fotos: flechas, teclado (← → Esc) y deslizar en celular -->
+  <div class="pg-lb" id="pg-lb" role="dialog" aria-modal="true" aria-label="Visor de fotos" hidden>
+    <div class="pg-lb-top">
+      <span id="pg-lb-pos" aria-live="polite"></span>
+      <button type="button" class="pg-lb-btn" id="pg-lb-close" aria-label="Cerrar">✕</button>
     </div>
-    <button id="fab-main" class="fab-main">
-      30
-    </button>
+    <div class="pg-lb-stage" id="pg-lb-stage">
+      <img id="pg-lb-img" alt="">
+      <button type="button" class="pg-lb-btn pg-lb-nav is-prev" id="pg-lb-prev" aria-label="Foto anterior">‹</button>
+      <button type="button" class="pg-lb-btn pg-lb-nav is-next" id="pg-lb-next" aria-label="Foto siguiente">›</button>
+    </div>
+    <div class="pg-lb-cap"><b id="pg-lb-title"></b><small id="pg-lb-who"></small></div>
   </div>
 
-  <script>
-    const fabMain = document.getElementById('fab-main');
-    const fabList = document.getElementById('fab-list');
-    fabMain.addEventListener('click', () => { fabList.classList.toggle('active'); });
-    document.addEventListener('click', (e) => { if (!e.target.closest('.fab-container')) fabList.classList.remove('active'); });
-  </script>
-  <script src="{% static 'js/animations.js' %}"></script>
-{% include "public/_credito_af.html" %}
+{% include "public/_pie.html" %}
+  <script src="{% static 'js/paginas.js' %}"></script>
 </body>
 </html>

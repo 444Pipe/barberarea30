@@ -1,0 +1,37 @@
+{% load static %}{# Menú común. Uso: {% include "public/_nav.html" with activo="servicios" %}  (inicio | servicios | galeria | reels | profesionales) #}
+  <a class="pg-skip" href="#contenido">Saltar al contenido</a>
+  <!-- Barra de avance del scroll -->
+  <div id="scroll-progress" aria-hidden="true"></div>
+
+  <nav class="fixed w-full top-0 z-50 bg-jet/80 backdrop-blur-md border-b border-gold/10 transition-all duration-500" id="navbar" aria-label="Principal">
+    <div class="in-nav-inner max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
+      <a href="/" class="flex items-center" aria-label="Área 30 Barber Club, inicio">
+        <img src="{% static 'images/AREA 30.png' %}" alt="Área 30 Barber Club" class="in-nav-logo object-contain">
+      </a>
+
+      <div class="hidden lg:flex gap-8 items-center">
+        <a href="/#el-club" class="in-nav-link">El Club</a>
+        <a href="{% if activo == 'inicio' %}#servicios{% else %}/services/{% endif %}" class="in-nav-link{% if activo == 'servicios' %} is-here{% endif %}"{% if activo == 'servicios' %} aria-current="page"{% endif %}>Servicios</a>
+        <a href="/gallery/" class="in-nav-link{% if activo == 'galeria' %} is-here{% endif %}"{% if activo == 'galeria' %} aria-current="page"{% endif %}>Galería</a>
+        <a href="/reels/" class="in-nav-link{% if activo == 'reels' %} is-here{% endif %}"{% if activo == 'reels' %} aria-current="page"{% endif %}>Reels</a>
+        <a href="/profesionales/" class="in-nav-link{% if activo == 'profesionales' %} is-here{% endif %}"{% if activo == 'profesionales' %} aria-current="page"{% endif %}>Profesionales</a>
+        <a href="/reservar/" class="in-solid is-small">Reserva tu cita</a>
+      </div>
+
+      <button class="lg:hidden p-2 text-gold hover:text-gold-light transition-colors" id="menu-toggle"
+        aria-label="Abrir menú de navegación" aria-expanded="false" aria-controls="mobile-menu">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div id="mobile-menu" class="hidden lg:hidden bg-jet-lighter border-t border-gold/20 px-6 pt-3 pb-7 shadow-2xl">
+      <a href="/#el-club" class="block text-center text-smoke/85 hover:text-gold border-b border-white/5">El Club</a>
+      <a href="{% if activo == 'inicio' %}#servicios{% else %}/services/{% endif %}" class="block text-center {% if activo == 'servicios' %}text-gold{% else %}text-smoke/85{% endif %} hover:text-gold border-b border-white/5">Servicios</a>
+      <a href="/gallery/" class="block text-center {% if activo == 'galeria' %}text-gold{% else %}text-smoke/85{% endif %} hover:text-gold border-b border-white/5">Galería</a>
+      <a href="/reels/" class="block text-center text-smoke/85 hover:text-gold border-b border-white/5">Reels</a>
+      <a href="/profesionales/" class="block text-center {% if activo == 'profesionales' %}text-gold{% else %}text-smoke/85{% endif %} hover:text-gold border-b border-white/5">Profesionales</a>
+      <a href="/reservar/" class="in-solid">Reserva tu cita</a>
+    </div>
+  </nav>

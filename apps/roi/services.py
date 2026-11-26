@@ -180,7 +180,13 @@ def get_month_diagnostics(year: int, month: int) -> dict:
     # servicio) en vez de `created_at` para responder "¿qué citas tengo agendadas
     # este mes que todavía no entran a caja?". Las completadas/canceladas se
     # omiten porque ya están resueltas.
-    bookings_qs = Booking.objects.filter(date__gte=start, date__lte=end)
+    # Solo sedes con caja: las citas de Cumaral nunca van a entrar a esta caja,
+    # así que no son "ingreso por cobrar" del ROI.
+    from django.db.models import Q as _Q
+    from apps.barbers.sedes import SEDES_CON_CAJA
+    bookings_qs = Booking.objects.filter(date__gte=start, date__lte=end).filter(
+        _Q(barber__isnull=True) | _Q(barber__sede__in=SEDES_CON_CAJA)
+    )
     bookings_uncharged = bookings_qs.filter(status__in=['pending', 'confirmed'])
 
     from django.utils import timezone as _tz

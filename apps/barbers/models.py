@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 
 from apps.users.models import Barbershop
 from apps.services.models import Service
+from .sedes import SEDE_CHOICES, SEDE_PRINCIPAL, sede_nombre, sede_usa_caja
 
 # Use RawMediaCloudinaryStorage for video uploads to bypass Pillow image validation.
 # Wrapped in try/except so local dev (no cloudinary) falls back gracefully.
@@ -39,7 +40,14 @@ class Barber(models.Model):
         Barbershop, on_delete=models.CASCADE, related_name='barbers'
     )
     display_name = models.CharField(max_length=100)
-    specialties = models.ManyToManyField(Service, blank=True, related_name='specialist_barbers')
+    # Sede donde atiende (nov-2026: Restrepo + Cumaral). Una reserva es de la
+    # sede de su barbero. Solo las sedes con caja generan ventas y comisiones
+    # (ver apps/barbers/sedes.py); Cumaral es solo agenda.
+    sede = models.CharField(
+        max_length=20, choices=SEDE_CHOICES, default=SEDE_PRINCIPAL, db_index=True,
+        help_text='Sede donde atiende el barbero',
+    )
+    specialties =models.ManyToManyField(Service, blank=True, related_name='specialist_barbers')
     avatar = models.ImageField(upload_to='barbers/', null=True, blank=True)
     phone = models.CharField(max_length=20, blank=True)
     bio = models.TextField(blank=True)
@@ -77,6 +85,18 @@ class Barber(models.Model):
 
     def __str__(self):
         return self.display_name
+
+    @property
+    def sede_label(self):
+        return sede_nombre(self.sede)
+
+    @property
+    def uses_cashflow(self):
+        """¿Sus citas se cobran en este sistema (venta, comisión, caja)?
+
+        Solo las sedes con caja (hoy Restrepo). Las de Cumaral son solo agenda.
+        """
+        return sede_usa_caja(self.sede)
 
     def get_default_schedule(self):
         """Devuelve horario por defecto (L-V 10–20, Sáb 09–21, Dom 14–19)."""
@@ -271,8 +291,12 @@ class Barber(models.Model):
 
     @property
     def is_frank(self):
-        """Frank tiene comportamiento especial (slots de 2h en cualquier servicio)."""
-        return 'frank' in (self.display_name or '').lower()
+        """Frank tiene comportamiento especial (slots de 2h en cualquier servicio).
+
+        Frank es de la sede con caja (Restrepo): un barbero de Cumaral que se
+        llame parecido (Franklin, Frank…) NO hereda su agenda ni su pago diario.
+        """
+        return 'frank' in (self.display_name or '').lower() and self.uses_cashflow
 
     def effective_duration_minutes(self, service):
         """Duración real de una reserva para ESTE barbero ofreciendo `service`.

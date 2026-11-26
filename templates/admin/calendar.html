@@ -111,7 +111,9 @@ document.addEventListener('DOMContentLoaded', function() {
     fetch('/api/barbers/')
       .then(r => r.json())
       .then(barbers => {
+        const multiSede = new Set(barbers.map(b => b.sede)).size > 1;
         barbers.forEach(b => {
+          if (multiSede) b.display_name = `${b.display_name} · ${b.sede_label}`;
           const label = document.createElement('label');
           label.className = 'barber-filter-chip'; // Start inactive if "Todos" is active
           label.dataset.barber = b.id;

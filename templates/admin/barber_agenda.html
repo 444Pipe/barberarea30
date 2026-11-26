@@ -138,8 +138,11 @@
     if (b.earn_estimate) return `Ganas ~${money(b.earn_estimate)}`;
     return '';
   }
+  // Sede sin caja (Cumaral): la agenda no habla de plata ganada.
+  function soloAgenda() { return !!(state.week && state.week.barber.uses_cashflow === false); }
   function moneyKpi(totals, label) {
     if (showSold()) return kpi(label, money(totals.value), true);
+    if (soloAgenda()) return kpi('Sede', esc(state.week.barber.sede_label || ''));
     const sub = totals.to_earn ? `<span class="block text-[0.6rem] font-normal text-smoke/45 mt-0.5">+ ~${money(totals.to_earn)} por atender</span>` : '';
     return kpi('Ganaste', money(totals.earned) + sub, true);
   }

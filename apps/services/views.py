@@ -40,11 +40,28 @@ class ServiceDetailView(generics.RetrieveUpdateDestroyAPIView):
 from django.core.serializers.json import DjangoJSONEncoder
 
 def obtener_servicios_nativos(request):
-    """Endpoint nativo de servicios para JS Vanilla"""
+    """Endpoint nativo de servicios para JS Vanilla.
+
+    GET /api/servicios-nativos/[?sede=restrepo|cumaral|todas]
+
+    Cada sede tiene su carta. Sin `sede` devuelve solo la de la sede principal
+    (Restrepo): es lo que esperan el inicio y cualquier página vieja en caché.
+    `/reservar/` y `/services/` piden `?sede=todas` y filtran por la sede que
+    elija el cliente.
+    """
     try:
-        servicios = list(Service.objects.filter(is_active=True).order_by('price').values(
+        from django.db.models import F
+        from apps.barbers.sedes import SEDE_PRINCIPAL, sede_valida
+        qs = Service.objects.filter(is_active=True)
+        pedido = (request.GET.get('sede') or '').strip().lower()
+        if pedido != 'todas':
+            qs = qs.filter(sede=sede_valida(pedido) or SEDE_PRINCIPAL)
+        # `exclusive_sede`: sede del barbero exclusivo (los servicios de dama son de
+        # Frank). Respaldo de `sede` para que un exclusivo no salga en otra sede.
+        servicios = list(qs.order_by('price').values(
             'id', 'name', 'price', 'duration_minutes', 'description',
-            'exclusive_barber_id', 'requires_consultation',
+            'exclusive_barber_id', 'requires_consultation', 'sede',
+            exclusive_sede=F('exclusive_barber__sede'),
         ))
         return JsonResponse({'servicios': servicios}, safe=False, encoder=DjangoJSONEncoder)
     except Exception:

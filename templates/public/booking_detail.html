@@ -2,183 +2,161 @@
 {% load static %}
 <html lang="es">
 <head>
-  <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
-  <link rel="icon" type="image/png" sizes="512x512" href="{% static 'images/favicon30.png' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/favicon30.png' %}">
-
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0c0a07">
-  <title>Mi Reserva - Área 30 Barber Club</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: { extend: {
-        colors: { gold: { DEFAULT: '#C9A24A', dark: '#A8802F', light: '#ECD48E' },
-                  jet: { DEFAULT: '#0C0A07', card: '#14110C', lighter: '#1D1912' }, smoke: '#EFE7D6' },
-        fontFamily: { sans: ['Montserrat','sans-serif'], serif: ['Playfair Display','serif'] }
-      }}
-    }
-  </script>
-  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
-  <link rel="stylesheet" href="{% static 'css/animations.css' %}">
-  <link rel="stylesheet" href="{% static 'css/letrero.css' %}">
+  <title>Tu reserva - Área 30 Barber Club</title>
+  <meta name="robots" content="noindex">
+{% include "public/_head.html" %}
 </head>
-<body class="bg-jet text-smoke font-sans antialiased">
+<body class="in-page pg-task bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet">
+{% include "public/_nav.html" %}
 
-  <nav class="sticky top-0 z-50 bg-jet/90 backdrop-blur-md border-b border-gold/20">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
-      <a href="/" class="flex items-center">
-        <img src="{% static 'images/AREA 30.png' %}" alt="Area 30 Barber Club" class="h-16 w-auto object-contain">
-      </a>
-      <a href="/" class="text-sm tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">← Volver al Club</a>
-    </div>
-  </nav>
-
-  <section class="py-16 px-4 bg-jet-lighter border-b border-gold/10 relative overflow-hidden">
-    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-gold/5 via-transparent to-transparent"></div>
-    <div class="max-w-4xl mx-auto text-center relative z-10">
-      <div class="flex justify-center gap-2 mb-4 text-gold text-sm">★★★★★</div>
-      <h1 class="text-4xl md:text-5xl font-serif font-bold mb-4 text-white">Detalles de tu <span class="text-gold italic font-light">Reserva</span></h1>
-      <p class="text-smoke/70 font-light max-w-md mx-auto">Consulta o cancela tu cita asignada.</p>
-    </div>
-  </section>
-
-  <div class="max-w-2xl mx-auto px-4 py-16">
-    <!-- Messages -->
-    {% if messages %}
-      <div class="mb-8 space-y-2">
-        {% for message in messages %}
-          <div class="px-4 py-3 rounded-sm text-sm border
-            {% if message.tags == 'success' %}bg-emerald-900/40 border-emerald-500/30 text-emerald-300
-            {% elif message.tags == 'error' %}bg-red-900/40 border-red-500/30 text-red-300
-            {% else %}bg-amber-900/40 border-amber-500/30 text-amber-300{% endif %}">
-            {{ message }}
-          </div>
-        {% endfor %}
-      </div>
-    {% endif %}
-
-    <div class="bg-jet-lighter border border-gold/20 rounded-sm p-8 shadow-2xl relative">
-      <!-- Status Badge -->
-      <div class="absolute top-6 right-6">
-        {% if booking.status == 'pending' %}
-          <span class="bg-amber-900/40 border border-amber-500/30 text-amber-300 text-xs px-3 py-1 uppercase tracking-widest rounded-full">Pendiente</span>
-        {% elif booking.status == 'confirmed' %}
-          <span class="bg-emerald-900/40 border border-emerald-500/30 text-emerald-300 text-xs px-3 py-1 uppercase tracking-widest rounded-full">Confirmada</span>
-        {% elif booking.status == 'completed' %}
-          <span class="bg-blue-900/40 border border-blue-500/30 text-blue-300 text-xs px-3 py-1 uppercase tracking-widest rounded-full">Completada</span>
-        {% elif booking.status == 'cancelled' %}
-          <span class="bg-red-900/40 border border-red-500/30 text-red-300 text-xs px-3 py-1 uppercase tracking-widest rounded-full">Cancelada</span>
-        {% endif %}
-      </div>
-
-      <h2 class="text-2xl font-serif text-white mb-6 border-b border-white/10 pb-4">Cita de <span class="text-gold">{{ booking.client_name }}</span></h2>
-
-      <div class="space-y-6">
-        <div>
-          <p class="text-smoke/50 text-xs tracking-widest uppercase mb-1">Fecha y Hora</p>
-          <p class="text-white text-lg">{{ booking.date|date:"l, d \d\e F Y"|title }} a las {{ booking.time|time:"g:i A" }}</p>
-        </div>
-        
-        <div class="grid grid-cols-2 gap-6">
-          <div>
-            <p class="text-smoke/50 text-xs tracking-widest uppercase mb-1">Servicio</p>
-            <p class="text-white">{{ booking.service.name }}</p>
-          </div>
-          <div>
-            <p class="text-smoke/50 text-xs tracking-widest uppercase mb-1">Barbero</p>
-            <p class="text-white">{{ booking.barber.display_name|default:"Cualquiera" }}</p>
-          </div>
-        </div>
-
-        <div>
-          <p class="text-smoke/50 text-xs tracking-widest uppercase mb-1">Valor</p>
-          <p class="text-emerald-400 font-bold tracking-widest">${{ booking.price|floatformat:"0" }} COP</p>
-        </div>
-      </div>
-
-      {% if booking.can_cancel %}
-        <div class="mt-10 border-t border-red-500/20 pt-6">
-          <div class="flex items-start gap-3 mb-4">
-            <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-            <p class="text-smoke/50 text-xs leading-relaxed">Si necesitas cancelar, te lo comunicaremos al barbero de inmediato. Esta acción no se puede deshacer.</p>
-          </div>
-          <form method="POST" id="cancel-form">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="cancel">
-            <button type="button" onclick="showCancelModal()"
-              class="w-full sm:w-auto px-6 py-3 border border-red-500/30 text-red-400 rounded-sm text-xs tracking-widest uppercase hover:bg-red-500 hover:text-white transition-all duration-300 font-bold flex items-center gap-2">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-              Cancelar Reserva
-            </button>
-          </form>
-        </div>
-      {% elif booking.status == 'cancelled' %}
-        <div class="mt-10 border-t border-red-500/20 pt-6 text-center">
-          <p class="text-red-400/70 text-sm">Esta reserva ha sido cancelada.</p>
-        </div>
-      {% elif booking.status == 'completed' %}
-        <div class="mt-10 border-t border-emerald-500/20 pt-6 text-center">
-          <p class="text-emerald-400/70 text-sm">Esta reserva ya fue completada. ¡Gracias por visitarnos!</p>
-        </div>
-      {% else %}
-        <div class="mt-10 border-t border-white/10 pt-6 text-center">
-          <p class="text-smoke/30 text-xs">Ya no es posible cancelar esta cita porque la hora de la cita ya pasó.</p>
-        </div>
-      {% endif %}
-
-    </div>
-
-    <div class="mt-12 text-center">
-      <a href="/" class="text-gold hover:text-gold-light text-xs tracking-widest uppercase font-semibold transition-colors">Volver a Inicio</a>
-    </div>
-  </div>
-
-  <footer class="bg-black pt-12 pb-8 px-4 border-t border-white/5 mt-auto">
-    <div class="max-w-7xl mx-auto text-center">
-      <p class="text-[0.6rem] tracking-[0.2em] font-bold text-smoke/20 uppercase">&copy; 2026 Área 30 Barber Club. Restrepo, Meta - Colombia.</p>
-    </div>
-  </footer>
-  <!-- Cancel Confirmation Modal -->
-  <div id="cancel-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" onclick="hideCancelModal()"></div>
-    <div class="relative bg-jet-lighter border border-red-500/20 rounded-sm p-8 max-w-md w-full shadow-2xl">
-      <div class="text-center mb-6">
-        <div class="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto mb-4">
-          <svg class="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-        </div>
-        <h3 class="text-xl font-serif text-white mb-2">¿Cancelar tu cita?</h3>
-        <p class="text-smoke/50 text-sm leading-relaxed">
-          Estás a punto de cancelar tu reserva con <strong class="text-white">{{ booking.barber.display_name|default:"tu barbero" }}</strong>
-          el <strong class="text-white">{{ booking.date|date:"d/m/Y" }}</strong> a las <strong class="text-white">{{ booking.time|time:"g:i A" }}</strong>.
+  <main id="contenido">
+    <!-- Página del enlace del correo de confirmación. Diseño: static/css/paginas.css -->
+    <header class="pg-hero">
+      <div class="in-wrap">
+        <nav class="pg-crumb" aria-label="Ruta"><a href="/">Inicio</a><span aria-hidden="true">/</span><span>Tu reserva</span></nav>
+        <h1>Tu <em>reserva.</em></h1>
+        <p class="in-lead">
+          {% if booking.status == 'cancelled' %}Esta cita fue cancelada. Puedes agendar otra cuando quieras.
+          {% elif booking.status == 'completed' %}Gracias por visitarnos, {{ booking.client_name }}.
+          {% else %}Hola, {{ booking.client_name }}. Aquí está todo lo de tu cita.{% endif %}
         </p>
-        <p class="text-red-400/70 text-xs mt-3">Esta acción no se puede deshacer.</p>
       </div>
-      <div class="flex gap-3">
-        <button onclick="hideCancelModal()" class="flex-1 px-4 py-3 border border-white/10 text-smoke/60 rounded-sm text-xs tracking-widest uppercase hover:text-white transition-colors">
-          Mantener cita
-        </button>
-        <button onclick="document.getElementById('cancel-form').submit()" class="flex-1 px-4 py-3 bg-red-600 hover:bg-red-500 text-white rounded-sm text-xs tracking-widest uppercase font-bold transition-colors">
-          Sí, cancelar
-        </button>
+    </header>
+
+    <section class="pg-body">
+      <div class="in-wrap">
+        <div class="pg-narrow">
+          {% if messages %}
+          <div class="pg-msgs" role="status">
+            {% for message in messages %}<p class="pg-msg is-{{ message.tags }}">{{ message }}</p>{% endfor %}
+          </div>
+          {% endif %}
+
+          <article class="pg-ticket is-{{ booking.status }}" id="pg-ticket"
+            data-date="{{ booking.date|date:'Y-m-d' }}" data-time="{{ booking.time|time:'H:i' }}"
+            data-min="{{ booking.duration_minutes }}" data-active="{% if booking.status == 'pending' or booking.status == 'confirmed' %}1{% endif %}">
+            <div class="pg-ticket-top">
+              <span class="pg-state is-{{ booking.status }}">{{ booking.get_status_display }}</span>
+              <p class="pg-ticket-when">
+                {{ booking.date|date:"l j \d\e F"|lower|capfirst }}
+                <small>{{ booking.time|time:"g:i a" }}</small>
+              </p>
+              <!-- "Es hoy", "Mañana", "En 3 días": lo calcula el script de abajo -->
+              <p class="pg-ticket-in" id="pg-ticket-in" hidden></p>
+            </div>
+            <div class="pg-ticket-cut" aria-hidden="true"></div>
+
+            <dl class="pg-ticket-rows">
+              <div><dt>Servicio</dt><dd>{{ booking.service.name|default:"Por confirmar" }}<small>{{ booking.duration_minutes }} min</small></dd></div>
+              <div><dt>Te atiende</dt><dd>{{ booking.barber.display_name|default:"Por asignar" }}</dd></div>
+              <div><dt>Dónde</dt><dd>Sede {{ booking.sede_label }}{% if booking.sede_direccion %}<small>{{ booking.sede_direccion }}</small>{% endif %}</dd></div>
+              <div class="is-total"><dt>Valor</dt><dd>${{ booking.price|floatformat:"0g" }}</dd></div>
+            </dl>
+
+            {% if booking.status == 'pending' or booking.status == 'confirmed' %}
+            <div class="pg-actions">
+              <a class="in-solid" id="pg-cal" href="#" target="_blank" rel="noopener">Agregar al calendario</a>
+              {% if booking.sede_direccion %}
+              <a class="in-ghost" target="_blank" rel="noopener"
+                href="https://www.google.com/maps/dir/?api=1&destination={{ booking.sede_direccion|add:', Meta, Colombia'|urlencode }}">Cómo llegar</a>
+              {% endif %}
+              <a class="in-ghost" target="_blank" rel="noopener"
+                href="https://wa.me/573112651032?text={{ 'Hola Área 30, tengo una cita a nombre de '|add:booking.client_name|urlencode }}">WhatsApp</a>
+            </div>
+            {% endif %}
+
+            <div class="pg-ticket-foot">
+              {% if booking.can_cancel %}
+              <p>¿No puedes venir? Cancela con al menos 2 horas de anticipación y le avisamos a tu barbero de inmediato.</p>
+              <form method="POST" id="cancel-form">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="cancel">
+                <button type="button" class="pg-danger" id="pg-cancel-open">Cancelar esta cita</button>
+              </form>
+              {% elif booking.status == 'cancelled' %}
+              <p>Esta reserva está cancelada.</p>
+              <a href="/reservar/" class="in-more">Agendar otra cita</a>
+              {% elif booking.status == 'completed' %}
+              <p>Esta cita ya fue atendida. ¡Gracias por visitarnos!</p>
+              <a href="/reservar/" class="in-more">Reservar de nuevo</a>
+              {% else %}
+              <p>Ya no es posible cancelar en línea: falta menos de 2 horas o la hora ya pasó. Si necesitas ayuda, escríbenos por WhatsApp.</p>
+              {% endif %}
+            </div>
+          </article>
+
+          <p class="pg-back"><a href="/" class="in-more">Volver al inicio</a></p>
+        </div>
       </div>
+    </section>
+  </main>
+
+  {% if booking.can_cancel %}
+  <!-- Confirmación de la cancelación: <dialog> nativo (Esc y foco los maneja el navegador) -->
+  <dialog class="pg-dialog" id="pg-cancel-dialog" aria-labelledby="pg-cancel-t">
+    <h2 id="pg-cancel-t">¿Cancelar tu cita?</h2>
+    <p>
+      Vas a cancelar tu cita{% if booking.barber %} con <b>{{ booking.barber.display_name }}</b>{% endif %}
+      del <b>{{ booking.date|date:"j \d\e F"|lower }}</b> a las <b>{{ booking.time|time:"g:i a" }}</b> Esto no se puede deshacer.
+    </p>
+    <div class="pg-dialog-btns">
+      <button type="button" class="pg-dialog-no" id="pg-cancel-no">Mantener cita</button>
+      <button type="button" class="pg-dialog-yes" id="pg-cancel-yes">Sí, cancelar</button>
     </div>
-  </div>
+  </dialog>
+  {% endif %}
 
+{% include "public/_pie.html" %}
   <script>
-    function showCancelModal() {
-      document.getElementById('cancel-modal').classList.remove('hidden');
-    }
-    function hideCancelModal() {
-      document.getElementById('cancel-modal').classList.add('hidden');
-    }
+    (function () {
+      var t = document.getElementById('pg-ticket');
+      // ── Cuánto falta y enlace para el calendario (solo citas activas) ──
+      if (t && t.dataset.active) {
+        var d = t.dataset.date.split('-').map(Number), h = t.dataset.time.split(':').map(Number);
+        var start = new Date(d[0], d[1] - 1, d[2], h[0], h[1]);
+        var now = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota' }));
+        var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var days = Math.round((new Date(d[0], d[1] - 1, d[2]) - today) / 86400000);
+        var out = document.getElementById('pg-ticket-in');
+        if (out && days >= 0) {
+          out.textContent = days === 0 ? (start > now ? 'Es hoy.' : '') : days === 1 ? 'Es mañana.' : 'Faltan ' + days + ' días.';
+          out.hidden = !out.textContent;
+        }
+        // Una cita cuya hora ya pasó (y sigue sin cerrar) no ofrece calendario ni ruta.
+        var acts = t.querySelector('.pg-actions');
+        if (acts && start <= now) acts.hidden = true;
+        var cal = document.getElementById('pg-cal');
+        if (cal) {
+          var pad = function (n) { return String(n).padStart(2, '0'); };
+          var fmt = function (x) { return x.getFullYear() + pad(x.getMonth() + 1) + pad(x.getDate()) + 'T' + pad(x.getHours()) + pad(x.getMinutes()) + '00'; };
+          var end = new Date(start.getTime() + (Number(t.dataset.min) || 60) * 60000);
+          var rows = t.querySelectorAll('.pg-ticket-rows dd');
+          var txt = function (n) { return rows[n] ? rows[n].firstChild.textContent.trim() : ''; };
+          cal.href = 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+            '&text=' + encodeURIComponent('Área 30 Barber Club · ' + txt(0)) +
+            '&dates=' + fmt(start) + '/' + fmt(end) + '&ctz=America/Bogota' +
+            '&details=' + encodeURIComponent('Te atiende: ' + txt(1) + '\n' + location.href) +
+            '&location=' + encodeURIComponent('Área 30 Barber Club, ' + (rows[2] ? rows[2].textContent.replace(/\s+/g, ' ').trim() : ''));
+        }
+      }
+      // ── Cancelar: confirmación ──
+      var dlg = document.getElementById('pg-cancel-dialog'), open = document.getElementById('pg-cancel-open');
+      var form = document.getElementById('cancel-form');
+      if (open && form) {
+        open.addEventListener('click', function () {
+          if (dlg && dlg.showModal) dlg.showModal();
+          else if (window.confirm('¿Cancelar tu cita? Esto no se puede deshacer.')) form.submit();
+        });
+      }
+      if (dlg) {
+        document.getElementById('pg-cancel-no').addEventListener('click', function () { dlg.close(); });
+        document.getElementById('pg-cancel-yes').addEventListener('click', function () {
+          this.disabled = true; this.textContent = 'Cancelando…';
+          form.submit();
+        });
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+      }
+    })();
   </script>
-  <script src="{% static 'js/animations.js' %}"></script>
-
-{% include "public/_credito_af.html" %}
 </body>
 </html>

@@ -10,6 +10,27 @@ from apps.users.models import Barbershop, UserProfile
 from apps.services.models import Service
 from apps.barbers.models import Barber
 
+# --- Autocuración para las columnas `sede` (segunda sede, nov-2026) ---
+# Va ARRIBA DE TODO: el resto del archivo consulta barberos y servicios, y sin
+# estas columnas falla en la primera consulta. Si una migración no corrió, se
+# crean con todo en Restrepo (la sede principal): nadie pasa a Cumaral —ni sale
+# de la caja— sin que lo asignen, y la carta de Cumaral la pone la lista de abajo.
+from django.db import connection as _conn_sede, models as _dj_models_sede
+for _Modelo in (Barber, Service):
+    try:
+        _Modelo.objects.filter(sede='restrepo').exists()
+    except Exception:
+        _tabla = _Modelo._meta.db_table
+        print(f"⚠ Columna 'sede' no encontrada en {_tabla}. Intentando crearla...")
+        try:
+            with _conn_sede.schema_editor() as schema_editor:
+                _f = _dj_models_sede.CharField(max_length=20, default='restrepo')
+                _f.set_attributes_from_name('sede')
+                schema_editor.add_field(_Modelo, _f)
+            print(f"✓ Columna 'sede' creada en {_tabla}.")
+        except Exception as _e:
+            print("⚠ No se pudo crear la columna manualmente:", _e)
+
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
 
@@ -114,6 +135,11 @@ services_data = [
     {'name': 'Diamond VIP', 'slug': 'diamond-vip', 'price': 115000,
      'duration_minutes': 120, 'features': ['Gold Exclusive', 'Beneficios Diamond']},
 ]
+
+# Carta de la sede Cumaral (apps/services/catalogo_cumaral.py). Va en la misma
+# lista oficial: lo que no esté aquí se desactiva unas líneas más abajo.
+from apps.services.catalogo_cumaral import SERVICIOS_CUMARAL
+services_data = services_data + SERVICIOS_CUMARAL
 
 # Desactivar servicios que no están en la lista oficial
 Service.objects.update(is_active=False)

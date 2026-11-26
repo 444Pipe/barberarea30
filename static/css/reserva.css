@@ -1,101 +1,229 @@
 /* ═══════════════════════════════════════════════════════════════════
-   Página de reserva /reservar/ (nov-2026). Reemplaza el asistente de 4
-   pasos de /booking/: todo en una sola pantalla.
+   Página de reserva /reservar/ (nov-2026). Todo en una sola pantalla,
+   guiada en TRES pasos que se van abriendo solos:
+     1 Servicio → 2 Día y hora (con quién, día, hora) → 3 Tus datos
+   reserva.js pone en cada paso .is-active (el que toca), .is-done (resuelto,
+   muestra su resumen en el título) o .is-locked (plegado hasta que toque).
+   Arriba, el indicador de avance (.rsv-prog) refleja lo mismo.
+
    Computador: formulario a la izquierda y tarjeta "Tu reserva" fija a la
    derecha. Celular: una columna y barra fija abajo con el botón.
-   Tipografía del sitio (Playfair + Montserrat); efectos de letrero.css.
+
+   ESTILO SOBRIO, igual que el inicio: dorado plano, líneas finas, sin oro
+   metálico, doble marco, sombras ni grano. Tipografía del sitio
+   (Playfair + Montserrat).
    ═══════════════════════════════════════════════════════════════════ */
-.rsv { font-family: var(--a30-body); color: var(--a30-cream); }
+.rsv-page-body {
+  --a30-foil: linear-gradient(var(--a30-gold), var(--a30-gold));
+  /* Mismo MÁRMOL ESMERALDA del inicio (nov-2026): paleta verde casi negra para
+     que pasos y tarjetas combinen con la piedra. Ver inicio.css (.in-page). */
+  --a30-ink: #06120e; --a30-panel: #0a1b16; --a30-panel-2: #102a22;
+  background-color: #051410;
+}
+/* Fondo fijo en un ::before (background-attachment: fixed salta en iPhone) */
+.rsv-page-body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(rgba(4, 14, 11, 0.5), rgba(4, 14, 11, 0.5)), #051410 url("../images/marmol_esmeralda.webp") center / cover no-repeat;
+}
+.rsv-page-body::after { content: none; }   /* sin grano de película */
+/* Barra de arriba SÓLIDA (en iPhone no debe verse la página detrás) y pie, en el verde-negro */
+.rsv-page-body > nav { background-color: #06120e; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom-color: rgba(222, 236, 228, 0.14); }
+.rsv-page-body > footer { background-color: #030a08; }
+
+.rsv, .rsv-hero { font-family: var(--a30-body); color: var(--a30-cream); --rsv-muted: rgba(239, 231, 214, 0.6); --rsv-edge: rgba(239, 231, 214, 0.13); }
 .rsv *, .rsv *::before, .rsv *::after { box-sizing: border-box; }
 .rsv [hidden] { display: none !important; }
 /* Reset con especificidad cero (:where) para que las clases de cada botón ganen */
 :where(.rsv) :where(button, input, textarea) { font: inherit; color: inherit; }
 :where(.rsv) button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.rsv :focus-visible { outline: 2px solid var(--a30-gold-soft); outline-offset: 2px; }
+.rsv :focus-visible, .rsv-prog :focus-visible { outline: 2px solid var(--a30-gold-soft); outline-offset: 2px; }
 
-/* ── Encabezado ── */
-.rsv-hero {
-  text-align: center; padding: 44px 16px 36px; display: grid; gap: 12px; justify-items: center;
-  background: radial-gradient(70% 120% at 50% 0%, rgba(201, 162, 74, 0.10), transparent 70%), var(--a30-panel);
-  border-bottom: 1px solid rgba(201, 162, 74, 0.12);
-}
+/* ── Encabezado con el indicador de avance ── */
+.rsv-hero { text-align: center; padding: 30px 16px 0; display: grid; gap: 10px; justify-items: center; }
 .rsv-hero h1 { margin: 0; }
-.rsv-hero p { margin: 0; color: rgba(239, 231, 214, 0.65); font-weight: 300; font-size: 15px; }
-.rsv-stars { color: var(--a30-gold); font-size: 11px; letter-spacing: 0.55em; padding-left: 0.55em; }
+.rsv-hero p { margin: 0; color: var(--rsv-muted); font-weight: 300; font-size: 14.5px; }
+.rsv-prog { list-style: none; margin: 18px 0 0; padding: 0; width: 100%; max-width: 560px; display: grid; grid-template-columns: repeat(3, 1fr); }
+.rsv-prog button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; gap: 9px; padding: 0 3px 14px; text-align: center; font-size: 10.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(239, 231, 214, 0.42); transition: color 0.25s ease; }
+/* La línea de cada paso se LLENA de izquierda a derecha al resolverlo */
+.rsv-prog button::before { content: ""; height: 2px; background: linear-gradient(var(--a30-gold), var(--a30-gold)) left / 0% 100% no-repeat var(--rsv-edge); transition: background-color 0.35s ease, background-size 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+.rsv-prog .is-active button { color: #fff; }
+.rsv-prog .is-active button::before { background-color: rgba(239, 231, 214, 0.75); }
+.rsv-prog .is-done button { color: var(--a30-gold); }
+.rsv-prog .is-done button::before { background-size: 100% 100%; }
+@media (min-width: 768px) { .rsv-hero { padding-top: 46px; gap: 12px; } .rsv-hero p { font-size: 15px; } .rsv-prog { margin-top: 26px; } .rsv-prog button { font-size: 11px; letter-spacing: 0.22em; } }
 
 /* ── Distribución ── */
-.rsv-layout { max-width: 1120px; margin: 0 auto; padding: 32px 16px 48px; display: grid; gap: 32px; }
-.rsv-form { display: grid; gap: 30px; align-content: start; min-width: 0; }
+.rsv-layout { max-width: 1120px; margin: 0 auto; padding: 24px 16px 44px; display: grid; gap: 32px; }
+.rsv-form { display: grid; gap: 14px; align-content: start; min-width: 0; }
 @media (min-width: 1024px) {
-  .rsv-layout { grid-template-columns: minmax(0, 1fr) 360px; gap: 56px; padding: 48px 32px 80px; align-items: start; }
+  .rsv-layout { grid-template-columns: minmax(0, 1fr) 372px; gap: 48px; padding: 44px 32px 84px; align-items: start; }
   .rsv-aside { position: sticky; top: 104px; }
 }
 
+/* ── Pasos ── */
+.rsv-step { border: 1px solid var(--rsv-edge); background: var(--a30-panel); scroll-margin-top: 96px; transition: border-color 0.3s ease, background-color 0.3s ease; }
+.rsv-step.is-active { border-color: rgba(239, 231, 214, 0.38); }
+.rsv-step.is-locked { background: transparent; }
+.rsv-t { margin: 0; display: flex; align-items: center; gap: 12px; padding: 18px 16px; font-family: var(--a30-display); font-size: 19px; font-weight: 600; line-height: 1.2; color: #fff; transition: color 0.3s ease; }
+.rsv-step.is-locked .rsv-t { color: rgba(239, 231, 214, 0.45); }
+.rsv-num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(239, 231, 214, 0.3); color: var(--rsv-muted); font-family: var(--a30-body); font-size: 12px; font-weight: 600; transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease; }
+.rsv-step.is-active .rsv-num { border-color: var(--a30-gold); color: var(--a30-gold); }
+.rsv-step.is-done .rsv-num { background: var(--a30-gold); border-color: var(--a30-gold); font-size: 0; }
+/* Visto dibujado (el carácter ✓ queda descentrado según la fuente del equipo) */
+.rsv-step.is-done .rsv-num::after { content: ""; width: 6px; height: 10px; border: solid var(--a30-ink); border-width: 0 2px 2px 0; transform: translateY(-1.5px) rotate(45deg); }
+/* Resumen del paso ya resuelto, a la derecha del título */
+.rsv-t-val { margin-left: auto; min-width: 0; font-family: var(--a30-body); font-size: 12.5px; font-weight: 500; color: var(--a30-gold-soft); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rsv-t .rsv-link { margin-left: auto; flex: none; }
+.rsv-lock { display: none; margin: -8px 0 0; padding: 0 16px 18px 56px; font-size: 13px; color: rgba(239, 231, 214, 0.45); }
+.rsv-step.is-locked .rsv-lock { display: block; }
+/* El cuerpo se abre y se pliega con una transición de alto */
+.rsv-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease; }
+.rsv-step.is-locked .rsv-body { grid-template-rows: 0fr; opacity: 0; }
+.rsv-body-in { min-height: 0; overflow: hidden; display: grid; gap: 22px; padding: 0 16px; }
+/* El aire de abajo solo existe con el paso abierto: el padding no se puede plegar */
+.rsv-step:not(.is-locked) .rsv-body-in { padding-bottom: 20px; }
+@media (min-width: 640px) {
+  .rsv-t { padding: 22px 24px; font-size: 21px; gap: 14px; }
+  .rsv-body-in { padding: 0 24px; }
+  .rsv-step:not(.is-locked) .rsv-body-in { padding-bottom: 26px; }
+  .rsv-lock { padding: 0 24px 22px 66px; }
+}
+
 .rsv-blk { display: grid; gap: 12px; min-width: 0; }
-.rsv-t { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-family: var(--a30-body); font-size: 11px; font-weight: 600; letter-spacing: 0.26em; text-transform: uppercase; color: var(--a30-gold); }
-.rsv-t small { font-size: 11px; letter-spacing: 0.02em; text-transform: none; color: rgba(239, 231, 214, 0.45); font-weight: 400; }
+.rsv-sub { display: grid; gap: 10px; min-width: 0; }
+.rsv-sub-t { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-family: var(--a30-body); font-size: 10.5px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--a30-gold); }
+.rsv-sub-t small { font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: rgba(239, 231, 214, 0.45); }
 .rsv-hint { margin: 0; font-size: 12px; color: rgba(239, 231, 214, 0.5); }
-.rsv-empty { margin: 0; grid-column: 1 / -1; font-size: 13.5px; color: rgba(239, 231, 214, 0.6); padding: 4px 0; }
+.rsv-empty { margin: 0; grid-column: 1 / -1; font-size: 13.5px; color: var(--rsv-muted); padding: 4px 0; }
 
 /* "¿Lo de siempre?" */
-.rsv-again { border: 1px solid var(--a30-gold-deep); outline: 1px solid var(--a30-line); outline-offset: -5px; background: rgba(201, 162, 74, 0.08); padding: 18px 18px 17px; display: grid; gap: 12px; }
+.rsv-again { border: 1px solid var(--a30-gold); background: var(--a30-panel); padding: 18px 16px; display: grid; gap: 12px; }
 .rsv-again p { margin: 0; font-size: 14px; color: rgba(239, 231, 214, 0.75); }
 .rsv-again strong { display: block; margin-top: 3px; font-family: var(--a30-display); font-weight: 600; font-size: 21px; color: #fff; }
 .rsv-again-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+@media (min-width: 640px) { .rsv-again { padding: 22px 24px; } }
 
-/* Servicios: tarjetas; al elegir uno se recoge */
-.rsv-svcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-@media (min-width: 640px) { .rsv-svcs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.rsv-svc { text-align: left; border: 1px solid rgba(239, 231, 214, 0.1); background: var(--a30-panel); padding: 12px 13px; display: grid; gap: 4px; min-width: 0; transition: border-color 0.2s ease, background-color 0.2s ease; }
-.rsv-svc b { font-weight: 500; font-size: 13.5px; line-height: 1.3; }
-.rsv-svc small { font-size: 11.5px; color: rgba(239, 231, 214, 0.55); font-variant-numeric: tabular-nums; }
-.rsv-svc:hover { border-color: var(--a30-line); }
-.rsv-svc[aria-pressed="true"] { border-color: var(--a30-gold); background: rgba(201, 162, 74, 0.1); box-shadow: inset 0 0 0 1px var(--a30-gold); }
-.rsv-svc.is-consult small { color: #6fcf8e; }
-.rsv-picked { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--a30-gold); outline: 1px solid var(--a30-line); outline-offset: -5px; background: rgba(201, 162, 74, 0.08); padding: 14px 16px; }
+/* Sede (solo con más de una en uso): dos tarjetas; al elegir se recoge como el servicio */
+.rsv-sede { display: grid; gap: 12px; }
+.rsv-sede-t { margin: 0; font-family: var(--a30-display); font-weight: 600; font-size: 20px; color: #fff; }
+.rsv-sedes { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rsv-sede-opt { display: grid; gap: 3px; text-align: left; min-width: 0; min-height: 68px; align-content: center; border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 12px 15px; transition: border-color 0.2s ease, background-color 0.2s ease; }
+.rsv-sede-opt b { font-family: var(--a30-display); font-weight: 600; font-size: 19px; line-height: 1.2; color: #fff; }
+.rsv-sede-opt small { font-size: 12px; line-height: 1.35; color: var(--rsv-muted); }
+.rsv-sede-opt:hover { border-color: var(--a30-gold); }
+.rsv-sede-opt[aria-pressed="true"] { border-color: var(--a30-gold); background: var(--a30-panel); }
+@media (min-width: 640px) { .rsv-sede-t { font-size: 22px; } .rsv-sede-opt { padding: 14px 18px; } }
+
+/* Servicios: carta de precios; al elegir uno se recoge */
+.rsv-svcs { display: grid; gap: 8px; }
+@media (min-width: 640px) { .rsv-svcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rsv-svc { display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left; min-width: 0; min-height: 60px; border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 11px 15px; transition: border-color 0.2s ease, background-color 0.2s ease; }
+.rsv-svc-main { display: grid; gap: 2px; min-width: 0; }
+.rsv-svc b { font-weight: 500; font-size: 14.5px; line-height: 1.3; }
+.rsv-svc small { font-size: 12px; color: var(--rsv-muted); font-variant-numeric: tabular-nums; }
+.rsv-svc-price { flex: none; font-family: var(--a30-display); font-size: 17px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; color: var(--a30-gold); }
+.rsv-svc:hover { border-color: var(--a30-gold); background: var(--a30-panel-2); }
+.rsv-svc.is-consult .rsv-svc-price { font-family: var(--a30-body); font-size: 12px; font-weight: 600; color: #6fcf8e; }
+/* Color por nombre del servicio: Silver = plata, Gold = oro, Diamond = diamante (planos, sin brillo).
+   Los que no llevan nivel (cejas, barba) quedan neutros. */
+.rsv .is-silver { --svc: #c9ced6; }
+.rsv .is-gold { --svc: var(--a30-gold); }
+.rsv .is-diamond { --svc: #8fd3e8; }
+.rsv-svc:is(.is-silver, .is-gold, .is-diamond) { border-left: 3px solid var(--svc); }
+.rsv-svc:is(.is-silver, .is-gold, .is-diamond) b,
+.rsv-svc:is(.is-silver, .is-gold, .is-diamond) .rsv-svc-price { color: var(--svc); }
+.rsv-svc:is(.is-silver, .is-gold, .is-diamond):hover { border-color: var(--svc); }
+.rsv-svc:not(.is-silver, .is-gold, .is-diamond, .is-consult) .rsv-svc-price { color: var(--a30-cream); }
+.rsv-picked:is(.is-silver, .is-gold, .is-diamond) { border-color: var(--svc); }
+.rsv-picked:is(.is-silver, .is-gold, .is-diamond) b,
+.rsv-picked:is(.is-silver, .is-gold, .is-diamond) small { color: var(--svc); }
+
+.rsv-picked { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--a30-gold); background: var(--a30-ink); padding: 14px 16px; animation: rsv-in 0.3s ease both; }
 .rsv-picked b { display: block; font-family: var(--a30-display); font-weight: 600; font-size: 19px; color: #fff; }
-.rsv-picked small { font-size: 12.5px; color: var(--a30-gold-soft); font-variant-numeric: tabular-nums; }
+.rsv-picked small { font-size: 13px; color: var(--a30-gold-soft); font-variant-numeric: tabular-nums; }
 
-.rsv-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 1px 4px; scroll-snap-type: x proximity; }
+/* Fichas (días y barberos): en celular se deslizan de lado */
+.rsv-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; scroll-snap-type: x proximity; }
 .rsv-scroll::-webkit-scrollbar { display: none; }
 @media (min-width: 1024px) { .rsv-scroll { flex-wrap: wrap; overflow: visible; } }
-.rsv-chip { flex: none; scroll-snap-align: start; border: 1px solid rgba(239, 231, 214, 0.1); background: var(--a30-panel); padding: 9px 13px; font-size: 13px; line-height: 1.3; font-weight: 500; text-align: center; transition: border-color 0.2s ease; }
-.rsv-chip small { display: block; font-size: 11px; font-weight: 400; color: rgba(239, 231, 214, 0.55); margin-top: 1px; }
-.rsv-chip:hover:not(:disabled) { border-color: var(--a30-line); }
-.rsv-chip[aria-pressed="true"] { border-color: var(--a30-gold); background: rgba(201, 162, 74, 0.1); box-shadow: inset 0 0 0 1px var(--a30-gold); }
+/* Filas deslizables (celular): el borde se difumina del lado donde queda contenido
+   por ver, para que se note que la fila sigue. reserva.js pone .can-left / .can-right. */
+.rsv-scroll.can-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent); }
+.rsv-scroll.can-left { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 46px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 46px), transparent); }
+.rsv-scroll.can-left.can-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 46px, #000 calc(100% - 46px), transparent); mask-image: linear-gradient(to right, transparent, #000 46px, #000 calc(100% - 46px), transparent); }
+.rsv-swipe { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--rsv-muted); }
+.rsv-swipe::after { content: "→"; color: var(--a30-gold); font-size: 14px; animation: rsv-nudge 1.4s ease-in-out infinite; }
+@keyframes rsv-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(6px); } }
+@media (min-width: 1024px) { .rsv-swipe { display: none; } }
+.rsv-chip { flex: none; scroll-snap-align: start; border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 9px 13px; font-size: 13.5px; line-height: 1.3; font-weight: 500; text-align: center; transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
+.rsv-chip small { display: block; font-size: 11px; font-weight: 400; color: var(--rsv-muted); margin-top: 1px; }
+.rsv-chip:hover:not(:disabled):not([aria-pressed="true"]) { border-color: rgba(239, 231, 214, 0.45); }
+.rsv-chip[aria-pressed="true"] { border-color: var(--a30-gold); background: rgba(201, 162, 74, 0.12); }
 .rsv-chip[aria-pressed="true"] small { color: var(--a30-gold-soft); }
 .rsv-chip:disabled { opacity: 0.35; cursor: not-allowed; }
-.rsv-day { min-width: 66px; }
-.rsv-barber { display: inline-flex; align-items: center; gap: 9px; text-align: left; }
-.rsv-barber small { display: block; font-size: 10.5px; color: rgba(239, 231, 214, 0.5); margin-top: 1px; }
+
+/* Días: hoja de calendario (día de la semana, número, mes o "Lleno") */
+.rsv-day { min-width: 64px; padding: 9px 6px 8px; display: grid; gap: 1px; justify-items: center; }
+.rsv-d-w { font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rsv-muted); }
+.rsv-d-n { font-family: var(--a30-display); font-size: 23px; font-weight: 600; line-height: 1.15; color: #fff; font-variant-numeric: lining-nums; }
+.rsv-d-m { font-size: 10.5px; font-weight: 400; color: var(--rsv-muted); }
+.rsv-day.is-full:not([aria-pressed="true"]) { opacity: 0.45; }
+.rsv-day.is-full .rsv-d-n { text-decoration: line-through; text-decoration-thickness: 1px; }
+.rsv-day[aria-pressed="true"] { background: var(--a30-gold); border-color: var(--a30-gold); }
+.rsv-day[aria-pressed="true"] span { color: var(--a30-ink); }
+.rsv-day[aria-pressed="true"] .rsv-d-m { font-weight: 500; }
+@media (min-width: 1024px) { #rsv-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); } .rsv-day { min-width: 0; } }
+
+/* Barberos */
+.rsv-barber { display: inline-flex; align-items: center; gap: 10px; text-align: left; padding: 7px 15px 7px 8px; }
+.rsv-barber small { display: block; font-size: 11px; color: rgba(239, 231, 214, 0.5); margin-top: 1px; }
 /* Sin horas este día (descansa, bloqueado u horario a elección): se puede tocar
    para saltar a su próximo día, pero se ve apagado. */
 .rsv-barber.is-off:not([aria-pressed="true"]) { opacity: 0.55; }
-.rsv-ava { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--a30-ink); border: 1px solid var(--a30-gold-deep); color: var(--a30-gold-soft); font-size: 11px; font-weight: 600; }
+.rsv-ava { width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--a30-panel-2); border: 1px solid rgba(239, 231, 214, 0.25); color: var(--a30-gold-soft); font-size: 13px; font-weight: 600; }
+.rsv-barber[aria-pressed="true"] .rsv-ava { border-color: var(--a30-gold); }
 .rsv-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Celular y tablet: barberos en tarjetas angostas (foto arriba, nombre abajo) que se
+   deslizan hacia la derecha. Caben tres y media: la que asoma indica que hay más. */
+@media (max-width: 1023px) {
+  #rsv-barbers { gap: 8px; scroll-snap-type: x mandatory; scroll-padding: 0 2px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  #rsv-barbers .rsv-barber { flex: 0 0 clamp(84px, 27%, 108px); flex-direction: column; justify-content: flex-start; gap: 8px; min-height: 122px; padding: 13px 6px 10px; text-align: center; }
+  #rsv-barbers .rsv-ava { width: 52px; height: 52px; font-size: 19px; }
+  #rsv-barbers .rsv-barber > span:last-child { font-size: 12.5px; line-height: 1.25; overflow-wrap: anywhere; }
+  #rsv-barbers .rsv-barber small { font-size: 10.5px; line-height: 1.2; margin-top: 3px; }
+  #rsv-barbers .rsv-barber[aria-pressed="true"] .rsv-ava { background: var(--a30-gold); color: var(--a30-ink); }
+}
 
-.rsv-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+/* Horas */
+.rsv-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 640px) { .rsv-slots { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-.rsv-group { grid-column: 1 / -1; margin: 8px 0 0; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(239, 231, 214, 0.45); }
+.rsv-group { grid-column: 1 / -1; margin: 6px 0 0; display: flex; align-items: center; gap: 12px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(239, 231, 214, 0.45); }
+.rsv-group::after { content: ""; flex: 1; height: 1px; background: var(--rsv-edge); }
 .rsv-group:first-child { margin-top: 0; }
-.rsv-slot { border: 1px solid rgba(239, 231, 214, 0.1); background: var(--a30-panel); padding: 10px 0; font-size: 13px; font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; }
-.rsv-slot:hover:not(:disabled) { border-color: var(--a30-line); }
-.rsv-slot[aria-pressed="true"] { background: var(--a30-foil); border-color: var(--a30-gold); color: var(--a30-ink); font-weight: 600; }
+.rsv-slot { border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 12px 0; font-size: 14px; font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
+.rsv-slot:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--a30-gold); }
+.rsv-slot[aria-pressed="true"] { background: var(--a30-gold); border-color: var(--a30-gold); color: var(--a30-ink); font-weight: 600; }
 .rsv-slot:disabled { opacity: 0.3; text-decoration: line-through; cursor: not-allowed; }
-.rsv-loading { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13.5px; color: rgba(239, 231, 214, 0.6); padding: 6px 0; }
+/* Al cambiar de día, servicio o barbero las horas entran en cascada (no al elegir una) */
+.rsv-slots.is-fresh .rsv-slot, .rsv-slots.is-fresh .rsv-group { animation: rsv-in 0.3s ease both; animation-delay: calc(var(--i, 0) * 16ms); }
+@keyframes rsv-in { from { opacity: 0; transform: translateY(6px); } }
+.rsv-loading { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13.5px; color: var(--rsv-muted); padding: 6px 0; }
 .rsv-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(239, 231, 214, 0.12); border-top-color: var(--a30-gold); animation: rsv-rot 0.8s linear infinite; }
 @keyframes rsv-rot { to { transform: rotate(360deg); } }
 
-.rsv-fields { display: grid; gap: 9px; }
+/* Datos */
+.rsv-fields { display: grid; gap: 12px; }
 @media (min-width: 640px) { .rsv-fields { grid-template-columns: 1fr 1fr; } }
-.rsv-field { width: 100%; font-size: 16px; padding: 13px 14px; border: 1px solid rgba(239, 231, 214, 0.12); background: var(--a30-panel); color: var(--a30-cream); border-radius: 0; -webkit-appearance: none; appearance: none; }
-.rsv-field::placeholder { color: rgba(239, 231, 214, 0.38); }
-.rsv-field:focus { border-color: var(--a30-gold); outline: none; }
+.rsv-fg { display: grid; gap: 6px; min-width: 0; }
+.rsv-fg label { font-size: 12px; font-weight: 500; letter-spacing: 0.03em; color: rgba(239, 231, 214, 0.7); }
+.rsv-field { width: 100%; font-size: 16px; padding: 13px 14px; border: 1px solid rgba(239, 231, 214, 0.2); background: var(--a30-ink); color: var(--a30-cream); border-radius: 0; -webkit-appearance: none; appearance: none; transition: border-color 0.2s ease; }
+.rsv-field::placeholder { color: rgba(239, 231, 214, 0.32); }
+.rsv-field:focus { border-color: var(--a30-gold) !important; box-shadow: none !important; outline: none; }
 .rsv-field.is-bad { border-color: #ef8a7a; }
 textarea.rsv-field { resize: none; min-height: 72px; }
-.rsv-link { border: 0; background: none; padding: 2px 0; color: var(--a30-gold-soft); font-size: 13px; font-weight: 500; text-align: left; justify-self: start; }
+.rsv-link { border: 0; background: none; padding: 2px 0; font-family: var(--a30-body); color: var(--a30-gold-soft); font-size: 13px; font-weight: 500; text-align: left; justify-self: start; }
 .rsv-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.rsv-link.is-quiet { color: rgba(239, 231, 214, 0.5); font-weight: 400; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.rsv-link.is-quiet { color: rgba(239, 231, 214, 0.5); font-weight: 400; font-size: 12px; }
 .rsv-optin { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: rgba(239, 231, 214, 0.7); cursor: pointer; }
 .rsv-optin input { accent-color: var(--a30-gold); width: 17px; height: 17px; margin: 1px 0 0; flex: none; }
 .rsv-err { margin: 0; font-size: 13.5px; color: #ef8a7a; border-left: 2px solid #ef8a7a; padding: 2px 0 2px 10px; }
@@ -103,59 +231,98 @@ textarea.rsv-field { resize: none; min-height: 72px; }
 /* ── Resumen: tarjeta (computador) / barra fija (celular) ── */
 .rsv-card { display: grid; gap: 12px; }
 .rsv-card-t { margin: 0; font-family: var(--a30-display); font-weight: 600; font-size: 22px; color: #fff; }
-.rsv-sumlist { margin: 0; display: grid; gap: 10px; font-size: 14px; }
-.rsv-sumlist div { display: flex; justify-content: space-between; gap: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(239, 231, 214, 0.07); }
-.rsv-sumlist dt { color: rgba(239, 231, 214, 0.55); }
+.rsv-sumlist { margin: 0; display: grid; gap: 11px; font-size: 14px; }
+.rsv-sumlist div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.rsv-sumlist dt { color: var(--rsv-muted); }
 .rsv-sumlist dd { margin: 0; text-align: right; font-weight: 500; }
-.rsv-sumlist .rsv-total { border-bottom: 0; padding-bottom: 0; align-items: baseline; }
-.rsv-sumlist .rsv-total dd { font-family: var(--a30-display); font-size: 24px; font-weight: 600; background: var(--a30-foil); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.rsv-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12.5px; color: rgba(239, 231, 214, 0.65); }
+.rsv-sumlist .rsv-total { margin-top: 5px; padding-top: 16px; border-top: 1px solid var(--rsv-edge); }
+.rsv-sumlist .rsv-total dt { font-size: 11px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--a30-gold); }
+.rsv-sumlist .rsv-total dd { font-family: var(--a30-display); font-size: 27px; line-height: 1.1; font-weight: 600; font-variant-numeric: lining-nums; color: #fff; }
+.rsv-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; color: rgba(239, 231, 214, 0.7); }
 .rsv-sum span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rsv-sum span:last-child { color: var(--a30-gold-soft); font-weight: 600; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rsv-book {
-  border: 1px solid var(--a30-gold); background: var(--a30-foil); color: var(--a30-ink);
-  padding: 15px; font-weight: 600; font-size: 12.5px; letter-spacing: 0.2em; text-transform: uppercase;
-  outline: 1px solid rgba(12, 10, 7, 0.4); outline-offset: -5px;
-}
-.rsv-book.is-pending { background: var(--a30-panel-2); border-color: rgba(239, 231, 214, 0.12); color: rgba(239, 231, 214, 0.65); outline-color: transparent; letter-spacing: 0.02em; text-transform: none; font-weight: 500; font-size: 14px; }
+.rsv-sum span:last-child { color: #fff; font-weight: 600; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rsv-book { border: 1px solid var(--a30-gold); background: var(--a30-gold); color: var(--a30-ink); padding: 16px; font-weight: 600; font-size: 12.5px; letter-spacing: 0.2em; text-transform: uppercase; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+.rsv-book:not(.is-pending):hover { background: var(--a30-gold-soft); border-color: var(--a30-gold-soft); }
+.rsv-book.is-pending { background: transparent; border-color: rgba(239, 231, 214, 0.25); color: rgba(239, 231, 214, 0.75); letter-spacing: 0.02em; text-transform: none; font-weight: 500; font-size: 14px; }
+.rsv-book.is-pending:hover { border-color: var(--a30-gold); color: #fff; }
 .rsv-book:disabled { cursor: progress; opacity: 0.75; }
 .rsv-legal { margin: 0; font-size: 11px; line-height: 1.45; color: rgba(239, 231, 214, 0.45); text-align: center; }
 .rsv-legal a { color: rgba(239, 231, 214, 0.7); text-decoration: underline; text-underline-offset: 2px; }
 
 @media (min-width: 1024px) {
-  .rsv-card { padding: 24px; background: var(--a30-panel); border: 1px solid var(--a30-gold-deep); outline: 1px solid var(--a30-line); outline-offset: -6px; gap: 16px; }
+  .rsv-card { padding: 28px 26px 24px; background: var(--a30-panel); border: 1px solid var(--rsv-edge); gap: 18px; }
   .rsv-sum { display: none; }
 }
 @media (max-width: 1023px) {
   .rsv-sumlist, .rsv-card-t { display: none; }
   /* iPhone (Safari 26): la página se dibuja también por detrás de la barra de
      direcciones flotante. Safari solo tapa esa zona con el color de una barra
-     fija pegada abajo si ESA barra tiene fondo sólido; antes el fondo era
-     casi transparente y estaba en el hijo, y se veían las horas por debajo.
-     El ::after prolonga el mismo color por si Safari no lo extiende solo. */
-  .rsv-aside { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--a30-panel); border-top: 1px solid var(--a30-line); }
+     fija pegada abajo si ESA barra tiene fondo sólido. El ::after prolonga el
+     mismo color por si Safari no lo extiende solo. */
+  .rsv-aside { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--a30-panel); border-top: 1px solid rgba(239, 231, 214, 0.2); }
   .rsv-aside::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 160px; background: var(--a30-panel); pointer-events: none; }
   .rsv-card { padding: 12px 16px max(12px, env(safe-area-inset-bottom, 0px)); background: transparent; gap: 9px; }
+  .rsv-book { padding: 15px; }
   /* Que la barra fija no tape el final de la página */
   .rsv-page-body { padding-bottom: calc(var(--rsv-bar-h, 150px) + 12px); }
-  /* El crédito del pie deja 84px abajo para los botones flotantes de las
-     otras páginas; aquí no hay, y ese espacio blanco quedaba bajo la barra. */
-  .rsv-page-body .afws-d { padding-bottom: 16px; }
 }
 
 /* ── Confirmación ── */
-.rsv-done { max-width: 520px; margin: 0 auto; padding: 48px 16px 64px; display: grid; gap: 16px; text-align: center; }
-.rsv-check { width: 72px; height: 72px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; background: var(--a30-foil); color: var(--a30-ink); font-size: 32px; font-weight: 600; box-shadow: 0 0 0 6px var(--a30-ink), 0 0 0 7px var(--a30-line); }
+.rsv-done { max-width: 520px; margin: 0 auto; padding: 48px 16px 64px; display: grid; gap: 16px; text-align: center; animation: rsv-in 0.4s ease both; }
+.rsv-check { width: 64px; height: 64px; border-radius: 50%; margin: 0 auto; display: grid; place-items: center; background: var(--a30-gold); color: var(--a30-ink); font-size: 28px; font-weight: 600; }
 .rsv-done h2 { margin: 0; font-family: var(--a30-display); font-weight: 600; font-size: 32px; color: #fff; }
 .rsv-done p { margin: 0; font-size: 14.5px; color: rgba(239, 231, 214, 0.72); }
-.rsv-done dl { margin: 0; display: grid; gap: 9px; text-align: left; border: 1px solid var(--a30-gold-deep); outline: 1px solid var(--a30-line); outline-offset: -6px; padding: 18px 20px; font-size: 14.5px; background: var(--a30-panel); }
+.rsv-done dl { margin: 0; display: grid; gap: 11px; text-align: left; border: 1px solid var(--rsv-edge); padding: 22px 24px; font-size: 14.5px; background: var(--a30-panel); }
 .rsv-done dl div { display: flex; justify-content: space-between; gap: 12px; }
-.rsv-done dt { color: rgba(239, 231, 214, 0.55); }
+.rsv-done dt { color: var(--rsv-muted); }
 .rsv-done dd { margin: 0; font-weight: 500; text-align: right; }
 .rsv-done-btns { display: grid; gap: 10px; justify-items: center; margin-top: 4px; }
-.rsv-solid { border: 1px solid var(--a30-gold); background: var(--a30-foil); color: var(--a30-ink); padding: 13px 22px; font-weight: 600; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; display: inline-block; outline: 1px solid rgba(12, 10, 7, 0.4); outline-offset: -5px; }
-.rsv-ghost { border: 1px solid var(--a30-gold); background: transparent; color: var(--a30-gold-soft); padding: 12px 22px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; display: inline-block; }
+.rsv-solid { border: 1px solid var(--a30-gold); background: var(--a30-gold); color: var(--a30-ink); padding: 13px 22px; font-weight: 600; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; display: inline-block; transition: background-color 0.2s ease; }
+.rsv-solid:hover { background: var(--a30-gold-soft); }
+.rsv-ghost { border: 1px solid rgba(239, 231, 214, 0.28); background: transparent; color: var(--a30-cream); padding: 12px 22px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; display: inline-block; transition: border-color 0.2s ease; }
+.rsv-ghost:hover { border-color: var(--a30-gold); }
 /* Con la confirmación en pantalla ya no hay barra fija abajo */
 body.rsv-is-done.rsv-page-body { padding-bottom: 0; }
+body.rsv-is-done .rsv-prog { visibility: hidden; }
+
+/* ═══ Interacción (nov-2026): respuesta al toque, sin brillos ni 3D ═══ */
+/* Todo lo que se toca se hunde un poco al presionarlo */
+.rsv-svc, .rsv-chip, .rsv-slot, .rsv-sede-opt { transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.12s ease; }
+.rsv-book, .rsv-solid, .rsv-ghost { transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.12s ease; }
+:is(.rsv-svc, .rsv-chip, .rsv-slot, .rsv-sede-opt, .rsv-book, .rsv-solid, .rsv-ghost):active:not(:disabled) { transform: scale(0.97); }
+/* Lo recién elegido (día, hora, barbero) da un pequeño salto. reserva.js pone .is-pop */
+.rsv .is-pop { animation: rsv-pop 0.3s ease; }
+@keyframes rsv-pop { 0% { transform: scale(0.92); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }
+/* Paso resuelto: el número salta y el visto se dibuja */
+.rsv-step.is-done .rsv-num { animation: rsv-pop 0.35s ease; }
+.rsv-step.is-done .rsv-num::after { animation: rsv-tick 0.3s ease 0.08s both; }
+@keyframes rsv-tick { from { opacity: 0; transform: translateY(-1.5px) rotate(45deg) scale(0.2); } }
+/* Cada dato del resumen entra al cambiar (reserva.js pone .is-new) */
+.rsv-sumlist dd.is-new, .rsv-sum span.is-new, .rsv-t-val.is-new { animation: rsv-val 0.4s ease; }
+@keyframes rsv-val { from { opacity: 0; transform: translateY(6px); } }
+/* Con todo listo, el botón Reservar llama la atención dos veces y se queda quieto */
+.rsv-book.is-ready { animation: rsv-ready 1s ease 2; }
+@keyframes rsv-ready { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--a30-gold) 60%, transparent); } to { box-shadow: 0 0 0 13px transparent; } }
+/* Días con pocas horas libres */
+.rsv-day.is-few:not([aria-pressed="true"]) .rsv-d-m { color: var(--a30-gold-soft); font-weight: 500; }
+/* Campo bien diligenciado: visto junto a su etiqueta */
+.rsv-fg label { display: flex; justify-content: space-between; gap: 8px; }
+.rsv-fg.is-ok label::after { content: "✓"; color: var(--a30-gold); font-weight: 600; animation: rsv-val 0.3s ease; }
+/* Celular: la barra de abajo lleva una línea que avanza con los tres pasos */
+@media (max-width: 1023px) {
+  .rsv-aside::before { content: ""; position: absolute; left: 0; top: -1px; height: 2px; width: var(--rsv-prog, 0%); background: var(--a30-gold); transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+/* Confirmación: el visto se estampa y los datos entran uno tras otro */
+.rsv-check { animation: rsv-stamp 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+@keyframes rsv-stamp { 0% { opacity: 0; transform: scale(0.3); } 65% { opacity: 1; transform: scale(1.1); } 100% { transform: scale(1); } }
+.rsv-done dl div { animation: rsv-in 0.35s ease both; }
+.rsv-done dl div:nth-child(1) { animation-delay: 0.3s; } .rsv-done dl div:nth-child(2) { animation-delay: 0.38s; }
+.rsv-done dl div:nth-child(3) { animation-delay: 0.46s; } .rsv-done dl div:nth-child(4) { animation-delay: 0.54s; }
+.rsv-done dl div:nth-child(5) { animation-delay: 0.62s; } .rsv-done dl div:nth-child(6) { animation-delay: 0.7s; }
 
 .rsv-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rsv *, .rsv *::before, .rsv *::after, .rsv-prog * { transition: none !important; animation: none !important; }
+  .rsv-spin { animation: rsv-rot 2s linear infinite !important; }
+}

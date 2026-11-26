@@ -422,3 +422,310 @@ class PrimeroLibreTests(TestCase):
         self.assertEqual(slots[0], '10:00')
         self.assertEqual(slots[-1], '13:00')
         self.assertEqual(self._any(t='09:00').status_code, 400)
+
+
+@mock.patch('threading.Thread')
+@override_settings(SECURE_SSL_REDIRECT=False)
+class SedesTests(TestCase):
+    """Segunda sede (Cumaral, nov-2026): la sede vive en el barbero, "El primero
+    libre" reparte solo dentro de la sede pedida y las citas de una sede sin
+    caja son solo agenda: nunca generan venta ni comisión."""
+
+    def setUp(self):
+        shop = Barbershop.objects.create(name='Área 30 Test')
+
+        def barber(username, name, sede, order, role='barber'):
+            user = User.objects.create_user(username, password='x')
+            UserProfile.objects.create(user=user, role=role, barbershop=shop)
+            return Barber.objects.create(
+                user=user, barbershop=shop, display_name=name, display_order=order, sede=sede,
+            )
+
+        self.jesus = barber('jesus_s', 'Jesús', 'restrepo', 0)
+        self.santi = barber('santi_s', 'Santiago', 'restrepo', 1)
+        self.cuma = barber('cuma_s', 'Andrés', 'cumaral', 2)
+        self.admin = User.objects.create_user('socio_s', password='x')
+        UserProfile.objects.create(user=self.admin, role='superadmin', barbershop=shop)
+        self.service = Service.objects.create(
+            name='Silver', slug='silver-sd', price=Decimal('30000'), duration_minutes=60,
+        )
+        self.day = _next_working_wednesday()
+
+    def _post(self, **extra):
+        body = {
+            'client_name': 'Carlos', 'client_phone': '300 123 4567',
+            'service_id': self.service.id, 'barber_id': 'any',
+            'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00', 'privacy_accepted': True,
+        }
+        body.update(extra)
+        return self.client.post('/api/bookings/', body, content_type='application/json')
+
+    def _cita(self, barber, t=time(15, 0)):
+        return Booking.objects.create(
+            client_name='Otro', client_phone='3000000000', barber=barber, service=self.service,
+            date=self.day, time=t, price=self.service.price, status='confirmed',
+            duration_minutes=60,
+        )
+
+    def test_barbero_nuevo_queda_en_restrepo(self, _thread):
+        user = User.objects.create_user('nuevo_s', password='x')
+        b = Barber.objects.create(user=user, barbershop=Barbershop.objects.first(), display_name='Nuevo')
+        self.assertEqual(b.sede, 'restrepo')
+        self.assertTrue(b.uses_cashflow)
+        self.assertFalse(self.cuma.uses_cashflow)
+
+    def test_primero_libre_sin_sede_nunca_asigna_a_cumaral(self, _thread):
+        # Los dos de Restrepo cargados; el de Cumaral, libre. Aun así no le toca.
+        self._cita(self.jesus)
+        self._cita(self.santi)
+        r = self._post()
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['sede'], 'restrepo')
+        self.assertIn(r.json()['barber_name'], ('Jesús', 'Santiago'))
+
+    def test_primero_libre_en_cumaral_asigna_solo_de_cumaral(self, _thread):
+        corte = Service.objects.create(
+            name='Corte base', slug='cumaral-corte-pl', price=Decimal('25000'),
+            duration_minutes=60, sede='cumaral',
+        )
+        r = self._post(sede='cumaral', service_id=corte.id)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['barber_name'], 'Andrés')
+        self.assertEqual(r.json()['sede_nombre'], 'Cumaral')
+        # Ocupado el único de Cumaral, no "se pasa" a uno de Restrepo.
+        self.assertEqual(
+            self._post(sede='cumaral', service_id=corte.id, client_phone='3009998877').status_code, 400)
+
+    def test_barberos_nativos_por_sede(self, _thread):
+        solo = self.client.get('/api/barberos-nativos/').json()
+        self.assertEqual({b['nombre'] for b in solo['barberos']}, {'Jesús', 'Santiago'})
+        todas = self.client.get('/api/barberos-nativos/?sede=todas').json()
+        self.assertEqual(len(todas['barberos']), 3)
+        self.assertEqual([s['slug'] for s in todas['sedes']], ['restrepo', 'cumaral'])
+        # Sin barberos activos en Cumaral, el sitio público no ofrece esa sede.
+        self.cuma.is_available = False
+        self.cuma.save()
+        self.assertEqual(
+            [s['slug'] for s in self.client.get('/api/barberos-nativos/?sede=todas').json()['sedes']],
+            ['restrepo'],
+        )
+
+    def test_servicio_de_dama_no_se_ofrece_ni_se_reserva_en_cumaral(self, _thread):
+        # Los servicios de dama son exclusivos de un barbero de Restrepo.
+        dama = Service.objects.create(
+            name='Servicio Silver Dama', slug='dama-sd', price=Decimal('35000'),
+            duration_minutes=60, exclusive_barber=self.jesus,
+        )
+        rows = {s['id']: s for s in self.client.get('/api/servicios-nativos/').json()['servicios']}
+        self.assertEqual(rows[dama.id]['exclusive_sede'], 'restrepo')
+        self.assertIsNone(rows[self.service.id]['exclusive_sede'])
+        # Ni con "El primero libre" de Cumaral ni eligiendo a su barbero.
+        self.assertEqual(self._post(sede='cumaral', service_id=dama.id).status_code, 400)
+        self.assertEqual(self._post(barber_id=self.cuma.id, service_id=dama.id).status_code, 400)
+        self.assertEqual(Booking.objects.count(), 0)
+        # En Restrepo sí.
+        self.assertEqual(self._post(sede='restrepo', service_id=dama.id).status_code, 201)
+
+    def test_cada_sede_tiene_su_carta(self, _thread):
+        corte = Service.objects.create(
+            name='Corte base', slug='cumaral-corte-base-t', price=Decimal('25000'),
+            duration_minutes=60, sede='cumaral',
+        )
+        # Sin `sede`, solo la carta de Restrepo (inicio, páginas en caché).
+        # (Las migraciones dejan además el servicio "Color", que es de Restrepo.)
+        solo = self.client.get('/api/servicios-nativos/').json()['servicios']
+        self.assertIn(self.service.id, [s['id'] for s in solo])
+        self.assertEqual({s['sede'] for s in solo}, {'restrepo'})
+        cuma = self.client.get('/api/servicios-nativos/?sede=cumaral').json()['servicios']
+        self.assertEqual([(s['name'], s['sede']) for s in cuma], [('Corte base', 'cumaral')])
+        todas = self.client.get('/api/servicios-nativos/?sede=todas').json()['servicios']
+        self.assertEqual(len(todas), len(solo) + 1)
+
+        # El servicio decide la sede: "El primero libre" va a un barbero de Cumaral
+        # aunque el pedido no diga la sede, y nunca a uno de Restrepo.
+        r = self._post(service_id=corte.id)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['barber_name'], 'Andrés')
+        self.assertEqual(Booking.objects.get(pk=r.json()['id']).price, Decimal('25000'))
+        # Servicio de una sede con barbero de la otra: se rechaza, en los dos sentidos.
+        self.assertEqual(self._post(service_id=corte.id, barber_id=self.jesus.id, time='12:00').status_code, 400)
+        self.assertEqual(self._post(service_id=self.service.id, barber_id=self.cuma.id, time='12:00').status_code, 400)
+        self.assertEqual(self._post(service_id=self.service.id, sede='cumaral', time='12:00').status_code, 400)
+
+        # En el panel no se puede pasar una cita a un barbero de otra sede.
+        bk = self._cita(self.jesus, time(16, 0))
+        self.client.force_login(self.admin)
+        r = self.client.patch(f'/api/admin/bookings/{bk.id}/', {'barber': self.cuma.id}, content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        bk.refresh_from_db()
+        self.assertEqual(bk.barber_id, self.jesus.id)
+
+    def test_la_carta_de_cumaral_esta_en_el_seed(self, _thread):
+        # seed.py y seed_services desactivan lo que no esté en su lista oficial.
+        from django.core.management import call_command
+        call_command('seed_services', verbosity=0, stdout=open(__import__('os').devnull, 'w'))
+        cuma = {s.name: int(s.price) for s in Service.objects.filter(sede='cumaral', is_active=True)}
+        self.assertEqual(cuma, {'Cejas': 4000, 'Corte base': 25000, 'Corte solo tijera': 30000, 'Corte + barba': 32000})
+        self.assertFalse(Service.objects.filter(sede='restrepo', name__in=cuma).exists())
+
+    def test_cita_de_cumaral_no_se_puede_cobrar(self, _thread):
+        from apps.cashflow.models import Commission, Sale
+        bk = self._cita(self.cuma)
+        self.client.force_login(self.admin)
+        r = self.client.post(f'/api/admin/checkout/{bk.id}/', {}, content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn('Cumaral', r.json()['error'])
+        self.assertEqual(Sale.objects.count(), 0)
+        self.assertEqual(Commission.objects.count(), 0)
+        bk.refresh_from_db()
+        self.assertEqual(bk.status, 'confirmed')
+
+    def test_cita_de_cumaral_se_cierra_como_atendida_sin_venta(self, _thread):
+        from apps.cashflow.models import Commission, Sale
+        bk = self._cita(self.cuma)
+        self.client.force_login(self.cuma.user)   # el propio barbero de Cumaral
+        r = self.client.post(f'/api/admin/bookings/{bk.id}/attend/', {}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        bk.refresh_from_db()
+        self.assertEqual(bk.status, 'completed')
+        self.assertIsNotNone(bk.completed_at)
+        self.assertEqual(Sale.objects.count(), 0)
+        self.assertEqual(Commission.objects.count(), 0)
+        self.cuma.refresh_from_db()
+        self.assertEqual(self.cuma.total_cuts, 1)
+
+    def test_atendida_no_sirve_para_citas_de_restrepo_ni_ajenas(self, _thread):
+        bk = self._cita(self.jesus)
+        self.client.force_login(self.admin)
+        r = self.client.post(f'/api/admin/bookings/{bk.id}/attend/', {}, content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        # Un barbero no puede cerrar la cita de otro.
+        otra = self._cita(self.cuma)
+        self.client.force_login(self.jesus.user)
+        r = self.client.post(f'/api/admin/bookings/{otra.id}/attend/', {}, content_type='application/json')
+        self.assertEqual(r.status_code, 403, r.content)
+
+    def test_servicios_sin_cerrar_ignora_cumaral(self, _thread):
+        from apps.cashflow.alerts import get_unclosed_bookings
+        ayer = timezone.localdate() - timedelta(days=1)
+        for barber in (self.jesus, self.cuma):
+            Booking.objects.create(
+                client_name='Viejo', client_phone='3000000001', barber=barber, service=self.service,
+                date=ayer, time=time(10, 0), price=self.service.price, status='confirmed',
+                duration_minutes=60,
+            )
+        self.assertEqual([b.barber_id for b in get_unclosed_bookings()], [self.jesus.id])
+
+    def test_panel_filtra_reservas_por_sede_y_tope_por_sede(self, _thread):
+        self._cita(self.jesus)
+        self._cita(self.cuma)
+        self.client.force_login(self.admin)
+        rows = self.client.get('/api/admin/bookings/?sede=cumaral').json()
+        self.assertEqual([(r['barber_name'], r['uses_cashflow']) for r in rows], [('Andrés', False)])
+        # Crear un barbero en Cumaral desde el panel.
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Pipe', 'sede': 'cumaral'})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Barber.objects.get(display_name='Pipe').sede, 'cumaral')
+        # El tope es por sede: lleno Cumaral, todavía se puede agregar en Restrepo.
+        # (Cumaral ya tiene 2 —Andrés y Pipe—, igual que Restrepo.)
+        with mock.patch('apps.barbers.sedes.MAX_BARBEROS_POR_SEDE', 3):
+            r = self.client.post('/api/admin/barbers/', {'display_name': 'Tres', 'sede': 'cumaral'})
+            self.assertEqual(r.status_code, 201, r.content)
+            r = self.client.post('/api/admin/barbers/', {'display_name': 'Tope', 'sede': 'cumaral'})
+            self.assertEqual(r.status_code, 400, r.content)
+            self.assertIn('sede', r.json())
+            r = self.client.post('/api/admin/barbers/', {'display_name': 'Cabe', 'sede': 'restrepo'})
+            self.assertEqual(r.status_code, 201, r.content)
+
+    def test_registro_de_barberos_por_sede_desde_el_panel(self, _thread):
+        """Cada barbero queda en la sede con que se registra; sin sede = Restrepo;
+        editar otros datos no lo mueve de sede."""
+        self.client.force_login(self.admin)
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Cuma Nuevo', 'sede': 'cumaral', 'is_available': 'true'})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual((r.json()['sede'], r.json()['uses_cashflow']), ('cumaral', False))
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Res Nuevo', 'sede': 'restrepo', 'is_available': 'true'})
+        self.assertEqual((r.json()['sede'], r.json()['uses_cashflow']), ('restrepo', True))
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Sin Sede'})
+        self.assertEqual(r.json()['sede'], 'restrepo')
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Mala', 'sede': 'villavicencio'})
+        self.assertEqual(r.status_code, 400, r.content)
+        nuevo = Barber.objects.get(display_name='Cuma Nuevo')
+        r = self.client.patch(f'/api/admin/barbers/{nuevo.id}/', {'phone': '3001112233'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        nuevo.refresh_from_db()
+        self.assertEqual(nuevo.sede, 'cumaral')
+        # La reserva pública ve a cada uno solo en su sede.
+        por_sede = lambda s: {b['nombre'] for b in self.client.get(f'/api/barberos-nativos/?sede={s}').json()['barberos']}
+        self.assertIn('Cuma Nuevo', por_sede('cumaral'))
+        self.assertNotIn('Cuma Nuevo', por_sede('restrepo'))
+        self.assertIn('Res Nuevo', por_sede('restrepo'))
+        self.assertNotIn('Res Nuevo', por_sede('cumaral'))
+
+    def test_barbero_con_historia_no_cambia_de_sede(self, _thread):
+        self._cita(self.jesus)
+        self.client.force_login(self.admin)
+        r = self.client.patch(f'/api/admin/barbers/{self.jesus.id}/', {'sede': 'cumaral'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn('sede', r.json())
+        self.jesus.refresh_from_db()
+        self.assertEqual(self.jesus.sede, 'restrepo')
+        # Igual al revés: uno de Cumaral con citas no entra a la contabilidad de Restrepo.
+        self._cita(self.cuma, time(16, 0))
+        r = self.client.patch(f'/api/admin/barbers/{self.cuma.id}/', {'sede': 'restrepo'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        # Sin historia sí se puede corregir la sede (p. ej. se registró mal).
+        r = self.client.patch(f'/api/admin/barbers/{self.santi.id}/', {'sede': 'cumaral'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.santi.refresh_from_db()
+        self.assertEqual(self.santi.sede, 'cumaral')
+
+    def test_un_frank_de_cumaral_no_es_el_frank_de_la_caja(self, _thread):
+        from apps.cashflow.services import get_frank_barber
+        shop = Barbershop.objects.first()
+        otro = Barber.objects.create(
+            user=User.objects.create_user('franklin_c', password='x'), barbershop=shop,
+            display_name='Franklin', sede='cumaral')
+        self.assertFalse(otro.is_frank)
+        self.assertIsNone(get_frank_barber())
+        frank = Barber.objects.create(
+            user=User.objects.create_user('frank_r', password='x'), barbershop=shop,
+            display_name='Frank', sede='restrepo')
+        self.assertTrue(frank.is_frank)
+        self.assertEqual(get_frank_barber(), frank)
+
+    def test_pagos_vales_e_insumos_no_aplican_a_cumaral(self, _thread):
+        from apps.cashflow.models import BarberAdvance, BarberPayment
+        bk = self._cita(self.cuma)
+        self.client.force_login(self.admin)
+        for url, body in (
+            (f'/api/admin/cashflow/barber-payments/{self.cuma.id}/pay/', {'payment_source': 'cash'}),
+            (f'/api/admin/cashflow/barber-payments/{self.cuma.id}/advance/', {'amount': 10000, 'payment_source': 'cash'}),
+            (f'/api/admin/inventory/consumables/{bk.id}/', {'items': [{'id': 1, 'qty': 1}]}),
+        ):
+            r = self.client.post(url, body, content_type='application/json')
+            self.assertEqual(r.status_code, 400, (url, r.content))
+            self.assertIn('Cumaral', r.json()['error'])
+        self.assertFalse(BarberAdvance.objects.exists())
+        self.assertFalse(BarberPayment.objects.exists())
+
+    def test_clientes_gastado_no_suma_citas_de_cumaral(self, _thread):
+        self._cita(self.jesus)
+        self._cita(self.cuma)
+        self.client.force_login(self.admin)
+        fila = self.client.get('/api/admin/clients/').json()[0]
+        self.assertEqual(fila['total_visits'], 2)
+        self.assertEqual(Decimal(str(fila['total_spent'])), Decimal('30000'))
+
+    def test_cita_no_se_pasa_a_un_barbero_de_otra_sede(self, _thread):
+        bk = self._cita(self.jesus)
+        self.client.force_login(self.admin)
+        r = self.client.patch(f'/api/admin/bookings/{bk.id}/', {'barber': self.cuma.id},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        bk.refresh_from_db()
+        self.assertEqual(bk.barber_id, self.jesus.id)

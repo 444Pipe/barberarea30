@@ -1,10 +1,17 @@
 /* ═══════════════════════════════════════════════════════════════════
    Página de reserva de Área 30 — /reservar/ (nov-2026)
 
-   Reemplaza el asistente de 4 pasos de /booking/. Todo en una pantalla:
-   servicio → día (ya viene el primero con cupo) → hora → barbero
-   (opcional, "El primero libre") → nombre y WhatsApp → Reservar.
+   Reemplaza el asistente de 4 pasos de /booking/. Todo en una pantalla,
+   guiada en tres pasos que se abren solos:
+     1 Servicio → 2 Día y hora (con quién —opcional, "El primero libre"—,
+     día —ya viene el primero con cupo— y hora) → 3 Nombre y WhatsApp.
+   El paso que aún no toca queda plegado; al resolver uno la página baja al
+   siguiente. Los días sin cupo se marcan "Lleno" (consulta en segundo plano).
 
+   - SEDES (Restrepo / Cumaral): cuando hay barberos activos en más de una,
+     arriba aparece "¿En qué sede te atendemos?" y el paso 1 espera esa
+     respuesta. Barberos, horas y "El primero libre" son solo de esa sede.
+     Con una sola sede en uso no se muestra nada. ?sede=cumaral llega elegida.
    - ?servicio=<id|slug> y ?barbero=<id|nombre> llegan ya elegidos (enlace
      directo de Google / Instagram). El #ancla de los enlaces viejos
      (/booking/#gold-exclusive) también elige el servicio.
@@ -28,18 +35,21 @@
   function $(id) { return document.getElementById(id); }
   var el = {
     layout: $('rsv-layout'),
+    sede: $('rsv-sede'), sedeBox: $('rsv-sede-box'),
     again: $('rsv-again'), againName: $('rsv-again-name'), againWhat: $('rsv-again-what'),
     svcBox: $('rsv-svc-box'), days: $('rsv-days'), slots: $('rsv-slots'), timeNote: $('rsv-time-note'),
-    barbers: $('rsv-barbers'), data: $('rsv-blk-data'),
+    barbers: $('rsv-barbers'), barbersHint: $('rsv-barbers-hint'), data: $('rsv-blk-data'),
     name: $('rsv-name'), phone: $('rsv-phone'), more: $('rsv-more'), extra: $('rsv-extra'),
     email: $('rsv-email'), notes: $('rsv-notes'), optin: $('rsv-optin'), forget: $('rsv-forget'),
     err: $('rsv-err'), sumWhat: $('rsv-sum-what'), sumPrice: $('rsv-sum-price'), book: $('rsv-book'),
     sSvc: $('rsv-s-svc'), sDay: $('rsv-s-day'), sTime: $('rsv-s-time'), sBarber: $('rsv-s-barber'), sPrice: $('rsv-s-price'),
-    done: $('rsv-done')
+    done: $('rsv-done'), prog: $('rsv-prog'), vWhen: $('rsv-v-when'), vData: $('rsv-v-data'),
+    aside: document.querySelector('.rsv-aside')
   };
 
   var S = {
     services: [], barbers: [], closedDays: {},
+    sedes: [], sede: null, sedeOpen: true,   // sede elegida (slug); null con varias = falta elegir
     svc: null, svcOpen: true,
     day: null, dayByUser: false, seeking: false,
     time: null, barber: 'any',
@@ -68,8 +78,61 @@
     return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
+  // Color del servicio según su nombre: Silver = plata, Gold = oro, Diamond = diamante.
+  // Los demás (cejas, barba…) quedan neutros. Mismo criterio que inicio.js y /services/.
+  function tierClass(name) {
+    var n = String(name).toLowerCase();
+    if (n.indexOf('diamond') !== -1 || n.indexOf('diamante') !== -1) return ' is-diamond';
+    if (n.indexOf('silver') !== -1 || n.indexOf('plata') !== -1) return ' is-silver';
+    if (n.indexOf('gold') !== -1 || n.indexOf('oro') !== -1) return ' is-gold';
+    return '';
+  }
   function phoneDigits() { return el.phone.value.replace(/\D/g, ''); }
-  function smooth() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; }
+  function calmo() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function smooth() { return calmo() ? 'auto' : 'smooth'; }
+
+  // ─── Respuesta al toque ───────────────────────────────────────
+  // Lo recién elegido da un salto (.is-pop), el celular vibra apenas (Android) y,
+  // si se eligió con el teclado, el foco vuelve a la opción (pintar la reemplaza).
+  function picked(sel, e) {
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* sin vibración */ }
+    var n = root.querySelector(sel);
+    if (!n) return;
+    var kb = !!(e && e.detail === 0);
+    n.classList.add('is-pop');
+    if (kb) n.focus({ preventScroll: true });
+    // Si las horas de ese día ya estaban consultadas se vuelve a pintar enseguida
+    // y la opción es un elemento nuevo: se le repite la marca.
+    setTimeout(function () {
+      var m = root.querySelector(sel);
+      if (!m || m === n) return;
+      m.classList.add('is-pop');
+      if (kb) m.focus({ preventScroll: true });
+    }, 0);
+  }
+  // Un dato del resumen que cambia entra con una animación corta (.is-new)
+  function setVal(node, text) {
+    if (node.textContent === text) return;
+    node.textContent = text;
+    node.classList.remove('is-new');
+    if (!text || text === '—') return;
+    void node.offsetWidth;
+    node.classList.add('is-new');
+  }
+  // El precio cuenta desde el valor anterior hasta el nuevo
+  function setPrice(node, value, empty) {
+    cancelAnimationFrame(node._raf || 0);
+    if (value == null) { node.textContent = empty; node._v = 0; return; }
+    var from = node._v || 0, t0 = 0;
+    node._v = value;
+    if (from === value || calmo()) { node.textContent = money(value); return; }
+    (function tick(now) {
+      if (!t0) t0 = now;
+      var k = Math.min(1, (now - t0) / 450), ease = 1 - Math.pow(1 - k, 3);
+      node.textContent = money(from + (value - from) * ease);
+      if (k < 1) node._raf = requestAnimationFrame(tick);
+    })(performance.now());
+  }
 
   function dayList() {
     var t = bogotaNow(); t.setHours(0, 0, 0, 0);
@@ -80,7 +143,8 @@
       out.push({
         date: date,
         label: i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : DOW[d.getDay()],
-        sub: d.getDate() + ' ' + MON[d.getMonth()],
+        num: d.getDate(),
+        mon: MON[d.getMonth()],
         closed: !!S.closedDays[date]
       });
     }
@@ -116,12 +180,16 @@
   }
   function loadData() {
     return Promise.all([
-      getJSON('/api/servicios-nativos/'),
-      getJSON('/api/barberos-nativos/').catch(function () { return { barberos: [] }; }),
+      getJSON('/api/servicios-nativos/?sede=todas'),
+      getJSON('/api/barberos-nativos/?sede=todas').catch(function () { return { barberos: [] }; }),
       getJSON('/api/blocked-dates/').catch(function () { return []; })
     ]).then(function (res) {
       S.services = (res[0].servicios || []).map(function (s) { s.price = Number(s.price); return s; });
       S.barbers = res[1].barberos || [];
+      // Sedes con barberos activos. Con una sola queda elegida y no se pregunta.
+      S.sedes = res[1].sedes || [];
+      if (!multiSede()) S.sede = S.sedes.length ? S.sedes[0].slug : (res[1].sede_principal || 'restrepo');
+      else if (S.sede && !sedeBySlug(S.sede)) S.sede = null;
       S.closedDays = {};
       (Array.isArray(res[2]) ? res[2] : []).forEach(function (b) {
         if (!b.start_time) S.closedDays[b.date] = true;   // con horario = día recortado, no cerrado
@@ -129,11 +197,35 @@
     });
   }
 
+  // ─── Sedes ────────────────────────────────────────────────────
+  function multiSede() { return S.sedes.length > 1; }
+  function needSede() { return multiSede() && !S.sede; }
+  function sedeBySlug(slug) {
+    for (var i = 0; i < S.sedes.length; i++) if (S.sedes[i].slug === slug) return S.sedes[i];
+    return null;
+  }
+  function inSede(b) { return !S.sede || !b.sede || b.sede === S.sede; }
+  // Cada sede tiene SU carta (Service.sede): en Cumaral no salen Silver, Gold,
+  // Diamond ni dama, y en Restrepo no salen los de Cumaral. Además, un servicio
+  // exclusivo de un barbero de OTRA sede no se ofrece en esta.
+  function servicesForSede() {
+    return S.services.filter(function (s) {
+      if (S.sede && s.sede && s.sede !== S.sede) return false;
+      if (!s.exclusive_barber_id) return true;
+      // La sede del barbero exclusivo la dice el servidor (vale aunque él esté
+      // inactivo): p. ej. los servicios de dama son solo de Restrepo.
+      if (s.exclusive_sede) return !S.sede || s.exclusive_sede === S.sede;
+      var b = barberById(s.exclusive_barber_id);
+      return !b || inSede(b);
+    });
+  }
+
   function barbersFor(svc) {
+    var list = S.barbers.filter(inSede);
     if (svc && svc.exclusive_barber_id) {
-      return S.barbers.filter(function (b) { return b.id === svc.exclusive_barber_id; });
+      return list.filter(function (b) { return b.id === svc.exclusive_barber_id; });
     }
-    return S.barbers;
+    return list;
   }
   function barberById(id) {
     for (var i = 0; i < S.barbers.length; i++) if (S.barbers[i].id === id) return S.barbers[i];
@@ -224,14 +316,47 @@
   }
 
   // ─── Pintar ───────────────────────────────────────────────────
+  // Tema por sede (static/css/tema_sede.css): Restrepo = elegante (el estilo base),
+  // Cumaral = urbano. Solo se marca <html data-sede>; el CSS hace el resto con un fundido.
+  var ESTILO = { restrepo: 'Estilo clásico', cumaral: 'Estilo urbano' };
+  var TONO = { restrepo: '#06120e', cumaral: '#0b0b0d' };
+  function applyTheme() {
+    var root = document.documentElement, sede = S.sede || '';
+    if (root.dataset.sede === sede) return;
+    root.dataset.sede = sede;
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', TONO[sede] || TONO.restrepo);
+  }
+
   function render() {
-    renderAgain(); renderServices(); renderDays(); renderSlots(); renderBarbers(); renderSummary();
+    applyTheme();
+    renderSede(); renderAgain(); renderServices(); renderDays(); renderSlots(); renderBarbers(); renderSummary();
+  }
+
+  function renderSede() {
+    if (!el.sede) return;
+    el.sede.hidden = !multiSede();
+    if (!multiSede()) return;
+    var cur = S.sede ? sedeBySlug(S.sede) : null;
+    if (cur && !S.sedeOpen) {
+      el.sedeBox.innerHTML =
+        '<div class="rsv-picked"><div><b>Sede ' + esc(cur.nombre) + '</b>' +
+        (cur.direccion ? '<small>' + esc(cur.direccion) + '</small>' : '') + '</div>' +
+        '<button type="button" class="rsv-link" data-act="sede-change">Cambiar</button></div>';
+      return;
+    }
+    el.sedeBox.innerHTML = '<div class="rsv-sedes" role="group" aria-label="Sedes">' + S.sedes.map(function (s) {
+      return '<button type="button" class="rsv-sede-opt" data-sede="' + esc(s.slug) + '" aria-pressed="' +
+        (S.sede === s.slug) + '"><b>' + esc(s.nombre) + '</b><small>' + esc(s.direccion || 'Meta') + '</small>' +
+        (ESTILO[s.slug] ? '<i>' + ESTILO[s.slug] + '</i>' : '') + '</button>';
+    }).join('') + '</div>';
   }
 
   function againService(r) {
-    if (!r || !r.svcId || S.againDismissed || S.svc) return null;
-    for (var i = 0; i < S.services.length; i++) {
-      var s = S.services[i];
+    if (!r || !r.svcId || S.againDismissed || S.svc || needSede()) return null;
+    var list = servicesForSede();
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
       if (s.id === r.svcId && !s.requires_consultation) return s;
     }
     return null;
@@ -241,6 +366,7 @@
     el.again.hidden = !svc;
     if (!svc) return;
     var b = r.barberId !== 'any' ? barberById(r.barberId) : null;
+    if (b && !inSede(b)) b = null;
     el.againName.textContent = firstName(r.name);
     el.againWhat.textContent = svc.name + (b ? ' con ' + b.nombre : '');
   }
@@ -249,17 +375,18 @@
     if (!S.services.length) return;
     if (S.svc && !S.svcOpen) {
       el.svcBox.innerHTML =
-        '<div class="rsv-picked"><div><b>' + esc(S.svc.name) + '</b><small>' + money(S.svc.price) +
+        '<div class="rsv-picked' + tierClass(S.svc.name) + '"><div><b>' + esc(S.svc.name) + '</b><small>' + money(S.svc.price) +
         ' · ' + S.svc.duration_minutes + ' min</small></div>' +
         '<button type="button" class="rsv-link" data-act="svc-change">Cambiar</button></div>';
       return;
     }
     var anyConsult = false;
-    var cards = S.services.map(function (s) {
+    var cards = servicesForSede().map(function (s) {
       var c = !!s.requires_consultation; if (c) anyConsult = true;
-      return '<button type="button" class="rsv-svc' + (c ? ' is-consult' : '') + '" data-svc="' + s.id +
-        '" aria-pressed="' + !!(S.svc && S.svc.id === s.id) + '"><b>' + esc(s.name) + '</b><small>' +
-        (c ? 'A consulta · WhatsApp' : money(s.price) + ' · ' + s.duration_minutes + ' min') + '</small></button>';
+      return '<button type="button" class="rsv-svc' + (c ? ' is-consult' : tierClass(s.name)) + '" data-svc="' + s.id +
+        '" aria-pressed="' + !!(S.svc && S.svc.id === s.id) + '"><span class="rsv-svc-main"><b>' + esc(s.name) +
+        '</b><small>' + (c ? 'A consulta' : s.duration_minutes + ' min') + '</small></span><span class="rsv-svc-price">' +
+        (c ? 'WhatsApp' : money(s.price)) + '</span></button>';
     }).join('');
     el.svcBox.innerHTML = '<div class="rsv-svcs" role="group" aria-label="Servicios">' + cards + '</div>' +
       (anyConsult ? '<p class="rsv-hint">Los servicios a consulta se agendan por WhatsApp.</p>' : '');
@@ -267,12 +394,24 @@
 
   function renderDays() {
     el.days.innerHTML = dayList().map(function (d) {
-      return '<button type="button" class="rsv-chip rsv-day" data-day="' + d.date + '" aria-pressed="' +
-        (S.day === d.date && !S.seeking) + '"' + (d.closed ? ' disabled' : '') + '>' + d.label +
-        '<small>' + (d.closed ? 'Cerrado' : d.sub) + '</small></button>';
+      // Día ya consultado y sin cupo (para el barbero elegido): se ve apagado y dice "Lleno".
+      // Se puede tocar igual: muestra el aviso con el enlace al siguiente día libre.
+      var entry = S.svc ? S.avail[availKey(S.svc, d.date)] : null;
+      var known = !d.closed && !!entry && entry.status === 'ok', nFree = 0;
+      if (known) entry.listed.forEach(function (t) { if (slotFree(entry, d.date, t)) nFree++; });
+      var full = known && nFree === 0;
+      // Quedan de 1 a 3 horas libres: se avisa "Últimas" para que no lo dejen para después.
+      var few = known && nFree > 0 && nFree <= 3;
+      return '<button type="button" class="rsv-chip rsv-day' + (full ? ' is-full' : few ? ' is-few' : '') + '" data-day="' + d.date +
+        '" aria-pressed="' + (S.day === d.date && !S.seeking) + '"' + (d.closed ? ' disabled' : '') +
+        (full || few ? ' aria-label="' + d.label + ' ' + d.num + ' ' + d.mon + (full ? ', sin cupo"' : ', últimas horas libres"') : '') +
+        '><span class="rsv-d-w">' + d.label + '</span><span class="rsv-d-n">' + d.num + '</span><span class="rsv-d-m">' +
+        (d.closed ? 'Cerrado' : full ? 'Lleno' : few ? 'Últimas' : d.mon) + '</span></button>';
     }).join('');
+    syncRow(el.days);
   }
 
+  var lastSlotsKey = '';
   function loadingHtml(text) {
     return '<p class="rsv-loading"><span class="rsv-spin" aria-hidden="true"></span>' + text + '</p>';
   }
@@ -300,18 +439,23 @@
       ['Tarde', function (t) { var h = hm(t).h; return h >= 12 && h < 18; }],
       ['Noche', function (t) { return hm(t).h >= 18; }]
     ];
-    var html = '';
+    var html = '', n = 0;
     groups.forEach(function (g) {
       var ts = times.filter(g[1]);
       if (!ts.length) return;
-      html += '<p class="rsv-group">' + g[0] + '</p>';
+      html += '<p class="rsv-group" style="--i:' + (n++) + '">' + g[0] + '</p>';
       ts.forEach(function (t) {
         var ok = slotFree(entry, S.day, t);
-        html += '<button type="button" class="rsv-slot" data-time="' + t + '" aria-pressed="' + (S.time === t) +
-          '" aria-label="' + hourLabel(t) + (ok ? '' : ', ocupada') + '"' + (ok ? '' : ' disabled') + '>' +
+        html += '<button type="button" class="rsv-slot" style="--i:' + (n++) + '" data-time="' + t + '" aria-pressed="' +
+          (S.time === t) + '" aria-label="' + hourLabel(t) + (ok ? '' : ', ocupada') + '"' + (ok ? '' : ' disabled') + '>' +
           hourShort(t) + '</button>';
       });
     });
+    // Las horas entran en cascada solo cuando cambia la lista (otro día, servicio
+    // o barbero), no cada vez que se vuelve a pintar al elegir una hora.
+    var listKey = S.svc.id + '|' + S.day + '|' + S.barber;
+    el.slots.classList.toggle('is-fresh', listKey !== lastSlotsKey);
+    lastSlotsKey = listKey;
     el.slots.innerHTML = html;
     if (free.length < times.length) el.timeNote.textContent = 'Tachadas: ya ocupadas';
   }
@@ -331,20 +475,61 @@
     }
     var html = '<button type="button" class="rsv-chip rsv-barber" data-barber="any" aria-pressed="' +
       (S.barber === 'any') + '"><span class="rsv-ava" aria-hidden="true">★</span><span>El primero libre' +
-      '<small>Quien tenga menos citas</small></span></button>';
+      '<small>Te asignamos uno</small></span></button>';
     list.forEach(function (b) {
       var busy = !!(freeAt && freeAt.indexOf(b.id) === -1);
       var off = !busy && !!(dayFree && !dayFree[b.id]);
-      var note = busy ? 'No disponible a esa hora' : (off ? 'Sin horas este día' : '');
+      // Textos cortos: en celular cada barbero es una tarjeta angosta.
+      var note = busy ? 'Ocupado a esa hora' : (off ? 'Sin cupo este día' : '');
       var ava = b.avatar ? '<img src="' + esc(b.avatar) + '" alt="" loading="lazy">' : esc(String(b.nombre || '?').charAt(0));
       html += '<button type="button" class="rsv-chip rsv-barber' + (off ? ' is-off' : '') + '" data-barber="' + b.id +
         '" aria-pressed="' + (S.barber === b.id) + '"' + (busy ? ' disabled' : '') + '><span class="rsv-ava" aria-hidden="true">' + ava +
         '</span><span>' + esc(b.nombre) + (note ? '<small>' + note + '</small>' : '') + '</span></button>';
     });
     el.barbers.innerHTML = html;
+    // Si cambió el barbero elegido (enlace directo, "lo de siempre"), su tarjeta queda a la vista.
+    if (S.barber !== shownBarber) { shownBarber = S.barber; showPicked(el.barbers); }
+    syncRow(el.barbers);
+    // Aviso de celular: cuántos hay y que la fila se desliza. Se va al primer deslizamiento.
+    if (el.barbersHint) {
+      var more = el.barbers.scrollWidth > el.barbers.clientWidth + 8;
+      el.barbersHint.hidden = !more || swiped;
+      if (more) el.barbersHint.textContent = 'Desliza para ver los ' + list.length + ' barberos';
+    }
   }
 
+  // ─── Filas deslizables (barberos y días en celular) ───────────
+  // Marca de qué lado queda contenido por ver (el CSS difumina ese borde).
+  var swiped = false, shownBarber = 'any';
+  function syncRow(row) {
+    if (!row) return;
+    var max = row.scrollWidth - row.clientWidth;
+    row.classList.toggle('can-left', row.scrollLeft > 6);
+    row.classList.toggle('can-right', max > 6 && row.scrollLeft < max - 6);
+  }
+  // Deja a la vista la opción elegida sin mover la página (solo la fila).
+  function showPicked(row) {
+    var chip = row && row.querySelector('[aria-pressed="true"]');
+    if (!chip || row.scrollWidth <= row.clientWidth) return;
+    var left = chip.offsetLeft - row.offsetLeft, right = left + chip.offsetWidth;
+    if (left < row.scrollLeft + 24 || right > row.scrollLeft + row.clientWidth - 24) {
+      row.scrollTo({ left: Math.max(0, left - (row.clientWidth - chip.offsetWidth) / 2), behavior: smooth() });
+    }
+  }
+  [el.barbers, el.days].forEach(function (row) {
+    if (!row) return;
+    row.addEventListener('scroll', function () {
+      syncRow(row);
+      if (row === el.barbers && row.scrollLeft > 12 && !swiped) {
+        swiped = true;
+        if (el.barbersHint) el.barbersHint.hidden = true;
+      }
+    }, { passive: true });
+  });
+  window.addEventListener('resize', function () { syncRow(el.barbers); syncRow(el.days); });
+
   function missing() {
+    if (needSede()) return ['sede', 'Elige la sede'];
     if (!S.svc) return ['svc', 'Elige un servicio'];
     if (S.seeking || !S.day) return ['day', 'Buscando horas…'];
     if (!S.time) return ['time', 'Elige la hora'];
@@ -362,17 +547,75 @@
     if (S.svc) parts.push(S.svc.name);
     if (dayTxt) parts.push(dayTxt);
     if (S.time) parts.push(hourLabel(S.time));
-    el.sumWhat.textContent = parts.length ? parts.join(' · ') : 'Elige servicio y hora';
-    el.sumPrice.textContent = S.svc ? money(S.svc.price) : '';
+    setVal(el.sumWhat, parts.length ? parts.join(' · ') : (needSede() ? 'Elige la sede' : 'Elige servicio y hora'));
+    setPrice(el.sumPrice, S.svc ? S.svc.price : null, '');
     // Tarjeta del computador: el detalle
-    el.sSvc.textContent = S.svc ? S.svc.name : '—';
-    el.sDay.textContent = dayTxt || '—';
-    el.sTime.textContent = S.time ? hourLabel(S.time) : '—';
-    el.sBarber.textContent = b ? b.nombre : 'El primero libre';
-    el.sPrice.textContent = S.svc ? money(S.svc.price) : '—';
+    setVal(el.sSvc, S.svc ? S.svc.name : '—');
+    setVal(el.sDay, dayTxt || '—');
+    setVal(el.sTime, S.time ? hourLabel(S.time) : '—');
+    setVal(el.sBarber, b ? b.nombre : 'El primero libre');
+    setPrice(el.sPrice, S.svc ? S.svc.price : null, '—');
     var m = missing();
     el.book.textContent = S.sending ? 'Reservando…' : (m ? m[1] : 'Reservar');
     el.book.classList.toggle('is-pending', !!m && !S.sending);
+    // Con todo listo el botón llama la atención una sola vez
+    var ready = !m && !S.sending;
+    if (ready && !wasReady) { void el.book.offsetWidth; el.book.classList.add('is-ready'); }
+    if (!ready) el.book.classList.remove('is-ready');
+    wasReady = ready;
+    // Visto junto a nombre y WhatsApp cuando ya sirven
+    el.name.parentNode.classList.toggle('is-ok', el.name.value.trim().length >= 2);
+    el.phone.parentNode.classList.toggle('is-ok', phoneDigits().length >= 7);
+    // Los tres pasos: el que toca se abre, el resuelto muestra su resumen y el
+    // que aún no toca queda plegado. El indicador de arriba refleja lo mismo.
+    var doneSvc = !!S.svc;
+    var doneWhen = !!(S.svc && S.day && !S.seeking && S.time);
+    var doneData = doneWhen && !!el.name.value.trim() && phoneDigits().length >= 7;
+    // Con varias sedes, el paso 1 espera a que se elija una (queda plegado).
+    var waitSede = needSede();
+    var active = waitSede ? '' : !doneSvc ? 'svc' : !doneWhen ? 'when' : !doneData ? 'data' : '';
+    setStep('svc', doneSvc, waitSede, active);
+    setStep('when', doneWhen, !doneSvc, active);
+    setStep('data', doneData, !doneWhen, active);
+    setVal(el.vWhen, doneWhen ? dayTxt + ' · ' + hourLabel(S.time) + (b ? ' · ' + b.nombre : '') : '');
+    el.vData.textContent = doneData ? firstName(el.name.value) : '';
+    // Celular: la línea de la barra de abajo avanza con los pasos resueltos
+    if (el.aside) el.aside.style.setProperty('--rsv-prog', Math.round(((doneSvc ? 1 : 0) + (doneWhen ? 1 : 0) + (doneData ? 1 : 0)) / 3 * 100) + '%');
+  }
+  var wasReady = false;
+  function setStep(key, done, locked, active) {
+    var sec = $('rsv-blk-' + key), body = sec.querySelector('.rsv-body');
+    sec.classList.toggle('is-done', done);
+    sec.classList.toggle('is-locked', locked);
+    sec.classList.toggle('is-active', key === active);
+    if (body) body.inert = locked;                 // plegado: fuera del teclado y del lector de pantalla
+    var li = el.prog && el.prog.querySelector('[data-step="' + key + '"]');
+    if (li) {
+      li.classList.toggle('is-done', done);
+      li.classList.toggle('is-active', key === active);
+      if (key === active) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    }
+  }
+  function goToStep(key) {
+    var sec = $('rsv-blk-' + key);
+    if (sec) sec.scrollIntoView({ behavior: smooth(), block: 'start' });
+  }
+
+  // Tras elegir servicio se consultan en segundo plano los primeros días, uno a
+  // la vez, para marcar "Lleno" los que no tienen cupo antes de que los toquen.
+  var PREFETCH_DAYS = 10, prefetchToken = 0;
+  function prefetchDays() {
+    var token = ++prefetchToken, svc = S.svc, days = dayList().slice(0, PREFETCH_DAYS), i = 0;
+    (function next() {
+      if (token !== prefetchToken || S.svc !== svc || i >= days.length) return;
+      var d = days[i++];
+      if (d.closed) { next(); return; }
+      loadDay(svc, d.date).then(function () {
+        if (token !== prefetchToken || S.svc !== svc) return;
+        renderDays();
+        next();
+      });
+    })();
   }
 
   function showErr(msg) { el.err.textContent = msg; el.err.hidden = false; el.err.scrollIntoView({ behavior: smooth(), block: 'center' }); }
@@ -383,7 +626,25 @@
     window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
   }
 
-  function selectService(svc) {
+  // Cambiar de sede cambia barberos y horas: se empieza de nuevo desde el servicio.
+  function selectSede(slug, fromUser) {
+    if (!sedeBySlug(slug)) return;
+    var changed = S.sede !== slug;
+    S.sede = slug; S.sedeOpen = false;
+    if (changed) {
+      seekToken++; prefetchToken++;
+      S.avail = {}; S.barber = 'any'; S.time = null; S.day = null; S.dayByUser = false; S.seeking = false;
+      var svc = S.svc;
+      S.svc = null; S.svcOpen = true;
+      hideErr();
+      // Si el servicio que ya estaba elegido también se ofrece en esta sede, se conserva.
+      if (svc && servicesForSede().indexOf(svc) !== -1) { selectService(svc); return; }
+    }
+    render();
+    if (fromUser && !S.svc) goToStep('svc');
+  }
+
+  function selectService(svc, fromUser) {
     if (svc.requires_consultation) {
       openWhatsApp('Hola Área 30 👋\n\nQuiero agendar el servicio *' + svc.name +
         '* (a consulta). ¿Me podrían indicar disponibilidad, precio y condiciones?\n\n¡Gracias!');
@@ -401,6 +662,9 @@
     } else {
       render();
     }
+    prefetchDays();
+    // Elegido a mano: la página baja sola al paso que se acaba de abrir.
+    if (fromUser) goToStep('when');
   }
 
   function selectDay(date) {
@@ -426,13 +690,12 @@
     S.time = t;
     hideErr();
     render();
-    if (!el.name.value.trim() || phoneDigits().length < 7) {
-      el.data.scrollIntoView({ behavior: smooth(), block: 'center' });
-    }
+    // Se abre el paso de los datos: si faltan, la página baja hasta ahí.
+    if (!el.name.value.trim() || phoneDigits().length < 7) goToStep('data');
   }
 
   function focusMissing(key) {
-    var map = { svc: el.svcBox, day: el.days, time: el.slots, name: el.name, phone: el.phone, email: el.email };
+    var map = { sede: el.sede, svc: el.svcBox, day: el.days, time: el.slots, name: el.name, phone: el.phone, email: el.email };
     var target = map[key];
     if (!target) return;
     if (key === 'email') { el.extra.hidden = false; el.more.setAttribute('aria-expanded', 'true'); }
@@ -469,6 +732,7 @@
       notes: el.notes.value.trim(),
       service_id: svc.id,
       barber_id: S.barber === 'any' ? 'any' : S.barber,
+      sede: S.sede || '',              // "El primero libre" reparte solo en esta sede
       date: day,
       time: time,
       privacy_accepted: true,          // tocar Reservar = aceptar (texto bajo el botón)
@@ -486,7 +750,7 @@
         if (res.ok && (res.data.ok || res.data.id)) {
           remember({
             name: payload.client_name, phone: payload.client_phone, email: payload.client_email,
-            svcId: svc.id, barberId: S.barber
+            svcId: svc.id, barberId: S.barber, sede: res.data.sede || S.sede || ''
           });
           showDone(res.data, payload, svc, day, time);
           return;
@@ -505,7 +769,20 @@
   function showDone(data, p, svc, day, time) {
     var who = data.barber_name ? esc(data.barber_name) : '';
     var waText = 'Hola Área 30, tengo una cita de ' + svc.name + ' el ' + dayLong(day).toLowerCase() +
-      ' a las ' + hourLabel(time) + ' a nombre de ' + p.client_name + '.';
+      ' a las ' + hourLabel(time) + (multiSede() && data.sede_nombre ? ' en la sede ' + data.sede_nombre : '') +
+      ' a nombre de ' + p.client_name + '.';
+    // "Agregar a mi calendario": Google Calendar con la cita ya escrita (hora de Bogotá)
+    var x = hm(time), ini = parseYmd(day);
+    ini.setHours(x.h, x.m, 0, 0);
+    var fin = new Date(ini.getTime() + (Number(svc.duration_minutes) || 60) * 60000);
+    var cf = function (d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00'; };
+    var sedeInfo = sedeBySlug(data.sede || S.sede || '');
+    var lugar = 'Área 30 Barber Club' + (sedeInfo ? ', ' + (sedeInfo.direccion || sedeInfo.nombre) : '');
+    var calUrl = 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+      '&text=' + encodeURIComponent('Área 30 Barber Club · ' + svc.name) +
+      '&dates=' + cf(ini) + '/' + cf(fin) + '&ctz=America/Bogota' +
+      '&details=' + encodeURIComponent(data.barber_name ? 'Te atiende: ' + data.barber_name : 'Cita en Área 30 Barber Club') +
+      '&location=' + encodeURIComponent(lugar);
     el.done.innerHTML =
       '<div class="rsv-check" aria-hidden="true">✓</div>' +
       '<h2>¡Listo, ' + esc(firstName(p.client_name)) + '!</h2>' +
@@ -515,6 +792,7 @@
         '<div><dt>Día</dt><dd>' + esc(dayLong(day)) + '</dd></div>' +
         '<div><dt>Hora</dt><dd>' + hourLabel(time) + '</dd></div>' +
         (who ? '<div><dt>Te atiende</dt><dd>' + who + '</dd></div>' : '') +
+        (multiSede() && data.sede_nombre ? '<div><dt>Sede</dt><dd>' + esc(data.sede_nombre) + '</dd></div>' : '') +
         '<div><dt>Precio</dt><dd>' + money(svc.price) + '</dd></div>' +
       '</dl>' +
       '<p>' + (p.client_email
@@ -522,6 +800,7 @@
         : 'Si necesitas cambiarla o cancelarla, escríbenos por WhatsApp.') + '</p>' +
       '<div class="rsv-done-btns">' +
         '<a class="rsv-solid" href="/">Volver al inicio</a>' +
+        '<a class="rsv-ghost" href="' + esc(calUrl) + '" target="_blank" rel="noopener">Agregar a mi calendario</a>' +
         '<a class="rsv-ghost" href="https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(waText) +
         '" target="_blank" rel="noopener">Escribir por WhatsApp</a>' +
         '<button type="button" class="rsv-link" data-act="again">Hacer otra reserva</button>' +
@@ -567,46 +846,86 @@
   function applyUrl() {
     var params = new URLSearchParams(location.search);
     var hash = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : '';
+    // Sede: la del enlace (?sede=cumaral) o, si no viene, la de la última reserva
+    // de este cliente en este navegador. El barbero del enlace manda sobre ambas.
+    if (multiSede()) {
+      var r = recall();
+      var want = (params.get('sede') || '').toLowerCase() || (r && r.sede) || '';
+      if (sedeBySlug(want)) { S.sede = want; S.sedeOpen = false; }
+    }
     var barbero = params.get('barbero');
     if (barbero) {
       var v = barbero.toLowerCase();
       var b = S.barbers.filter(function (x) { return String(x.id) === v || niceSlug(x.nombre) === v; })[0];
-      if (b) S.barber = b.id;
+      if (b) {
+        S.barber = b.id;
+        if (multiSede() && b.sede && sedeBySlug(b.sede)) { S.sede = b.sede; S.sedeOpen = false; }
+      }
     }
     var svc = findService(params.get('servicio') || hash);
+    // El servicio del enlace ya dice la sede (cada sede tiene su carta), salvo
+    // que el enlace traiga otra sede o un barbero: esos mandan.
+    if (svc && multiSede() && !S.sede && svc.sede && sedeBySlug(svc.sede)) { S.sede = svc.sede; S.sedeOpen = false; }
     // Los servicios a consulta no se abren solos en WhatsApp: el cliente los elige.
-    if (svc && !svc.requires_consultation) selectService(svc);
+    if (svc && !svc.requires_consultation && !needSede() && servicesForSede().indexOf(svc) !== -1) selectService(svc);
   }
 
   // ─── Eventos ──────────────────────────────────────────────────
   root.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-svc],[data-day],[data-time],[data-barber],[data-act]');
+    var t = e.target.closest('[data-sede],[data-svc],[data-day],[data-time],[data-barber],[data-act]');
     if (!t || t.disabled) return;
+    if (t.dataset.sede) { selectSede(t.dataset.sede, true); picked('[data-act="sede-change"]', e); return; }
     if (t.dataset.svc) {
       var id = Number(t.dataset.svc);
       var svc = S.services.filter(function (s) { return s.id === id; })[0];
-      if (svc) selectService(svc);
+      if (svc) { selectService(svc, true); if (!svc.requires_consultation) picked('[data-act="svc-change"]', e); }
       return;
     }
-    if (t.dataset.day) { selectDay(t.dataset.day); return; }
-    if (t.dataset.time) { selectTime(t.dataset.time); return; }
-    if (t.dataset.barber) { selectBarber(t.dataset.barber); return; }
+    if (t.dataset.day) { selectDay(t.dataset.day); picked('[data-day="' + t.dataset.day + '"]', e); return; }
+    if (t.dataset.time) { selectTime(t.dataset.time); picked('[data-time="' + t.dataset.time + '"]', e); return; }
+    if (t.dataset.barber) { selectBarber(t.dataset.barber); picked('[data-barber="' + t.dataset.barber + '"]', e); return; }
     switch (t.dataset.act) {
       case 'svc-change': S.svcOpen = true; render(); break;
+      case 'sede-change': S.sedeOpen = true; render(); break;
       case 'next-day': seekFirstFreeDay(Math.max(0, dayIndex(S.day)) + 1); break;
       case 'retry': start(); break;
       case 'again': newBooking(); break;
     }
   });
 
+  // Teclado: ← → (Inicio / Fin) recorren las opciones de una misma fila
+  root.addEventListener('keydown', function (e) {
+    var step = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' }[e.key];
+    if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+    var t = e.target.closest ? e.target.closest('.rsv-slot,.rsv-day,.rsv-barber,.rsv-svc,.rsv-sede-opt') : null;
+    if (!t) return;
+    var cls = ['rsv-slot', 'rsv-day', 'rsv-barber', 'rsv-svc', 'rsv-sede-opt'].filter(function (c) { return t.classList.contains(c); })[0];
+    var list = Array.prototype.slice.call(t.parentNode.querySelectorAll('button.' + cls + ':not(:disabled)'));
+    var i = list.indexOf(t);
+    var next = step === 'first' ? list[0] : step === 'last' ? list[list.length - 1] : list[i + step];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  });
+  // Enter en el nombre pasa al WhatsApp; Enter en el WhatsApp reserva
+  el.name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el.phone.focus(); } });
+  el.phone.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el.book.click(); } });
+
   $('rsv-again-yes').addEventListener('click', function () {
     var r = recall(), svc = againService(r);
     if (!svc) return;
     var b = r.barberId !== 'any' ? barberById(r.barberId) : null;
     S.barber = b && barbersFor(svc).indexOf(b) !== -1 ? b.id : 'any';
-    selectService(svc);
-    $('rsv-blk-time').scrollIntoView({ behavior: smooth(), block: 'start' });
+    selectService(svc, true);
   });
+
+  // Indicador de avance: tocar un paso baja hasta él
+  if (el.prog) {
+    el.prog.addEventListener('click', function (e) {
+      var li = e.target.closest('[data-step]');
+      if (li) goToStep(li.dataset.step);
+    });
+  }
   $('rsv-again-no').addEventListener('click', function () { S.againDismissed = true; render(); });
 
   el.forget.addEventListener('click', function () {

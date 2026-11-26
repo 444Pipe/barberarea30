@@ -12,6 +12,12 @@ from apps.bookings.models import Booking
 from apps.barbers.models import Barber
 
 
+def _sedes_sin_caja():
+    """Sedes que son solo agenda (Cumaral): se excluyen de todo lo que suma plata."""
+    from apps.barbers.sedes import SEDES
+    return [slug for slug, info in SEDES.items() if not info['caja']]
+
+
 @api_view(['GET'])
 @permission_classes([IsBarberOrAbove])
 def revenue_stats_view(request):
@@ -60,7 +66,10 @@ def services_stats_view(request):
     profile = getattr(request.user, 'profile', None)
     if profile and profile.is_barber and not profile.is_admin:
         return Response({'error': 'Disponible solo para administradores.'}, status=403)
-    queryset = Booking.objects.filter(status='completed')
+    # Suma precios → solo sedes con caja (las citas de Cumaral no son ventas).
+    queryset = Booking.objects.filter(status='completed').exclude(
+        barber__sede__in=_sedes_sin_caja()
+    )
 
     services = (
         queryset.values('service__name')
@@ -75,7 +84,8 @@ def services_stats_view(request):
 @permission_classes([IsAdminOrAbove])
 def barber_performance_view(request):
     """GET /api/admin/stats/barbers/performance/ — rendimiento por barbero."""
-    barbers = Barber.objects.all()
+    # Ranking por ingresos: solo barberos de sedes con caja.
+    barbers = Barber.objects.exclude(sede__in=_sedes_sin_caja())
     result = []
 
     for barber in barbers:

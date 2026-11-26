@@ -1,5 +1,8 @@
 from django.db import models
 
+# sedes.py no importa modelos: se puede usar desde aquí sin ciclo con barbers.
+from apps.barbers.sedes import SEDE_CHOICES, SEDE_PRINCIPAL, sede_nombre
+
 
 class Service(models.Model):
     """Servicio ofrecido en la barbería.
@@ -20,7 +23,14 @@ class Service(models.Model):
     ]
 
     name = models.CharField(max_length=200)
-    slug = models.SlugField(max_length=100, unique=True)
+    # Cada sede tiene SU carta y sus precios (nov-2026): los de Restrepo
+    # (Silver, Gold, Diamond, dama…) no se ofrecen en Cumaral y al revés.
+    # Un servicio solo se puede reservar con un barbero de su misma sede.
+    sede = models.CharField(
+        max_length=20, choices=SEDE_CHOICES, default=SEDE_PRINCIPAL, db_index=True,
+        help_text='Sede donde se ofrece este servicio',
+    )
+    slug =models.SlugField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='individual')
     price = models.DecimalField(max_digits=10, decimal_places=0)
@@ -54,6 +64,10 @@ class Service(models.Model):
 
     def __str__(self):
         return f'{self.name} — ${self.price:,.0f}'
+
+    @property
+    def sede_label(self):
+        return sede_nombre(self.sede)
 
     @property
     def is_membership(self):

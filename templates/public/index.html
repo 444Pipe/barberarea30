@@ -3,525 +3,15 @@
 <html lang="es">
 
 <head>
-  <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
-  <link rel="icon" type="image/png" sizes="512x512" href="{% static 'images/favicon30.png' %}">
-  <link rel="apple-touch-icon" href="{% static 'images/favicon30.png' %}">
-
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0c0a07">
   <title>Área 30 Barber Club - Barbería en Restrepo</title>
+  <meta name="description" content="Área 30 Barber Club: barbería 5 estrellas en el C.C. Sunrise de Restrepo, Meta. Mira los servicios, conoce al equipo y reserva tu cita en línea.">
 
-  <!-- Google Fonts: Playfair Display, Montserrat & Italianno (script del hero) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Italianno&family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap"
-    rel="stylesheet">
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            gold: {
-              DEFAULT: '#C9A24A',
-              dark: '#A8802F',
-              light: '#ECD48E'
-            },
-            jet: {
-              DEFAULT: '#0C0A07',
-              card: '#14110C',
-              lighter: '#1D1912'
-            },
-            smoke: '#EFE7D6'
-          },
-          fontFamily: {
-            sans: ['Montserrat', 'sans-serif'],
-            serif: ['Playfair Display', 'serif'],
-          }
-        }
-      }
-    }
-  </script>
-
-  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
-  <link rel="stylesheet" href="{% static 'css/animations.css' %}">
-
-  <style>
-    /* ───── Splash Screen (pantalla de carga inicial) ───── */
-    #splash-screen {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2.5rem;
-      background: radial-gradient(ellipse at center, #0A0A0A 0%, #050505 70%, #000000 100%);
-      transition: opacity 0.6s ease, visibility 0.6s ease;
-    }
-
-    #splash-screen.is-hidden {
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-    }
-
-    #splash-screen .splash-stage {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 1.75rem;
-    }
-
-    #splash-screen .splash-logo {
-      width: clamp(170px, 32vw, 280px);
-      height: auto;
-      animation: splashPulse 1.8s ease-in-out infinite;
-      filter: drop-shadow(0 0 24px rgba(201, 162, 74, 0.45));
-    }
-
-    #splash-screen .splash-fallback {
-      display: none;
-      font-family: 'Playfair Display', serif;
-      font-weight: 700;
-      font-size: clamp(2.4rem, 9vw, 3.8rem);
-      letter-spacing: 0.08em;
-      color: #C9A24A;
-      text-shadow: 0 0 24px rgba(201, 162, 74, 0.45);
-      animation: splashPulse 1.8s ease-in-out infinite;
-    }
-
-    #splash-screen .splash-fallback span {
-      display: block;
-      font-family: 'Montserrat', sans-serif;
-      font-weight: 400;
-      font-size: 0.55em;
-      letter-spacing: 0.35em;
-      color: #F5F5F5;
-      text-shadow: none;
-      margin-top: 0.4em;
-    }
-
-    #splash-screen.no-logo .splash-logo { display: none; }
-    #splash-screen.no-logo .splash-fallback { display: block; }
-
-    #splash-screen .splash-spinner {
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      border: 2px solid rgba(201, 162, 74, 0.18);
-      border-top-color: #C9A24A;
-      animation: splashSpin 0.9s linear infinite;
-    }
-
-    #splash-screen .splash-label {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 0.65rem;
-      letter-spacing: 0.5em;
-      text-transform: uppercase;
-      color: rgba(245, 245, 245, 0.55);
-    }
-
-    @keyframes splashPulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.04); opacity: 0.9; }
-    }
-
-    @keyframes splashSpin {
-      to { transform: rotate(360deg); }
-    }
-
-    body.splash-active {
-      overflow: hidden;
-    }
-
-    /* ───── Marquee (banda de valores con movimiento lento) ───── */
-    .marquee {
-      overflow: hidden;
-      background: #111;
-      border-top: 1px solid rgba(201, 162, 74, 0.15);
-      border-bottom: 1px solid rgba(201, 162, 74, 0.15);
-      padding: 1rem 0;
-      position: relative;
-    }
-    .marquee::before,
-    .marquee::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 80px;
-      z-index: 2;
-      pointer-events: none;
-    }
-    .marquee::before { left: 0; background: linear-gradient(to right, #111, transparent); }
-    .marquee::after { right: 0; background: linear-gradient(to left, #111, transparent); }
-    .marquee-track {
-      display: flex;
-      gap: 3rem;
-      width: max-content;
-      animation: marqueeScroll 60s linear infinite;
-    }
-    .marquee-track > div {
-      display: flex;
-      align-items: center;
-      gap: 3rem;
-      white-space: nowrap;
-    }
-    .marquee-track span.word {
-      font-family: 'Playfair Display', serif;
-      font-style: italic;
-      font-size: 1.4rem;
-      color: #F5F5F5;
-      letter-spacing: 0.02em;
-    }
-    .marquee-track span.dot {
-      width: 5px;
-      height: 5px;
-      background: #C9A24A;
-      border-radius: 50%;
-      display: inline-block;
-    }
-    @keyframes marqueeScroll {
-      to { transform: translateX(-50%); }
-    }
-    @media (max-width: 768px) {
-      .marquee-track { gap: 2rem; }
-      .marquee-track > div { gap: 2rem; }
-      .marquee-track span.word { font-size: 1.1rem; }
-    }
-
-    /* ───── Menú compacto de servicios ───── */
-    .services-menu {
-      max-width: 780px;
-      margin: 0 auto;
-      text-align: left;
-    }
-    .menu-row {
-      display: grid;
-      grid-template-columns: auto 1fr auto auto;
-      align-items: baseline;
-      gap: 1rem;
-      padding: 1.1rem 0;
-      border-bottom: 1px solid rgba(245, 245, 245, 0.06);
-      position: relative;
-      transition: padding 0.4s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s;
-      text-decoration: none;
-      color: inherit;
-    }
-    .menu-row::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 50%;
-      width: 2px;
-      height: 0%;
-      background: #C9A24A;
-      transform: translateY(-50%);
-      transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .menu-row:hover {
-      padding-left: 0.75rem;
-      background: linear-gradient(90deg, rgba(201, 162, 74, 0.04), transparent 70%);
-    }
-    .menu-row:hover::before { height: 65%; }
-    .menu-num {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 0.65rem;
-      letter-spacing: 0.2em;
-      color: #C9A24A;
-      min-width: 2.2rem;
-    }
-    .menu-name {
-      font-family: 'Playfair Display', serif;
-      font-weight: 500;
-      font-size: 1.25rem;
-      color: #F5F5F5;
-      letter-spacing: -0.01em;
-      line-height: 1.2;
-      transition: color 0.3s;
-    }
-    .menu-row:hover .menu-name { color: #C9A24A; }
-    .menu-dots {
-      flex: 1;
-      align-self: end;
-      margin-bottom: 6px;
-      border-bottom: 1px dotted rgba(245, 245, 245, 0.2);
-      min-width: 30px;
-    }
-    .menu-duration {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 0.68rem;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: rgba(245, 245, 245, 0.45);
-    }
-    .menu-price {
-      font-family: 'Playfair Display', serif;
-      font-style: italic;
-      font-size: 1.15rem;
-      font-weight: 500;
-      color: #C9A24A;
-      min-width: 70px;
-      text-align: right;
-    }
-    .menu-price.text-slate-300 { color: #cbd5e1; }
-    .menu-price.text-purple-400 { color: #c084fc; }
-    @media (max-width: 640px) {
-      .menu-row { grid-template-columns: auto 1fr auto; gap: 0.75rem; padding: 1rem 0; }
-      .menu-dots { display: none; }
-      .menu-name { font-size: 1.05rem; }
-      .menu-duration { display: none; }
-      .menu-price { font-size: 1rem; min-width: 60px; }
-    }
-
-    /* ───── Scroll Progress Bar (top of viewport) ───── */
-    #scroll-progress {
-      position: fixed;
-      top: 0;
-      left: 0;
-      height: 2px;
-      width: 0%;
-      background: linear-gradient(90deg, #A8802F 0%, #C9A24A 30%, #ECD48E 50%, #C9A24A 70%, #A8802F 100%);
-      background-size: 200% 100%;
-      z-index: 9998;
-      box-shadow: 0 0 12px rgba(201, 162, 74, 0.55), 0 0 2px rgba(201, 162, 74, 0.85);
-      animation: progressShimmer 3.5s linear infinite;
-      pointer-events: none;
-      transform-origin: left center;
-    }
-    @keyframes progressShimmer {
-      0%   { background-position: 0% 0; }
-      100% { background-position: 200% 0; }
-    }
-
-    /* ───── Hero parallax background ───── */
-    .hero-bg {
-      will-change: transform;
-    }
-    .hero-bg img {
-      /* zoom mínimo: el asset ya trae su propio aire negro, ampliarlo lo recortaría */
-      transform: translate3d(0, var(--hero-shift, 0), 0) scale(1.04);
-      transition: transform 80ms linear;
-      object-position: center;
-    }
-
-    /* ───── Hero: pareja tipográfica (serif premium + script caligráfico) ───── */
-    .hero-title {
-      font-family: 'Playfair Display', serif;
-      font-weight: 400;
-      font-size: clamp(2.3rem, 6.2vw, 6rem);
-      line-height: 1.02;
-      letter-spacing: -0.015em;
-      color: #fff;
-    }
-    .hero-title .script {
-      display: block;
-      font-family: 'Italianno', 'Playfair Display', cursive;
-      font-weight: 400;
-      font-size: clamp(3.7rem, 10.5vw, 10rem);
-      line-height: 0.82;
-      letter-spacing: 0.01em;
-      margin-top: 0.06em;
-      background: linear-gradient(135deg, #ECD48E 0%, #C9A24A 48%, #A8802F 100%);
-      -webkit-background-clip: text;
-              background-clip: text;
-      -webkit-text-fill-color: transparent;
-      padding-bottom: 0.08em;
-    }
-
-    /* ───── Hero móvil: letrero apilado sobre fondo negro/oro ───── */
-    .hero-mobile-bg {
-      background:
-        radial-gradient(115% 65% at 50% 42%, rgba(201, 162, 74, 0.13) 0%, rgba(201, 162, 74, 0.04) 42%, transparent 72%),
-        radial-gradient(90% 55% at 50% 108%, rgba(201, 162, 74, 0.16) 0%, transparent 68%),
-        #0A0A0A;
-    }
-    .hero-plate {
-      width: min(70vw, 300px);
-      filter: drop-shadow(0 22px 45px rgba(0, 0, 0, 0.75));
-    }
-    @media (min-width: 640px) and (max-width: 1023px) {
-      .hero-plate { width: 380px; }
-    }
-
-    /* Pantallas bajas (p.ej. 1440x900): el cue choca con "Ver Servicios" */
-    @media (min-width: 1024px) and (max-height: 940px) {
-      .hero-cue { bottom: 1.75rem; gap: 0.75rem; }
-      .hero-cue-label { display: none; }
-      .hero-cue-rule { height: 2.5rem; }
-    }
-
-    /* Teléfonos angostos: que la línea EST. no parta en dos */
-    @media (max-width: 389px) {
-      .hero-stack .est-text { letter-spacing: 0.3em; }
-      .hero-stack .est-rule { width: 1.5rem; }
-    }
-    /* Teléfonos bajos (360x640 y similares): stack compacto para no desbordar */
-    @media (max-width: 1023px) and (max-height: 730px) {
-      .hero-stack .hero-title { font-size: 2rem; }
-      .hero-stack .hero-title .script { font-size: 3.1rem; }
-      .hero-stack p { font-size: 0.8rem; margin-bottom: 1.1rem; }
-      .hero-stack .hero-plate { width: min(56vw, 215px); margin-bottom: 1.1rem; }
-      .hero-stack .est-line { margin-bottom: 0.9rem; }
-      .hero-stack .hero-title { margin-bottom: 1rem; }
-    }
-
-    /* ───── Líneas verticales de scroll ───── */
-    .scroll-rule {
-      width: 1px;
-      background: linear-gradient(to bottom, transparent, rgba(201, 162, 74, 0.75), transparent);
-    }
-
-    /* ───── Animated section title underline (revealed on scroll) ───── */
-    .title-underline {
-      position: relative;
-      display: inline-block;
-    }
-    .title-underline::after {
-      content: '';
-      position: absolute;
-      left: 50%;
-      bottom: -22px;
-      width: 0;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, #C9A24A 50%, transparent);
-      transform: translateX(-50%);
-      transition: width 1.3s cubic-bezier(0.22, 1, 0.36, 1) 200ms;
-    }
-    .title-underline.is-visible::after { width: 100%; }
-    @media (max-width: 640px) { .title-underline::after { bottom: -16px; } }
-
-    /* ───── Stat counters (El Club) ───── */
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 1.5rem;
-      border-top: 1px solid rgba(201, 162, 74, 0.2);
-      padding-top: 2.5rem;
-      margin-top: 2.5rem;
-    }
-    .stat-block { text-align: left; }
-    .stat-num {
-      font-family: 'Playfair Display', serif;
-      font-weight: 700;
-      font-size: clamp(2rem, 4.2vw, 3.4rem);
-      line-height: 1;
-      background: linear-gradient(135deg, #ECD48E 0%, #C9A24A 50%, #A8802F 100%);
-      -webkit-background-clip: text;
-              background-clip: text;
-      -webkit-text-fill-color: transparent;
-      display: block;
-    }
-    .stat-num .stat-suffix {
-      -webkit-text-fill-color: #C9A24A;
-      color: #C9A24A;
-      font-size: 0.65em;
-      margin-left: 0.05em;
-    }
-    .stat-label {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 0.6rem;
-      letter-spacing: 0.3em;
-      text-transform: uppercase;
-      color: rgba(245, 245, 245, 0.45);
-      margin-top: 0.85rem;
-      line-height: 1.4;
-    }
-    @media (max-width: 640px) {
-      .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 1.75rem; padding-top: 2rem; margin-top: 2rem; }
-    }
-
-    /* ───── Scroll cue bouncing arrow (hero) ───── */
-    @keyframes scrollCueBounce {
-      0%, 100% { transform: translateY(0) rotate(45deg); opacity: 0.35; }
-      50%      { transform: translateY(8px) rotate(45deg); opacity: 1; }
-    }
-    .scroll-cue-arrow {
-      display: inline-block;
-      width: 12px;
-      height: 12px;
-      border-right: 1px solid #C9A24A;
-      border-bottom: 1px solid #C9A24A;
-      animation: scrollCueBounce 2.2s ease-in-out infinite;
-    }
-
-    /* ───── Section ornament divider ───── */
-    .section-ornament {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 1.25rem;
-      padding: 1.5rem 0;
-      pointer-events: none;
-    }
-    .section-ornament .line {
-      height: 1px;
-      width: 120px;
-      background: linear-gradient(90deg, transparent, rgba(201, 162, 74, 0.45), transparent);
-    }
-    .section-ornament .diamond {
-      width: 7px;
-      height: 7px;
-      background: #C9A24A;
-      transform: rotate(45deg);
-      box-shadow: 0 0 14px rgba(201, 162, 74, 0.6);
-    }
-
-    /* ───── Atmosphere orbs (subtle gold glow) ───── */
-    .atm-orb {
-      position: absolute;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(201, 162, 74, 0.14) 0%, rgba(201, 162, 74, 0) 70%);
-      filter: blur(50px);
-      pointer-events: none;
-      z-index: 0;
-      will-change: transform;
-    }
-
-    /* ───── Service rows: staggered slide-in from left ───── */
-    .menu-row {
-      opacity: 0;
-      transform: translateX(-24px);
-      transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
-                  transform 700ms cubic-bezier(0.22, 1, 0.36, 1),
-                  padding 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-                  background 0.4s;
-    }
-    .menu-row.is-visible { opacity: 1; transform: translateX(0); }
-    .menu-row.is-visible:nth-child(1) { transition-delay: 0ms; }
-    .menu-row.is-visible:nth-child(2) { transition-delay: 140ms; }
-    .menu-row.is-visible:nth-child(3) { transition-delay: 280ms; }
-
-    /* ───── Navbar enhanced scroll state ───── */
-    #navbar.is-scrolled {
-      padding-top: 0.45rem;
-      padding-bottom: 0.45rem;
-      background: rgba(10, 10, 10, 0.92);
-      border-bottom-color: rgba(201, 162, 74, 0.28);
-      box-shadow: 0 14px 40px -20px rgba(0, 0, 0, 0.7);
-    }
-
-    /* ───── Card tilt (for reviews / map) ───── */
-    .tilt-card {
-      transform-style: preserve-3d;
-      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-  </style>
-  <link rel="stylesheet" href="{% static 'css/letrero.css' %}">
+{% include "public/_head.html" %}
 </head>
 
-<body class="bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet splash-active">
+<body class="in-page bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet splash-active">
 
-  <!-- Scroll Progress Bar (parte superior, color dorado, sigue el scroll) -->
-  <div id="scroll-progress" aria-hidden="true"></div>
-
-  <!-- Splash Screen / Pantalla de Carga -->
+  <!-- Pantalla de carga -->
   <div id="splash-screen" role="status" aria-label="Cargando Área 30 Barber Club">
     <div class="splash-stage">
       <img src="{% static 'images/AREA 30.png' %}" alt="Área 30 Barber Club"
@@ -539,13 +29,10 @@
       if (!splash) return;
 
       var logo = splash.querySelector('.splash-logo');
-      // If the logo doesn't decode within 1.2s, show the text fallback so the
-      // user always sees something on the splash, never just a black screen.
+      // Si el logo no carga en 1.2s se muestra el texto, nunca una pantalla negra.
       if (logo) {
         setTimeout(function () {
-          if (!logo.complete || !logo.naturalWidth) {
-            splash.classList.add('no-logo');
-          }
+          if (!logo.complete || !logo.naturalWidth) splash.classList.add('no-logo');
         }, 1200);
       }
 
@@ -558,7 +45,7 @@
         setTimeout(function () { splash.remove(); }, 700);
       }
 
-      // Keep the splash visible at least ~900ms so it doesn't flash on fast loads
+      // Visible al menos ~900ms para que no parpadee en cargas rápidas
       var minVisible = new Promise(function (res) { setTimeout(res, 900); });
       var pageReady = new Promise(function (res) {
         if (document.readyState === 'complete') return res();
@@ -566,767 +53,282 @@
       });
       Promise.all([minVisible, pageReady]).then(hideSplash);
 
-      // Safety net: never block the user more than 6s
+      // Red de seguridad: nunca bloquear más de 6s
       setTimeout(hideSplash, 6000);
     })();
   </script>
 
-  <!-- Navegación -->
-  <nav class="fixed w-full top-0 z-50 bg-jet/80 backdrop-blur-md border-b border-gold/10 transition-all duration-500"
-    id="navbar">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+{% include "public/_nav.html" with activo="inicio" %}
 
-      <!-- Logo -->
-      <a href="/" class="flex items-center">
-        <img src="{% static 'images/AREA 30.png' %}" alt="Area 30 Barber Club" class="h-16 w-auto object-contain">
-      </a>
+  <main id="contenido" class="in-home">
+    <!-- ══ Hero ══ -->
+    <section class="in-hero">
+      <div class="in-wrap in-hero-main">
+       <div class="in-hero-grid">
+        <div class="in-hero-copy">
+          <span class="in-est">Est. 2026 | Restrepo</span>
 
-      <!-- Desktop Links -->
-      <div class="hidden md:flex gap-8 items-center">
-        <a href="#el-club" class="text-sm tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">El
-          Club</a>
-        <a href="#servicios"
-          class="text-sm tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">Servicios</a>
-        <a href="/gallery/"
-          class="text-sm tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">Galería</a>
-        <a href="/reels/"
-          class="text-sm tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">Reels</a>
-        <a href="/profesionales/"
-          class="text-sm tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">Profesionales</a>
-        <a href="/reservar/"
-          class="px-6 py-2.5 gold-btn text-xs tracking-widest uppercase font-semibold rounded-sm">Reserva tu Cita</a>
-      </div>
-
-      <!-- Mobile Button -->
-      <button class="md:hidden p-2 text-gold hover:text-gold-light transition-colors" id="menu-toggle" aria-label="Abrir menú de navegación">
-        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16"></path>
-        </svg>
-      </button>
-    </div>
-
-    <!-- Mobile Menu -->
-    <div id="mobile-menu" class="hidden md:hidden bg-jet-lighter border-t border-gold/20 px-4 py-6 shadow-2xl">
-      <a href="#el-club"
-        class="block py-3 text-center tracking-widest uppercase text-smoke/80 hover:text-gold text-sm border-b border-white/5">El
-        Club</a>
-      <a href="#servicios"
-        class="block py-3 text-center tracking-widest uppercase text-smoke/80 hover:text-gold text-sm border-b border-white/5">Servicios</a>
-      <a href="/gallery/"
-        class="block py-3 text-center tracking-widest uppercase text-smoke/80 hover:text-gold text-sm border-b border-white/5">Galería</a>
-      <a href="/reels/"
-        class="block py-3 text-center tracking-widest uppercase text-smoke/80 hover:text-gold text-sm border-b border-white/5">Reels</a>
-      <a href="/profesionales/"
-        class="block py-3 text-center tracking-widest uppercase text-smoke/80 hover:text-gold text-sm border-b border-white/5">Profesionales</a>
-      <a href="/reservar/"
-        class="block mt-6 px-4 py-3 gold-btn text-xs tracking-widest uppercase font-semibold text-center rounded-sm mx-8">Reserva
-        tu Cita</a>
-    </div>
-  </nav>
-
-  <!-- Hero Section Rediseñado -->
-  <section class="hero-section hero-mobile-bg relative min-h-screen flex items-center justify-center px-6 sm:px-4 overflow-hidden pt-28 pb-10 lg:pt-20 lg:pb-0">
-    <!-- Fondo fotográfico: sólo desktop. En móvil el letrero va apilado en el stack. -->
-    <div class="absolute inset-0 z-0 hero-bg hidden lg:block" id="hero-bg">
-      <img src="{% static 'images/hero_area30.webp' %}" alt="Área 30 Barber Club" class="w-full h-full object-cover" fetchpriority="high" width="1920" height="1080">
-      <div class="absolute inset-0 bg-gradient-to-r from-jet via-jet/45 to-transparent z-10"></div>
-      <div class="absolute inset-0 bg-gradient-to-b from-jet/55 via-transparent to-jet z-10"></div>
-      <div class="absolute top-1/2 left-0 w-full h-1/2 bg-gold/5 blur-[120px] -translate-y-1/2 z-10"></div>
-    </div>
-
-    <div class="relative z-20 max-w-6xl mx-auto w-full">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-        <div class="hero-stack lg:col-span-7 text-center lg:text-left fade-in-up flex flex-col items-center lg:items-start">
-          <div class="est-line flex items-center gap-4 mb-5 lg:mb-9">
-            <div class="est-rule h-[1px] w-10 lg:w-16 bg-gold"></div>
-            <span class="est-text whitespace-nowrap text-gold tracking-[0.5em] uppercase text-[0.6rem] lg:text-xs font-bold select-none">Est. 2026 | RESTREPO</span>
-            <div class="est-rule h-[1px] w-10 bg-gold lg:hidden"></div>
-          </div>
-
-          <h1 class="hero-title mb-5 lg:mb-9 drop-shadow-2xl">
+          <h1 class="hero-title">
             Elevamos tu
             <span class="script">Identidad.</span>
           </h1>
 
-          <p class="text-sm lg:text-xl text-smoke/85 mb-7 lg:mb-12 max-w-xl font-light leading-relaxed">
+          <p>
             Área 30 Barber Club es un santuario donde la precisión milimétrica se une al lujo 5 estrellas para tallar tu
             mejor legado en Restrepo.
           </p>
 
-          <!-- Letrero como pieza del stack: sólo móvil -->
-          <img src="{% static 'images/letrero_area30.webp' %}" alt="Letrero Área 30 Barber Club"
-            class="hero-plate lg:hidden mb-7" width="630" height="480" loading="eager">
-
-          <div class="flex flex-col sm:flex-row gap-3 sm:gap-8 items-center lg:items-start w-full sm:w-auto">
-            <a href="/reservar/" class="group relative w-full sm:w-auto px-12 py-5 overflow-hidden rounded-sm gold-btn magnetic-btn icon-slide">
-              <span class="relative z-10 text-xs tracking-[0.3em] uppercase font-bold flex items-center justify-center gap-3">
-                <span class="lg:hidden">Reserva Tu Cita</span>
-                <span class="hidden lg:inline">Reserva Tu Lugar</span>
-                <span class="btn-icon text-sm">→</span>
-              </span>
-            </a>
-            <a href="#servicios"
-              class="group flex items-center justify-center gap-4 text-xs tracking-[0.3em] uppercase font-bold text-smoke/60 hover:text-gold transition-all py-4 sm:py-5">
-              Ver Servicios
-              <span
-                class="w-12 h-[1px] bg-smoke/20 group-hover:bg-gold group-hover:w-20 transition-all duration-500"></span>
-            </a>
-          </div>
-
-          <!-- Líneas verticales de scroll (móvil: en flujo, no absolutas) -->
-          <div class="flex lg:hidden items-end gap-2 h-8 mt-7">
-            <div class="scroll-rule h-4 opacity-40"></div>
-            <div class="scroll-rule h-8"></div>
-            <div class="scroll-rule h-4 opacity-40"></div>
+          <div class="in-hero-cta">
+            <a href="/reservar/" class="in-solid">Reserva tu cita</a>
+            <a href="#servicios" class="in-ghost">Ver servicios</a>
           </div>
         </div>
 
-        <!-- Tarjeta "Membresía Elite" oculta: en el nuevo hero cae justo encima del letrero.
-             Para recuperarla, volver la clase a "hidden lg:flex". -->
-        <div class="hidden lg:col-span-5 justify-end fade-in-up" style="transition-delay: 200ms;">
-          <div class="border-l border-gold/20 pl-10 py-4 h-fit">
-            <div class="flex gap-2 mb-6 text-gold text-lg">
-              <span>★</span><span>★</span><span>★</span><span>★</span><span>★</span>
-            </div>
-            <p class="text-smoke/40 text-[0.6rem] tracking-[0.4em] uppercase font-bold mb-4">Membresía Elite</p>
-            <p class="text-smoke/60 text-sm italic font-serif leading-relaxed">"La excelencia no es un acto, es el
-              hábito que define a un caballero."</p>
-          </div>
+        <!-- Foto real del local (sin imágenes renderizadas en el inicio) -->
+        <figure class="in-hero-photo">
+          <img src="{% static 'images/area30_equipo.jpeg' %}" alt="Equipo de Área 30 en la entrada del local, C.C. Sunrise"
+            fetchpriority="high" width="1299" height="982">
+          <figcaption>C.C. Sunrise · Restrepo</figcaption>
+        </figure>
+       </div>
+      </div>
+
+      <!-- Barra de datos: la hora libre la llena inicio.js con la disponibilidad real -->
+      <div class="in-wrap">
+        <div class="in-dock">
+          <a class="in-dock-cell" id="in-dock-next" href="/reservar/">
+            <span class="in-dock-ico" aria-hidden="true">
+              <svg class="in-ico" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="1"/><path stroke-linecap="round" d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+            </span>
+            <span class="in-dock-txt">
+              <span class="in-dock-lbl">Próxima hora libre</span>
+              <span class="in-dock-val" id="in-dock-next-val">Reserva en línea</span>
+            </span>
+            <span class="in-dock-go" aria-hidden="true">→</span>
+          </a>
+          <a class="in-dock-cell" href="#visitanos">
+            <span class="in-dock-ico" aria-hidden="true">
+              <svg class="in-ico" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5V12l3 2"/></svg>
+            </span>
+            <span class="in-dock-txt">
+              <span class="in-dock-lbl">Horario de hoy</span>
+              <span class="in-dock-val" id="in-dock-hours">Ver horario</span>
+            </span>
+            <span class="in-dock-go" aria-hidden="true">→</span>
+          </a>
+          <a class="in-dock-cell" href="#visitanos">
+            <span class="in-dock-ico" aria-hidden="true">
+              <svg class="in-ico" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M12 21s7-6.2 7-11.5a7 7 0 10-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+            </span>
+            <span class="in-dock-txt">
+              <span class="in-dock-lbl">Dónde estamos</span>
+              <span class="in-dock-val">C.C. Sunrise · Local 114</span>
+            </span>
+            <span class="in-dock-go" aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Banda de valores -->
+    <div class="in-marquee" aria-hidden="true" data-allow-overflow>
+      <div class="in-marquee-track">
+        <div>
+          <span>Precisión</span><i></i><span>Estatus</span><i></i><span>Maestría</span><i></i>
+          <span>Discreción</span><i></i><span>Identidad</span><i></i><span>Lujo</span><i></i>
+        </div>
+        <div>
+          <span>Precisión</span><i></i><span>Estatus</span><i></i><span>Maestría</span><i></i>
+          <span>Discreción</span><i></i><span>Identidad</span><i></i><span>Lujo</span><i></i>
         </div>
       </div>
     </div>
 
-    <div
-      class="hero-cue absolute bottom-12 left-1/2 -translate-x-1/2 z-20 hidden lg:flex flex-col items-center gap-4">
-      <span
-        class="hero-cue-label text-[0.6rem] tracking-[0.5em] uppercase text-gold/60 font-bold">Descubre</span>
-      <div class="hero-cue-rule w-[1px] h-16 bg-gradient-to-b from-gold/70 to-transparent"></div>
-      <span class="scroll-cue-arrow"></span>
-    </div>
-  </section>
-
-  <!-- Marquee de valores -->
-  <div class="marquee" aria-hidden="true">
-    <div class="marquee-track">
-      <div>
-        <span class="word">Precisión</span><span class="dot"></span>
-        <span class="word">Estatus</span><span class="dot"></span>
-        <span class="word">Maestría</span><span class="dot"></span>
-        <span class="word">Discreción</span><span class="dot"></span>
-        <span class="word">Identidad</span><span class="dot"></span>
-        <span class="word">Lujo</span><span class="dot"></span>
-      </div>
-      <div aria-hidden="true">
-        <span class="word">Precisión</span><span class="dot"></span>
-        <span class="word">Estatus</span><span class="dot"></span>
-        <span class="word">Maestría</span><span class="dot"></span>
-        <span class="word">Discreción</span><span class="dot"></span>
-        <span class="word">Identidad</span><span class="dot"></span>
-        <span class="word">Lujo</span><span class="dot"></span>
-      </div>
-    </div>
-  </div>
-
-  <!-- El Club -->
-  <section id="el-club" class="py-32 px-4 bg-jet relative border-t border-gold/5 overflow-hidden">
-    <!-- Atmosphere orbs -->
-    <div class="atm-orb" style="width:520px;height:520px;top:-160px;left:-200px;"></div>
-    <div class="atm-orb" style="width:380px;height:380px;bottom:-120px;right:-120px;opacity:0.7;"></div>
-
-    <div class="max-w-6xl mx-auto relative z-10">
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
-        <div class="order-2 lg:order-1 relative reveal-scale">
-          <div class="absolute -inset-4 border border-gold/20 rounded-sm transform translate-x-4 -translate-y-4"></div>
-          <div
-            class="aspect-[4/5] bg-jet border border-white/5 relative z-10 flex items-center justify-center overflow-hidden group zoom-img">
-            <div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors z-10 duration-500">
-            </div>
-            <video id="club-video" src="{% static 'images/videoarea30.mp4' %}" autoplay muted loop playsinline
-              class="w-full h-full object-cover"></video>
-            <button id="unmute-btn" onclick="toggleMute()" aria-label="Activar o silenciar el sonido del video"
-              class="absolute bottom-4 right-4 z-20 w-10 h-10 bg-black/60 hover:bg-gold/80 rounded-full flex items-center justify-center text-white transition-colors">
-              <svg id="mute-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
-              </svg>
-              <svg id="unmute-icon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-              </svg>
-            </button>
-          </div>
-        </div>
-        <div class="order-1 lg:order-2 reveal-up">
-          <div class="flex items-center gap-4 mb-6">
-            <div class="h-[1px] w-12 bg-gold"></div>
-            <span class="text-gold tracking-widest uppercase text-sm font-semibold">Concepto 5 Estrellas</span>
-          </div>
-          <h2 class="text-5xl lg:text-7xl font-serif font-bold mb-8 text-white tracking-tight">
-            Un Espacio de <span class="text-gold italic font-light">Estatus.</span>
-          </h2>
-          <p class="text-smoke/70 leading-relaxed font-light mb-6 text-xl">
+    <!-- ══ El Club ══ -->
+    <section id="el-club" class="in-sec">
+      <div class="in-wrap in-club-grid">
+        <div class="in-club-copy reveal-up">
+          <span class="in-eyebrow">Concepto 5 estrellas</span>
+          <h2 class="in-h2">Un espacio de <em>estatus.</em></h2>
+          <p class="in-lead">
             En Área 30, esculpimos identidades. Dejamos atrás lo convencional para abrazar la elegancia de un club privado
             donde la pulcritud y el lujo son la única norma en Restrepo.
           </p>
 
-          <!-- Stat counters (animan al entrar en viewport) -->
-          <div class="stats-grid reveal-stagger">
-            <div class="stat-block">
-              <span class="stat-num" data-count-to="9"><span class="counter">0</span><span class="stat-suffix">+</span></span>
-              <p class="stat-label">Servicios<br>Premium</p>
-            </div>
-            <div class="stat-block">
-              <span class="stat-num" data-count-to="5"><span class="counter">0</span><span class="stat-suffix">★</span></span>
-              <p class="stat-label">Estándar<br>5 Estrellas</p>
-            </div>
-            <div class="stat-block">
-              <span class="stat-num" data-count-to="1000"><span class="counter">0</span><span class="stat-suffix">+</span></span>
-              <p class="stat-label">Clientes<br>Atendidos</p>
-            </div>
-            <div class="stat-block">
-              <span class="stat-num" data-count-to="100"><span class="counter">0</span><span class="stat-suffix">%</span></span>
-              <p class="stat-label">Pasión<br>por el detalle</p>
-            </div>
+          <div class="in-stats">
+            <div class="in-stat" data-count-to="9"><b><span class="counter">0</span>+</b><span>Servicios<br>premium</span></div>
+            <div class="in-stat" data-count-to="5"><b><span class="counter">0</span>★</b><span>Estándar<br>5 estrellas</span></div>
+            <div class="in-stat" data-count-to="1000"><b><span class="counter">0</span>+</b><span>Clientes<br>atendidos</span></div>
+            <div class="in-stat" data-count-to="100"><b><span class="counter">0</span>%</b><span>Pasión<br>por el detalle</span></div>
           </div>
         </div>
-      </div>
-    </div>
-  </section>
 
-  <!-- Ornamento divisorio -->
-  <div class="section-ornament" aria-hidden="true">
-    <span class="line"></span>
-    <span class="diamond"></span>
-    <span class="line"></span>
-  </div>
-
-  <!-- Menú de Servicios -->
-  <section id="servicios" class="py-32 px-4 bg-jet-lighter relative border-y border-gold/5 overflow-hidden">
-    <!-- Atmosphere orb -->
-    <div class="atm-orb" style="width:600px;height:600px;top:50%;left:50%;transform:translate(-50%,-50%);opacity:0.5;"></div>
-
-    <div class="max-w-7xl mx-auto text-center relative z-10">
-      <div class="reveal-up">
-        <h2 class="title-underline text-5xl md:text-7xl font-serif font-bold text-white tracking-tight mb-20">
-          Servicios <span class="italic text-gold font-light">Elite.</span>
-        </h2>
-      </div>
-      <div id="services-grid" class="services-menu">
-        <p class="text-smoke/40 text-sm py-8 text-center">Cargando servicios...</p>
-      </div>
-      <div class="mt-16 reveal-up">
-        <a href="/reservar/"
-          class="group inline-flex items-center gap-4 px-10 py-4 border border-gold/40 text-gold font-bold text-xs tracking-[0.3em] uppercase rounded-sm hover:bg-gold hover:text-jet transition-all duration-300 ripple-btn icon-slide">
-          Ver todos los servicios
-          <span class="btn-icon w-8 h-[1px] bg-gold group-hover:bg-jet/40 transition-all duration-300"></span>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Reels CTA — Invitación a ver /reels/ -->
-  <section class="py-24 bg-jet border-y border-gold/5 relative overflow-hidden">
-    <div class="absolute inset-0 pointer-events-none">
-      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[60%] h-48 bg-gold/5 blur-[100px]">
-      </div>
-    </div>
-    <div class="max-w-4xl mx-auto px-4 text-center relative z-10 reveal-stagger">
-      <div class="flex items-center justify-center gap-4 mb-6">
-        <div class="h-[1px] w-12 bg-gold/40"></div>
-        <span class="text-gold tracking-[0.5em] uppercase text-xs font-bold">Nuestros Trabajos</span>
-        <div class="h-[1px] w-12 bg-gold/40"></div>
-      </div>
-      <h2 class="title-underline text-4xl md:text-6xl font-serif font-bold text-white tracking-tight mb-6">
-        Ve la <span class="italic text-gold font-light">Excelencia.</span>
-      </h2>
-      <p class="text-smoke/50 mb-10 font-light leading-relaxed max-w-lg mx-auto">
-        Cada corte cuenta una historia. Mira nuestros reels y descubre por qué Área 30 es el club de barbería que define
-        identidades en Restrepo.
-      </p>
-      <a href="/reels/"
-        class="group inline-flex items-center gap-4 px-10 py-4 bg-gold text-jet font-bold text-xs tracking-[0.3em] uppercase rounded-sm hover:bg-gold-light transition-all duration-300 shadow-lg shadow-gold/20 magnetic-btn ripple-btn">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-            d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        Ver Reels
-        <span class="w-8 h-[1px] bg-jet/40 group-hover:w-12 transition-all duration-300"></span>
-      </a>
-    </div>
-  </section>
-
-
-
-  <!-- ══ RESEÑAS DE CLIENTES ══ -->
-  <section id="reviews-section" class="bg-jet-card py-32 px-4 border-t border-white/5 relative overflow-hidden">
-    <!-- Atmospheric glow -->
-    <div
-      class="absolute top-0 left-1/2 -translate-x-1/2 w-[60%] h-1 bg-gradient-to-r from-transparent via-gold/30 to-transparent pointer-events-none">
-    </div>
-    <div class="absolute top-1/3 right-0 w-96 h-96 bg-gold/3 blur-[150px] pointer-events-none rounded-full"></div>
-
-    <div class="max-w-7xl mx-auto">
-      <!-- Header -->
-      <div class="text-center mb-20 reveal-stagger">
-        <div class="flex items-center justify-center gap-6 mb-6">
-          <div class="h-[1px] w-12 bg-gold/40"></div>
-          <span class="text-gold tracking-[0.5em] uppercase text-xs font-bold">Opiniones Reales</span>
-          <div class="h-[1px] w-12 bg-gold/40"></div>
-        </div>
-        <h2 class="title-underline text-4xl md:text-6xl font-serif font-bold text-white tracking-tight mb-4">
-          Lo que dicen <span class="italic text-gold font-light">nuestros clientes.</span>
-        </h2>
-        <p class="text-smoke/40 font-light text-sm max-w-md mx-auto">Experiencias auténticas de quienes ya viven el
-          estilo Área 30.</p>
-      </div>
-
-      <!-- Reviews Carousel -->
-      <div class="relative">
-        <div id="reviews-track" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" style="display:none">
-          <!-- filled by JS -->
-        </div>
-        <div id="reviews-empty" class="text-center text-smoke/30 text-sm py-8 hidden">
-          Las primeras reseñas aparecerán aquí pronto.
-        </div>
-        <div id="reviews-loader" class="flex justify-center py-12">
-          <div class="w-6 h-6 border-2 border-gold/30 border-t-gold rounded-full animate-spin"></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Mapa Panorámico Dinámico -->
-  <section class="bg-jet py-32 px-4 overflow-hidden border-t border-gold/5 relative">
-    <!-- Luz de fondo sutil que reacciona indirectamente -->
-    <div
-      class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80%] h-64 bg-gold/5 blur-[120px] pointer-events-none">
-    </div>
-
-    <div class="max-w-6xl mx-auto relative z-10">
-      <div class="flex items-center gap-6 mb-16 reveal-up">
-        <div class="flex flex-col">
-          <span class="text-gold tracking-[0.6em] uppercase text-[0.65rem] font-black mb-2 select-none">// ENCUÉNTRANOS
-            AQUÍ</span>
-          <div class="h-[2px] w-24 bg-gradient-to-r from-gold to-transparent"></div>
-        </div>
-        <div class="h-[1px] flex-grow bg-white/5"></div>
-      </div>
-
-      <!-- Contenedor del Mapa con borde dinámico y amigable -->
-      <div
-        class="reveal-scale relative group p-1 sm:p-2 bg-gradient-to-br from-gold/30 via-transparent to-gold/30 rounded-[2.5rem] transition-all duration-700 hover:shadow-[0_0_50px_rgba(201, 162, 74,0.15)]">
-        <div
-          class="w-full h-[500px] rounded-[2rem] overflow-hidden border border-white/10 relative shadow-2xl transition-transform duration-700 group-hover:scale-[1.01]">
-          <div
-            class="absolute inset-0 bg-gold/5 pointer-events-none z-10 group-hover:opacity-0 transition-opacity duration-700">
-          </div>
-          <!-- Overlay de brillo al hover -->
-          <div
-            class="absolute inset-0 bg-gradient-to-tr from-gold/0 via-gold/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none z-20">
-          </div>
-
-          <iframe title="Ubicación de Área 30 Barber Club"
-            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3845.159330468472!2d-73.5643613!3d4.2584017!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8e3fd3dc559d0e9b%3A0x72ec03db6b5c4f56!2s%C3%81rea%2030%20Barber%20Club!5e0!3m2!1ses!2sco!4v1746100000000!5m2!1ses!2sco"
-            width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy"
-            referrerpolicy="no-referrer-when-downgrade"></iframe>
-        </div>
-
-        <!-- Elementos decorativos en las esquinas -->
-        <div
-          class="absolute -top-4 -left-4 w-12 h-12 border-t-2 border-l-2 border-gold/40 rounded-tl-3xl pointer-events-none group-hover:scale-110 transition-transform duration-500">
-        </div>
-        <div
-          class="absolute -bottom-4 -right-4 w-12 h-12 border-b-2 border-r-2 border-gold/40 rounded-br-3xl pointer-events-none group-hover:scale-110 transition-transform duration-500">
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Footer de Lujo Rediseñado Final -->
-  <footer class="bg-black pt-24 pb-12 px-4 border-t border-white/5">
-    <div class="max-w-7xl mx-auto">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-16 mb-24 reveal-stagger">
-
-        <div class="lg:col-span-4 pr-8">
-          <div class="text-4xl font-serif font-bold tracking-[0.2em] text-gold mb-6 uppercase">ÁREA 30</div>
-          <p class="text-smoke/60 text-sm font-light leading-relaxed mb-8">
-            Más que una barbería, un club privado donde la excelencia y la identidad masculina se encuentran.
-            Bienvenidos a la élite de la barbería en Restrepo.
-          </p>
-          <div class="flex gap-4">
-            <a href="https://www.instagram.com/area30barberclub" target="_blank"
-              class="w-10 h-10 rounded-full border border-gold/20 flex items-center justify-center text-smoke/40 hover:text-gold hover:border-gold transition-all duration-300">
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path
-                  d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+        <figure class="in-phone reveal-fade" aria-label="Video del club">
+          <div class="in-phone-screen">
+            <video id="club-video" src="{% static 'images/videoarea30.mp4' %}" autoplay muted loop playsinline preload="metadata"></video>
+            <button type="button" class="in-mute" id="unmute-btn" aria-label="Activar o silenciar el sonido del video" aria-pressed="false">
+              <svg id="mute-icon" class="in-ico" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
               </svg>
-            </a>
-            <a href="https://www.tiktok.com/@area30barberclub" target="_blank"
-              class="w-10 h-10 rounded-full border border-gold/20 flex items-center justify-center text-smoke/40 hover:text-gold hover:border-gold transition-all duration-300">
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path
-                  d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.17-2.86-.6-4.12-1.31a6.34 6.34 0 0 1-2.02-1.84v9.33c.02 1.44-.32 2.91-1.03 4.15a6.52 6.52 0 0 1-9 2.5 6.52 6.52 0 0 1-2.5-9 6.52 6.52 0 0 1 9-2.5v4.1c-1.31-.67-3.03-.43-4.1.58a2.44 2.44 0 0 0-.65 2.14 2.44 2.44 0 0 0 2.14 2.14 2.44 2.44 0 0 0 2.14-.65c.65-.65.89-1.6.65-2.5v-13z" />
+              <svg id="unmute-icon" class="in-ico" fill="none" stroke="currentColor" viewBox="0 0 24 24" hidden>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
               </svg>
-            </a>
-            <a href="https://wa.me/573112651032" target="_blank"
-              class="w-10 h-10 rounded-full border border-gold/20 flex items-center justify-center text-smoke/40 hover:text-gold hover:border-gold transition-all duration-300">
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path
-                  d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-              </svg>
-            </a>
+            </button>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ══ Servicios ══ -->
+    <section id="servicios" class="in-sec is-alt">
+      <div class="in-wrap">
+        <div class="in-head is-split reveal-up">
+          <span class="in-eyebrow">La carta</span>
+          <h2 class="in-h2">Servicios <em>élite.</em></h2>
+          <div class="in-head-side">
+            <a href="/services/" class="in-more">Ver todos los servicios</a>
           </div>
         </div>
 
-        <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-12">
-          <!-- Ubicación -->
-          <div>
-            <h4 class="text-white font-serif tracking-widest mb-10 uppercase text-xs">Ubicación</h4>
-            <p class="text-smoke/60 text-lg font-serif mb-4">C.C. Sunrise, Local 114 - Piso 1<br>Restrepo, Meta</p>
-            <p class="text-gold/80 text-sm font-light italic mb-8">"Más que una barbería, un club 💈"</p>
+        <!-- Tarjetas por nivel: las llena inicio.js desde /api/servicios-nativos/ -->
+        <div id="services-grid" class="in-tiers" data-allow-overflow>
+          <p class="in-tiers-note">Cargando servicios…</p>
+        </div>
 
-            <h4 class="text-white font-serif tracking-widest mb-8 uppercase text-xs">Horario Elite</h4>
-            <div class="space-y-4 text-smoke/40 text-xs">
-              <div class="flex justify-between border-b border-white/5 pb-2">
-                <span>Lunes a Viernes</span>
-                <span class="text-gold">10:00 AM - 8:00 PM</span>
-              </div>
-              <div class="flex justify-between border-b border-white/5 pb-2">
-                <span>Sábados</span>
-                <span class="text-gold">09:00 AM - 9:00 PM</span>
-              </div>
-              <div class="flex justify-between">
-                <span>Domingos</span>
-                <span class="text-gold">10:00 AM - 3:00 PM</span>
-              </div>
+        <div class="in-sec-foot reveal-up">
+          <p>Barba, cejas, color y servicios para dama también están en la carta.</p>
+          <a href="/reservar/" class="in-solid">Reservar ahora</a>
+        </div>
+      </div>
+    </section>
+
+    {% if barbers %}
+    <!-- ══ Equipo ══ -->
+    <section class="in-sec">
+      <div class="in-wrap">
+        <div class="in-head is-split reveal-up">
+          <span class="in-eyebrow">El equipo</span>
+          <h2 class="in-h2">Elige a tu <em>barbero.</em></h2>
+          <div class="in-head-side">
+            <a href="/profesionales/" class="in-more">Conocer al equipo</a>
+          </div>
+        </div>
+
+        <div class="in-team-row reveal-up" data-allow-overflow>
+          {% for b in barbers %}
+          <a class="in-barber" href="/reservar/?barbero={{ b.id }}">
+            <span class="in-barber-photo">
+              {% if b.avatar %}
+              <img src="{{ b.avatar.url }}" alt="" loading="lazy">
+              {% else %}
+              <span class="in-barber-mono" aria-hidden="true">{{ b.display_name|slice:":1"|upper }}</span>
+              {% endif %}
+            </span>
+            <span class="in-barber-txt">
+              <span class="in-barber-name">{{ b.display_name }}</span>
+              {% if multi_sede %}<span class="in-barber-sede">Sede {{ b.sede_label }}</span>{% endif %}
+              <span class="in-barber-go">Reservar</span>
+            </span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- ══ Trabajos ══ -->
+    <section class="in-sec is-alt">
+      <div class="in-wrap">
+        <div class="in-head is-split reveal-up">
+          <span class="in-eyebrow">Nuestros trabajos</span>
+          <h2 class="in-h2">Ve la <em>excelencia.</em></h2>
+          <p class="in-lead">Cada corte cuenta una historia. Mira los videos y las fotos de lo que sale de nuestras sillas.</p>
+          <div class="in-head-side in-work-btns">
+            <a href="/reels/" class="in-solid">
+              <svg class="in-ico" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              Ver reels
+            </a>
+            <a href="/gallery/" class="in-ghost">Ver galería</a>
+          </div>
+        </div>
+        <!-- Fotos de la galería: inicio.js las pone si hay; si no, queda solo el encabezado -->
+        <div class="in-film" id="in-film" data-allow-overflow hidden></div>
+      </div>
+    </section>
+
+    <!-- ══ Reseñas ══ -->
+    <section id="reviews-section" class="in-sec">
+      <div class="in-wrap">
+        <div class="in-head reveal-up">
+          <span class="in-eyebrow">Opiniones reales</span>
+          <h2 class="in-h2">Lo que dicen <em>nuestros clientes.</em></h2>
+          <p class="in-lead">Experiencias auténticas de quienes ya viven el estilo Área 30.</p>
+        </div>
+
+        <div id="reviews-track" class="in-reviews" data-allow-overflow hidden></div>
+        <p id="reviews-empty" class="in-reviews-empty" hidden>Las primeras reseñas aparecerán aquí pronto.</p>
+        <div id="reviews-loader" class="in-spin" role="status" aria-label="Cargando reseñas"></div>
+      </div>
+    </section>
+
+    <!-- ══ Visítanos ══ -->
+    <section id="visitanos" class="in-sec is-alt">
+      <div class="in-wrap">
+        <div class="in-head reveal-up">
+          <span class="in-eyebrow">Encuéntranos aquí</span>
+          <h2 class="in-h2">Te esperamos en <em>Restrepo.</em></h2>
+        </div>
+
+        <div class="in-visit-grid">
+          <div class="in-visit-card reveal-up">
+            <div>
+              <h3>Ubicación</h3>
+              <p class="in-visit-addr">C.C. Sunrise, Local 114 - Piso 1<small>Restrepo, Meta</small></p>
+            </div>
+            <div>
+              <h3>Horario</h3>
+              <!-- inicio.js marca la fila de hoy y la copia a la barra del hero -->
+              <dl class="in-hours" id="in-hours">
+                <div data-dow="1,2,3,4,5"><dt>Lunes a viernes</dt><dd>10:00 a. m. – 8:00 p. m.</dd></div>
+                <div data-dow="6"><dt>Sábados</dt><dd>9:00 a. m. – 9:00 p. m.</dd></div>
+                <div data-dow="0"><dt>Domingos</dt><dd>10:00 a. m. – 3:00 p. m.</dd></div>
+              </dl>
+            </div>
+            <div class="in-visit-btns">
+              <a class="in-solid" target="_blank" rel="noopener"
+                href="https://www.google.com/maps/dir/?api=1&destination=%C3%81rea+30+Barber+Club%2C+Restrepo%2C+Meta">Cómo llegar</a>
+              <a class="in-ghost" target="_blank" rel="noopener" href="https://wa.me/573112651032">WhatsApp</a>
             </div>
           </div>
 
-          <!-- Buzón de Sugerencias -->
-          <div>
-            <h4 class="text-white font-serif tracking-widest mb-10 uppercase text-xs">Buzón de Sugerencias</h4>
-            <form id="suggestion-form" class="space-y-4" onsubmit="submitSuggestion(event)">
-              <input type="text" id="sugg-name" placeholder="Tu Nombre (Opcional)"
-                class="w-full bg-transparent border-b border-white/20 pb-2 text-sm text-smoke focus:outline-none focus:border-gold transition-colors font-light">
-              <textarea id="sugg-message" placeholder="¿Cómo podemos mejorar tu experiencia?" required rows="3"
-                class="w-full bg-transparent border-b border-white/20 pb-2 text-sm text-smoke focus:outline-none focus:border-gold transition-colors font-light resize-none mt-4"></textarea>
-              <button type="submit"
-                class="text-gold text-xs tracking-widest uppercase font-bold hover:text-white transition-all flex items-center gap-2 mt-4">
-                Enviar Mensaje <span>→</span>
-              </button>
-              <div id="sugg-status" class="text-xs mt-2 hidden"></div>
-            </form>
+          <div class="in-map reveal-fade">
+            <iframe title="Ubicación de Área 30 Barber Club"
+              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3845.159330468472!2d-73.5643613!3d4.2584017!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8e3fd3dc559d0e9b%3A0x72ec03db6b5c4f56!2s%C3%81rea%2030%20Barber%20Club!5e0!3m2!1ses!2sco!4v1746100000000!5m2!1ses!2sco"
+              allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
           </div>
         </div>
       </div>
+    </section>
 
-      <div
-        class="text-center sm:flex sm:justify-between sm:text-left text-[0.6rem] tracking-[0.2em] font-bold text-smoke/20 uppercase">
-        <p>&copy; 2026 Área 30 Barber Club. Restrepo, Meta - Colombia.</p>
-        <div class="mt-4 sm:mt-0 flex gap-6 justify-center">
-          <a href="/politica-datos/" class="hover:text-gold transition-colors">Términos</a>
-          <a href="/politica-datos/" class="hover:text-gold transition-colors">Privacidad</a>
-          <a href="/admin-panel/login/" class="hover:text-gold transition-colors font-medium">Acceso Staff</a>
+    <!-- ══ Llamada final ══ -->
+    <section class="in-final">
+      <div class="in-wrap reveal-up">
+        <span class="in-eyebrow">Más que una barbería, un club</span>
+        <h2 class="in-h2">Tu silla te <em>espera.</em></h2>
+        <p>Elige servicio, día y hora en una sola pantalla. Sin llamadas ni filas.</p>
+        <div class="in-final-btns">
+          <a href="/reservar/" class="in-solid">Reserva tu cita</a>
         </div>
       </div>
-    </div>
-  </footer>
+    </section>
+  </main>
 
-  <!-- Botón Flotante de Redes Sociales (FAB) -->
-  <div class="fab-container">
-    <div id="fab-list" class="fab-social-list">
-      <a href="https://wa.me/573112651032" target="_blank" class="social-item" data-label="WhatsApp">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
-        </svg>
-      </a>
-      <a href="https://www.instagram.com/area30barberclub" target="_blank" class="social-item" data-label="Instagram">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
-        </svg>
-      </a>
-      <a href="https://www.tiktok.com/@area30barberclub" target="_blank" class="social-item" data-label="TikTok">
-        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-          <path
-            d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.17-2.86-.6-4.12-1.31a6.34 6.34 0 0 1-2.02-1.84v9.33c.02 1.44-.32 2.91-1.03 4.15a6.52 6.52 0 0 1-9 2.5 6.52 6.52 0 0 1-2.5-9 6.52 6.52 0 0 1 9-2.5v4.1c-1.31-.67-3.03-.43-4.1.58a2.44 2.44 0 0 0-.65 2.14 2.44 2.44 0 0 0 2.14 2.14 2.44 2.44 0 0 0 2.14-.65c.65-.65.89-1.6.65-2.5v-13z" />
-        </svg>
-      </a>
-    </div>
-    <button id="fab-main" class="fab-main" aria-label="Abrir redes sociales">
-      30
-    </button>
-  </div>
-
-  <script>
-    // Toggle FAB
-    const fabMain = document.getElementById('fab-main');
-    const fabList = document.getElementById('fab-list');
-
-    function toggleMute() {
-      const video = document.getElementById('club-video');
-      video.muted = !video.muted;
-      document.getElementById('mute-icon').classList.toggle('hidden', !video.muted);
-      document.getElementById('unmute-icon').classList.toggle('hidden', video.muted);
-    }
-
-    fabMain.addEventListener('click', () => {
-      fabList.classList.toggle('active');
-    });
-
-    // Close FAB when clicking outside
-    document.addEventListener('click', (e) => {
-      if (!e.target.closest('.fab-container')) {
-        fabList.classList.remove('active');
-      }
-    });
-
-    document.getElementById('menu-toggle').addEventListener('click', () => {
-      document.getElementById('mobile-menu').classList.toggle('hidden');
-    });
-
-    // ─── Scroll handler unificado: navbar shrink + progress bar + hero parallax ───
-    const _navEl = document.getElementById('navbar');
-    const _progressEl = document.getElementById('scroll-progress');
-    const _heroBg = document.getElementById('hero-bg');
-    const _prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let _scrollTicking = false;
-
-    function onScrollFrame() {
-      const y = window.scrollY || window.pageYOffset;
-      const docH = document.documentElement.scrollHeight - window.innerHeight;
-      const pct = docH > 0 ? Math.min(100, (y / docH) * 100) : 0;
-
-      if (_progressEl) _progressEl.style.width = pct + '%';
-
-      if (_navEl) {
-        if (y > 60) _navEl.classList.add('is-scrolled');
-        else        _navEl.classList.remove('is-scrolled');
-      }
-
-      // Parallax: la imagen del hero se mueve a 0.35x del scroll (sólo mientras el hero está visible)
-      if (_heroBg && !_prefersReducedMotion && y < window.innerHeight * 1.2) {
-        _heroBg.style.setProperty('--hero-shift', (y * 0.35).toFixed(1) + 'px');
-      }
-
-      _scrollTicking = false;
-    }
-
-    window.addEventListener('scroll', () => {
-      if (!_scrollTicking) {
-        window.requestAnimationFrame(onScrollFrame);
-        _scrollTicking = true;
-      }
-    }, { passive: true });
-    onScrollFrame();
-
-    // ─── Legacy fade-in-up observer (mantengo para hero) ───
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) entry.target.classList.add('visible');
-      });
-    }, { threshold: 0.1 });
-    document.querySelectorAll('.fade-in-up').forEach(el => observer.observe(el));
-
-    // ─── Animated counters (El Club stats) ───
-    function animateCounter(span, target) {
-      const duration = 1600;
-      const start = performance.now();
-      const initial = 0;
-      const ease = t => 1 - Math.pow(1 - t, 3); // easeOutCubic
-      function step(now) {
-        const t = Math.min(1, (now - start) / duration);
-        const val = Math.round(initial + (target - initial) * ease(t));
-        span.textContent = val >= 1000 ? val.toLocaleString('es-CO') : val;
-        if (t < 1) requestAnimationFrame(step);
-      }
-      requestAnimationFrame(step);
-    }
-
-    const counterIO = new IntersectionObserver((entries, obs) => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        const wrap = entry.target;
-        const target = parseInt(wrap.dataset.countTo, 10) || 0;
-        const span = wrap.querySelector('.counter');
-        if (span) animateCounter(span, target);
-        obs.unobserve(wrap);
-      });
-    }, { threshold: 0.4 });
-    document.querySelectorAll('[data-count-to]').forEach(el => counterIO.observe(el));
-
-    // ─── Title underline reveal ───
-    const underlineIO = new IntersectionObserver((entries, obs) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          obs.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.5 });
-    document.querySelectorAll('.title-underline').forEach(el => underlineIO.observe(el));
-
-    // Load services from API
-    fetch('/api/servicios-nativos/')
-      .then(r => r.json())
-      .then(data => {
-        const grid = document.getElementById('services-grid');
-        const servicios = data.servicios;
-        if (!servicios || !servicios.length) {
-          grid.innerHTML = '<p class="text-smoke/40 text-sm col-span-full py-8">No hay servicios disponibles</p>';
-          return;
-        }
-        let indexServices = servicios.filter(s => {
-          const n = s.name.toLowerCase();
-          return (n.includes('silver') || n.includes('gold') || n.includes('diamond')) && !n.includes('dama');
-        });
-        if (indexServices.length === 0) indexServices = servicios.slice(0, 3);
-        else indexServices = indexServices.slice(0, 3);
-
-        grid.innerHTML = indexServices.map((s, i) => {
-          const priceK = Number(s.price) >= 1000 ? `$${Math.round(Number(s.price) / 1000)}k` : `$${Number(s.price).toLocaleString('es-CO')}`;
-
-          const lowerName = s.name.toLowerCase();
-          let priceClass = '';
-          if (lowerName.includes('silver') || lowerName.includes('plata')) {
-            priceClass = 'text-slate-300';
-          } else if (lowerName.includes('diamond') || lowerName.includes('diamot') || lowerName.includes('diamante') || lowerName.includes('vip')) {
-            priceClass = 'text-purple-400';
-          }
-
-          const num = String(i + 1).padStart(3, '0');
-
-          return `
-            <a href="/reservar/?servicio=${s.id}" class="menu-row">
-              <span class="menu-num">${num}</span>
-              <h3 class="menu-name">${s.name}</h3>
-              <span class="menu-dots"></span>
-              <span class="menu-duration">${s.duration_minutes} MIN</span>
-              <span class="menu-price ${priceClass}">${priceK}</span>
-            </a>
-          `;
-        }).join('');
-
-        // Disparar reveal escalonado de las menu-row cuando entren al viewport
-        const rowsIO = new IntersectionObserver((entries, obs) => {
-          entries.forEach(entry => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              obs.unobserve(entry.target);
-            }
-          });
-        }, { threshold: 0.2, rootMargin: '0px 0px -40px 0px' });
-        document.querySelectorAll('#services-grid .menu-row').forEach(r => rowsIO.observe(r));
-
-        if (window.A30Reveal) window.A30Reveal.refresh();
-      })
-      .catch(() => {
-        const grid = document.getElementById('services-grid');
-        if (grid) {
-          grid.innerHTML = '<p class="text-smoke/40 text-sm col-span-full py-8 text-center">No pudimos cargar los servicios. Intenta de nuevo más tarde.</p>';
-        }
-      });
-
-    // JS for Suggestion Box
-    function submitSuggestion(e) {
-      e.preventDefault();
-      const form = e.target;
-      const name = document.getElementById('sugg-name').value;
-      const message = document.getElementById('sugg-message').value;
-      const statusDiv = document.getElementById('sugg-status');
-
-      const btn = form.querySelector('button');
-      const originalText = btn.innerHTML;
-      btn.innerHTML = 'Enviando...';
-
-      fetch('/api/suggestions/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name, email: '', message: message })
-      })
-        .then(r => r.json())
-        .then(data => {
-          statusDiv.classList.remove('hidden');
-          if (data.ok) {
-            statusDiv.className = 'text-xs mt-2 text-green-400';
-            statusDiv.innerText = data.message;
-            form.reset();
-          } else {
-            statusDiv.className = 'text-xs mt-2 text-red-400';
-            statusDiv.innerText = data.error || 'Error enviando';
-          }
-          btn.innerHTML = originalText;
-          setTimeout(() => statusDiv.classList.add('hidden'), 5000);
-        })
-        .catch(() => {
-          statusDiv.classList.remove('hidden');
-          statusDiv.className = 'text-xs mt-2 text-red-400';
-          statusDiv.innerText = 'Error de conexión';
-          btn.innerHTML = originalText;
-        });
-    }
-
-    // ─── Load Public Reviews ──────────────────────────────
-    fetch('/api/reviews/')
-      .then(r => r.json())
-      .then(data => {
-        const track = document.getElementById('reviews-track');
-        const loader = document.getElementById('reviews-loader');
-        const empty = document.getElementById('reviews-empty');
-        loader.style.display = 'none';
-
-        const reviews = data.reviews;
-        if (!reviews || !reviews.length) {
-          empty.classList.remove('hidden');
-          return;
-        }
-
-        // Escapa datos provenientes del cliente (nombre/comentario) antes de
-        // inyectarlos como HTML para evitar XSS almacenado.
-        const esc = (s) => String(s == null ? '' : s)
-          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-
-        track.style.display = 'grid';
-        track.innerHTML = reviews.map((r, i) => {
-          const stars = Array.from({ length: 5 }, (_, idx) =>
-            `<svg class="w-4 h-4 ${idx < r.barber_rating ? 'text-gold' : 'text-white/10'}" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>`
-          ).join('');
-
-          const initial = r.client_name ? esc(r.client_name.charAt(0).toUpperCase()) : '?';
-          const commentHtml = r.comment
-            ? `<p class="text-smoke/60 text-sm font-light leading-relaxed italic flex-1">"${esc(r.comment)}"</p>`
-            : `<p class="text-smoke/25 text-xs italic flex-1">Sin comentario adicional.</p>`;
-
-          return `
-            <div class="group card-lift bg-jet border border-white/5 hover:border-gold/20 rounded-2xl p-7 flex flex-col gap-5 transition-all duration-500 hover:shadow-[0_8px_40px_-10px_rgba(201, 162, 74,0.12)]" style="animation-delay:${i * 80}ms">
-              <div class="flex items-center gap-1">${stars}</div>
-              ${commentHtml}
-              <div class="h-[1px] bg-white/5"></div>
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-gold font-bold text-sm flex-shrink-0">${initial}</div>
-                <div class="min-w-0">
-                  <p class="text-white text-sm font-semibold truncate">${esc(r.client_name)}</p>
-                  <p class="text-smoke/30 text-[0.65rem] truncate">${esc(r.service_name || '')}${r.barber_name ? ' &bull; <span class=\'text-gold/50\'>' + esc(r.barber_name) + '</span>' : ''}</p>
-                </div>
-                <span class="ml-auto text-smoke/20 text-[0.6rem] flex-shrink-0">${esc(r.date)}</span>
-              </div>
-            </div>`;
-        }).join('');
-        if (window.A30Reveal) window.A30Reveal.refresh();
-      })
-      .catch(() => {
-        document.getElementById('reviews-loader').style.display = 'none';
-        document.getElementById('reviews-empty').classList.remove('hidden');
-      });
-  </script>
-  <script src="{% static 'js/animations.js' %}"></script>
-{% include "public/_credito_af.html" %}
+{% include "public/_pie.html" %}
+  <script src="{% static 'js/inicio.js' %}"></script>
 </body>
 
 </html>
