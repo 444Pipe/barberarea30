@@ -94,22 +94,52 @@ domingos, un finde sí y otro no, de tal fecha a tal fecha".
 - **5.2** CUANDO hay más de una sede, la tarjeta de cada barbero en el panel
   DEBE mostrar su sede base y, si hoy está en otra, dónde está hoy.
 
-## Fuera de alcance (Fase 2, requiere decisiones)
+### H6. Sin límite de barberos (decisión del dueño, 1-dic-2026)
+- **6.1** CUANDO un admin o socio crea un barbero, EL SISTEMA DEBE permitirlo
+  sin importar cuántos haya (antes el tope era 8).
 
-- Reservas web **para Cumaral** (selector de sede en `/reservar/`, enlace
-  `/reservar/?sede=…`, dirección y WhatsApp por sede en la página y en correos).
-  La API ya acepta `sede`, pero la página no la envía todavía.
-- Agenda del panel, caja, cierre diario, egresos, ROI y estadísticas **por sede**.
-  Hoy todo el dinero sigue en una sola caja.
-- Guardar la sede en cada `Booking` y `Sale` para reportes históricos.
-- Días especiales del local (`BlockedDate`) por sede. Hoy aplican a todos.
-- El límite de 8 barberos en total (`BarberAdminSerializer.validate`).
+## Decisiones del dueño (1-dic-2026)
 
-## Preguntas abiertas para Cristian
-
-| # | Pregunta | Qué se hizo mientras tanto |
+| # | Pregunta | Respuesta |
 | --- | --- | --- |
-| P1 | ¿Cumaral recibe reservas por esta web o por otro lado? | Fase 1 solo cuida la web de Restrepo. Cumaral queda lista para Fase 2. |
-| P2 | ¿La plata de Cumaral entra a la misma caja que la de Restrepo? | Sin cambios: una sola caja. Las comisiones del barbero no cambian por sede. |
-| P3 | ¿Los barberos de Cumaral cuentan dentro del límite de 8? | Sí cuentan, no se tocó el límite. |
-| P4 | ¿Quién puede programar traslados? | Admin, operativo (Frank) y socios, igual que los horarios de trabajo. Crear y editar sedes: solo socios. |
+| P1 | ¿Cumaral recibe reservas por esta web? | **Sí, por esta web.** → Fase 2 (H7). |
+| P2 | ¿La plata de Cumaral va en la misma caja? | **En Cumaral no hay caja: solo reservas.** → Fase 2 (H8). |
+| P3 | ¿Los barberos de Cumaral cuentan en el límite de 8? | **Quitar el límite.** → H6, hecho en Fase 1. |
+| P4 | ¿Quién puede programar traslados? | Sin respuesta: admin, operativo (Frank) y socios, igual que los horarios de trabajo. Crear y editar sedes: solo socios. |
+
+## Fase 2: Cumaral recibe reservas, sin caja
+
+### H7. Reservar en Cumaral por la web
+- **7.1** CUANDO hay más de una sede activa, la página `/reservar/` DEBE pedir
+  primero la sede (Restrepo / Cumaral). Con una sola sede no se muestra nada nuevo.
+- **7.2** CUANDO el enlace trae `/reservar/?sede=cumaral` (o el id), la sede
+  DEBE venir elegida, para compartirlo en el Instagram o WhatsApp de cada sede.
+- **7.3** CUANDO el cliente elige una sede, EL SISTEMA DEBE mostrar solo los
+  barberos que están en esa sede ese día (base + traslados) y guardar la cita
+  con esa sede.
+- **7.4** El resumen de la reserva, el correo de confirmación, el recordatorio
+  y la página de la cita del cliente DEBEN decir la sede y su dirección.
+- **7.5** Los botones de WhatsApp de la reserva (servicios a consulta, "escríbenos")
+  DEBEN ir al WhatsApp de la sede elegida; si la sede no tiene, al de Restrepo.
+- **7.6** En el panel, la lista de citas y la agenda DEBEN mostrar la sede de
+  cada cita y poder filtrar por sede.
+- **7.7** Los socios DEBEN poder poner la dirección y el WhatsApp de cada sede.
+
+### H8. Cumaral no lleva caja
+- **8.1** Solo la sede principal (Restrepo) lleva caja. Las citas de otras
+  sedes NO DEBEN aparecer como "por cobrar" en Caja, ni en la alerta de
+  servicios sin cerrar, ni bloquear el cierre del día.
+- **8.2** CUANDO una cita de Cumaral se atiende, el personal DEBE poder
+  marcarla como atendida sin registrar cobro (ver P5).
+- **8.3** Por no tener venta, las citas de Cumaral no generan comisión en el
+  sistema ni sellos de la tarjeta de sellos (que cuenta solo ventas aprobadas).
+
+### Fuera de alcance
+- Días especiales del local (`BlockedDate`) por sede: siguen aplicando a todas.
+- Estadísticas y ROI por sede (Cumaral no tiene ventas que sumar).
+
+### Preguntas abiertas de la Fase 2
+
+| # | Pregunta | Mientras tanto |
+| --- | --- | --- |
+| P5 | ¿Quién marca "atendida" una cita de Cumaral? | Propuesta: operativo y socios, con un botón "Atendida (sin cobro)". |

@@ -52,8 +52,8 @@ class BarberAdminSerializer(serializers.ModelSerializer):
         from .models import Barber
         from django.contrib.auth.models import User
         if self.instance is None:
-            if Barber.objects.count() >= 8:
-                raise serializers.ValidationError("Se ha alcanzado el límite máximo de 8 barberos permitidos.")
+            # Ya no hay límite de barberos (antes 8): con la sede de Cumaral se
+            # necesitan más. Decisión del dueño, dic-2026.
             # Validate custom username uniqueness
             new_username = attrs.get('new_username', '').strip()
             if new_username and User.objects.filter(username=new_username).exists():

@@ -179,7 +179,8 @@ Spec completa en [.specs/traslados-sedes/](.specs/traslados-sedes/) (los cambios
 - **Sede = `Barbershop`** (campo `city` = nombre corto). `Barber.barbershop` es la **sede base**. La **sede principal** (Restrepo, la de la web) es `Barbershop.main()`: nunca uses `Barbershop.objects.first()` (sin orden en Postgres). `Barbershop.resolve(id)` → sede activa o la principal.
 - **`BarberTransfer`**: "del X al Y, estos días, cada 1 o 2 semanas, atiende en la sede Z". Mismo molde que `BarberWorkHours` (el más reciente gana). `Barber.sede_on(fecha)` dice dónde está. **No cambia el horario.**
 - La web pública es la de la sede principal: la disponibilidad (`?sede=`) responde `away_sede` si ese día está en otra sede, `_slot_problem(sede=…)` rechaza la reserva y "El primero libre" solo reparte entre los de la sede. El walk-in del panel no se revisa por sede. `/api/barberos-nativos/` incluye a visitantes con traslado vigente; la página de inicio solo a los de base en la principal.
-- La sede de una cita **se deriva** (barbero + fecha); no hay columna en `Booking`. Caja, cierre, ROI y `BlockedDate` siguen siendo únicos (Fase 2, pendiente de decisiones de Cristian).
+- La sede de una cita **se deriva** (barbero + fecha); no hay columna en `Booking` todavía. Decisión del dueño (1-dic-2026): **Cumaral reservará por esta web pero no lleva caja** (solo la sede principal tiene caja). Eso es la Fase 2 de la spec, aún sin construir. `BlockedDate` sigue siendo global.
+- **No hay límite de barberos** (antes 8; quitado en dic-2026 por la sede de Cumaral).
 - `seed.py` consolida la fila duplicada de Restrepo ("Area 30" + "Área 30 Barber Club"): la deja inactiva y pasa sus barberos a la principal, sin borrar (`apps/users/sedes.py`). Pruebas: `TrasladosSedeTests`, `ConsolidarSedesTests`.
 
 ### Reserva pública: página `/reservar/` en una sola pantalla (nov-2026)

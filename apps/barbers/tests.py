@@ -395,6 +395,23 @@ class TrasladosSedeTests(TestCase):
         self.assertEqual(rows['Ana']['sede_today']['label'], 'Restrepo')
 
 
+class SinLimiteDeBarberosTests(TestCase):
+    """6.1: ya no hay tope de 8 barberos (decisión del dueño, dic-2026)."""
+
+    def test_se_puede_crear_el_noveno(self):
+        shop = Barbershop.objects.create(name='Área 30 Test', city='Restrepo')
+        for i in range(8):
+            user = User.objects.create_user(f'lim{i}', password='x')
+            Barber.objects.create(user=user, barbershop=shop, display_name=f'B{i}')
+        socio = User.objects.create_user('socio_lim', password='x')
+        UserProfile.objects.create(user=socio, role='superadmin', barbershop=shop)
+        self.client.force_login(socio)
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Noveno'},
+                             content_type='application/json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Barber.objects.count(), 9)
+
+
 class ConsolidarSedesTests(TestCase):
     """1.1: la fila repetida de Restrepo (seed.py + seed_services) se apaga sin borrar."""
 

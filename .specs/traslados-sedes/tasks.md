@@ -39,14 +39,28 @@ Cada tarea dice qué criterios cubre. Se marca `[x]` cuando su prueba pasa con
 > APIs. El JS pasó `node --check`. **No se probó a mano en un navegador ni en
 > el celular:** revisarlo antes de anunciarlo al equipo.
 
-## Fase 2: Cumaral en la web y plata por sede (pendiente de P1–P3)
+- [x] **T18** Quitar el límite de 8 barberos (serializer + botón del panel). *(6.1)*
 
-Se arranca solo cuando Cristian responda las preguntas abiertas de
-[requirements.md](requirements.md#preguntas-abiertas-para-cristian).
+## Fase 2: Cumaral recibe reservas por la web, sin caja
 
-- [ ] Guardar `sede` en `Booking` (y heredarla en `Sale`) con backfill desde `sede_on()`.
-- [ ] Selector de sede en `/reservar/` (+ `?sede=` en enlaces), dirección y WhatsApp por sede en la página y en los correos.
-- [ ] Agenda y lista de citas del panel filtrables por sede.
-- [ ] `BlockedDate` por sede (o global si `sede` vacía).
-- [ ] Caja, cierre diario, egresos y ROI por sede, si P2 dice que van separados. Ojo con el invariante de `compute_outflows` (ver `CLAUDE.md`).
-- [ ] Revisar el límite de 8 barberos (P3).
+Decidido por el dueño el 1-dic-2026 (P1–P3 en [requirements.md](requirements.md#decisiones-del-dueño-1-dic-2026)).
+Falta P5 (quién marca "atendida" una cita de Cumaral).
+
+### Datos
+- [ ] **F2.1** `Booking.sede` (FK null) + migración con backfill a la principal + autocuración en `seed.py`. *(D7)*
+- [ ] **F2.2** Se llena al crear (web: la pedida; walk-in y servicio manual: `sede_on`) y se recalcula al reagendar en el panel. *(7.3)*
+
+### Web pública
+- [ ] **F2.3** `GET /api/sedes/` pública (activas: id, ciudad, dirección, WhatsApp).
+- [ ] **F2.4** `/reservar/`: paso "¿En qué sede?" si hay 2 o más; `?sede=` por id o ciudad; la sede viaja en barberos, disponibilidad y POST; el "¿Lo de siempre?" recuerda la sede. *(7.1–7.3)*
+- [ ] **F2.5** Resumen, pantalla final, correo de confirmación, recordatorio y página de la cita con sede y dirección; WhatsApp de la sede. *(7.4, 7.5)*
+
+### Panel
+- [ ] **F2.6** Lista de citas y agenda: sede en cada cita y filtro por sede. *(7.6)*
+- [ ] **F2.7** Editar dirección y WhatsApp de cada sede (socios). *(7.7)*
+- [ ] **F2.8** Caja: excluir citas de sedes sin caja de "por cobrar", de la alerta de servicios sin cerrar y del chequeo del cierre del día. *(8.1)*
+- [ ] **F2.9** Botón "Atendida (sin cobro)" para citas de sedes sin caja, según P5. *(8.2)*
+
+### Cierre
+- [ ] **F2.10** Pruebas por criterio (7.x, 8.x) + suite completa + `CLAUDE.md`.
+- [ ] **F2.11** Probar a mano en el celular: reservar en Cumaral de punta a punta.

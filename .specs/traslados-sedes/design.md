@@ -138,12 +138,21 @@ Sin `sede` se usa la principal, así que la web actual sigue igual.
 
 | # | Decisión | Por qué | Costo |
 | --- | --- | --- | --- |
-| D1 | La sede de una cita **se deriva** (barbero + fecha), no se guarda en `Booking`. | Un barbero está en una sola sede por día. Cero migraciones sobre `Booking`, que es la tabla más delicada. | Si se borra un traslado pasado, el histórico "cambia" de sede. Hoy nada reporta por sede; en Fase 2 se guarda en `Booking`/`Sale`. |
+| D1 | Fase 1: la sede de una cita **se deriva** (barbero + fecha), no se guarda en `Booking`. **Fase 2 la reemplaza por D7.** | Un barbero está en una sola sede por día. Cero migraciones sobre `Booking`, que es la tabla más delicada. | Si se borra un traslado pasado, el histórico "cambia" de sede. |
 | D2 | Reusar `Barbershop` en vez de un modelo `Sede`. | Ya es la FK del barbero y del perfil. | Hay que limpiar la fila duplicada de Restrepo (sección 6). |
 | D3 | Una fila de traslado con `every_weeks`, no una fila por fin de semana. | "Un finde sí, otro no" de diciembre a marzo es un solo registro fácil de quitar. Para una excepción se crea otro traslado encima (gana el más reciente). | La regla de semanas alternas se cuenta desde la semana de `date_from`. |
 | D4 | El traslado no toca el horario. | Lo pedido es "dónde", no "cuándo". Para recortar horas ya existe el horario de trabajo. | Ninguno. |
 | D5 | Walk-in sin chequeo de sede. | Registra algo que ya está pasando en el local; el personal sabe dónde está. | Ninguno. |
 | D6 | Crear el traslado no cancela citas, las lista. | Igual que bloqueos y horarios de trabajo: alguien llama al cliente. | Depende de que se haga la llamada. |
+
+### Decisiones de la Fase 2 (tras las respuestas del 1-dic-2026)
+
+| # | Decisión | Por qué |
+| --- | --- | --- |
+| D7 | `Booking.sede` (FK a `Barbershop`, null) **guardada**. Web: la sede pedida. Walk-in y panel: `barber.sede_on(fecha)`. Reagendar en el panel la recalcula. Backfill de las existentes: la principal (hasta hoy todas eran de Restrepo). | Con Cumaral reservando y sin caja, Caja y las alertas tienen que excluir esas citas con una consulta (`exclude(sede=…)`), no recorriendo traslados en Python. Además el cliente reservó en una sede concreta. |
+| D8 | "Lleva caja" = **es la sede principal**. Sin columna nueva. | El dueño dijo que Cumaral es solo reservas. Si algún día otra sede lleva caja, ahí se agrega un campo. |
+| D9 | Selector de sede en `/reservar/` **solo si hay 2 o más sedes activas**, como primer paso. `?sede=` acepta id o ciudad (`cumaral`). | Con una sola sede la página queda igual que hoy. |
+| D10 | Dirección y WhatsApp salen de la fila de la sede (`address`, `whatsapp`). Si están vacíos se usa el WhatsApp fijo de Restrepo. | Ya existen esos campos; solo falta poder editarlos desde el panel. |
 
 ## 8. Riesgos
 
