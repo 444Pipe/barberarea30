@@ -139,9 +139,13 @@ const userRole = "{{ user_role }}";
 document.addEventListener('DOMContentLoaded', loadBarbers);
 
 function loadBarbers() {
-  fetch('/api/admin/barbers/')
-    .then(r => r.json())
-    .then(barbers => {
+  Promise.all([
+    fetch('/api/admin/barbers/').then(r => r.json()),
+    // Con una sola sede no se muestra nada de sedes en las tarjetas.
+    fetch('/api/admin/sedes/').then(r => (r.ok ? r.json() : [])).catch(() => []),
+  ])
+    .then(([barbers, sedes]) => {
+      window._sedesCount = Array.isArray(sedes) ? sedes.length : 0;
       renderBarberCards(barbers);
       
       // Control barber limit
@@ -169,6 +173,15 @@ function loadBarbers() {
     });
 }
 
+function _sedeChips(b) {
+  if ((window._sedesCount || 0) < 2 || !b.sede) return '';
+  let html = `<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-white/5 text-smoke/60 uppercase tracking-wider">Sede ${window.esc(b.sede.label)}</span>`;
+  if (b.sede_today && b.sede_today.id !== b.sede.id) {
+    html += `<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 uppercase tracking-wider">Hoy en ${window.esc(b.sede_today.label)}</span>`;
+  }
+  return html;
+}
+
 function renderBarberCards(barbers) {
   const container = document.getElementById('barber-cards');
   if (!barbers.length) {
@@ -184,10 +197,11 @@ function renderBarberCards(barbers) {
         <div class="flex-1 min-w-0">
           <h3 class="text-white font-semibold text-sm truncate">${b.display_name}</h3>
           <p class="text-[0.6rem] text-smoke/40 mt-0.5">${b.specialties.map(s => s.name).join(', ') || 'Sin especialidades'}</p>
-          <div class="flex items-center gap-2 mt-1">
+          <div class="flex items-center flex-wrap gap-2 mt-1">
             <span class="w-1.5 h-1.5 rounded-full ${b.is_available ? 'bg-emerald-400' : 'bg-red-400'}"></span>
             <span class="text-[0.6rem] ${b.is_available ? 'text-emerald-400' : 'text-red-400'}">${b.is_available ? 'Activo' : 'Inactivo'}</span>
             ${b.only_custom_hours ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 uppercase tracking-wider">Horario a elección</span>' : ''}
+            ${_sedeChips(b)}
           </div>
         </div>
       </div>
@@ -199,7 +213,7 @@ function renderBarberCards(barbers) {
         <a href="/admin-panel/barbers/my-agenda/?barber=${b.id}" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Agenda</a>
         <a href="/admin-panel/mis-estadisticas/?barber=${b.id}" title="Estadísticas de ventas" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Ventas</a>
         ${['operational_admin', 'admin', 'superadmin'].includes(userRole) ? `
-        <button onclick="openUnavailability(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" title="Bloqueos y horario de trabajo" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-amber-400 hover:border-amber-400/30 transition-all">
+        <button onclick="openUnavailability(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" title="Bloqueos, horario de trabajo y sede" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-amber-400 hover:border-amber-400/30 transition-all">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         </button>
         ` : ''}
@@ -505,7 +519,7 @@ function deleteBarber() {
           <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         </div>
         <div class="min-w-0">
-          <h3 class="text-sm tracking-[0.15em] uppercase text-white font-semibold truncate">Bloqueos y horario</h3>
+          <h3 class="text-sm tracking-[0.15em] uppercase text-white font-semibold truncate">Bloqueos, horario y sede</h3>
           <p class="text-[0.65rem] text-smoke/40 truncate" id="unavail-barber-subtitle">Cargando...</p>
         </div>
       </div>
@@ -520,6 +534,7 @@ function deleteBarber() {
         <button type="button" data-tab="single" class="unavail-tab flex-1 text-[0.7rem] font-bold uppercase tracking-widest rounded transition-colors is-active">Un día</button>
         <button type="button" data-tab="bulk" class="unavail-tab flex-1 text-[0.7rem] font-bold uppercase tracking-widest rounded transition-colors">Por rango</button>
         <button type="button" data-tab="hours" class="unavail-tab flex-1 text-[0.7rem] font-bold uppercase tracking-widest rounded transition-colors">Horario</button>
+        <button type="button" data-tab="sede" class="unavail-tab flex-1 text-[0.7rem] font-bold uppercase tracking-widest rounded transition-colors">Sede</button>
       </div>
     </div>
 
@@ -673,6 +688,81 @@ function deleteBarber() {
       </form>
     </div>
 
+    <!-- Pane: Sede base y traslados entre sedes (.specs/traslados-sedes/) -->
+    <div class="px-4 sm:px-6 py-4 sm:py-5 border-b border-white/5 unavail-pane hidden" data-pane="sede">
+      <p class="text-[0.65rem] text-emerald-300/80 uppercase tracking-widest font-semibold mb-1">Sede y traslados</p>
+      <p class="text-[0.7rem] text-smoke/50 leading-snug mb-3">La <strong class="text-smoke/80">sede base</strong> es donde trabaja normalmente. Un <strong class="text-smoke/80">traslado</strong> dice qué días atiende en otra sede: esos días la web de su sede base no lo ofrece. Su horario no cambia.</p>
+      <p id="sede-single-hint" class="hidden text-[0.7rem] text-amber-300/90 bg-amber-400/5 border border-amber-400/20 rounded-md px-3 py-2 mb-3 leading-snug">Solo hay una sede registrada. Un socio puede crear la otra (ej. Cumaral) más abajo en esta pestaña.</p>
+      <div class="flex gap-2 items-end mb-4">
+        <div class="flex-1 min-w-0">
+          <label class="admin-label" for="sede-home">Sede base</label>
+          <select id="sede-home" class="admin-input"></select>
+        </div>
+        <button type="button" id="sede-home-btn" class="px-4 rounded-md border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 text-xs tracking-widest uppercase font-bold transition-colors" style="min-height:44px;touch-action:manipulation;">Guardar</button>
+      </div>
+      <form id="transfer-form" class="space-y-3">
+        <div>
+          <label class="admin-label" for="transfer-sede">Trasladar a</label>
+          <select id="transfer-sede" class="admin-input" required></select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="admin-label" for="transfer-from">Desde el día</label>
+            <input type="date" id="transfer-from" class="admin-input" required>
+          </div>
+          <div>
+            <label class="admin-label" for="transfer-to">Hasta el día</label>
+            <input type="date" id="transfer-to" class="admin-input" required>
+          </div>
+        </div>
+        <div>
+          <label class="admin-label">Estos días</label>
+          <div class="grid grid-cols-7 gap-1.5 mt-1.5" id="transfer-weekdays">
+            <button type="button" data-day="0" class="weekday-btn">L</button>
+            <button type="button" data-day="1" class="weekday-btn">M</button>
+            <button type="button" data-day="2" class="weekday-btn">X</button>
+            <button type="button" data-day="3" class="weekday-btn">J</button>
+            <button type="button" data-day="4" class="weekday-btn">V</button>
+            <button type="button" data-day="5" class="weekday-btn is-active">S</button>
+            <button type="button" data-day="6" class="weekday-btn is-active">D</button>
+          </div>
+        </div>
+        <div>
+          <label class="admin-label" for="transfer-every">Repetir</label>
+          <select id="transfer-every" class="admin-input">
+            <option value="1">Todas las semanas</option>
+            <option value="2">Una semana sí y otra no</option>
+          </select>
+        </div>
+        <div>
+          <label class="admin-label" for="transfer-reason">Motivo (opcional)</label>
+          <input type="text" id="transfer-reason" class="admin-input" placeholder="Rotación de fines de semana, apoyo, temporada...">
+        </div>
+        <div id="transfer-preview" class="bg-emerald-400/5 border border-emerald-400/20 rounded-md px-3 py-2.5 text-sm text-emerald-200 leading-snug">
+          Completa la sede y las fechas.
+        </div>
+        <div class="unavail-actions flex flex-col sm:flex-row gap-2 pt-2">
+          <button type="submit" id="transfer-submit-btn" class="flex-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-jet text-xs tracking-widest uppercase font-bold transition-colors">Guardar traslado</button>
+          <button type="button" onclick="closeUnavailabilityModal()" class="sm:px-5 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase">Cancelar</button>
+        </div>
+      </form>
+
+      <div id="transfer-list-wrap" class="pt-5 hidden">
+        <p class="text-[0.65rem] text-smoke/40 uppercase tracking-widest font-semibold mb-3">Traslados vigentes</p>
+        <div id="transfer-list" class="space-y-2"></div>
+      </div>
+
+      <!-- Solo socios: sedes -->
+      <div id="sedes-admin" class="pt-5 hidden">
+        <p class="text-[0.65rem] text-smoke/40 uppercase tracking-widest font-semibold mb-2">Sedes</p>
+        <div id="sedes-list" class="flex flex-wrap gap-2"></div>
+        <form id="sede-new-form" class="flex gap-2 mt-3">
+          <input type="text" id="sede-new-city" maxlength="60" class="admin-input flex-1 min-w-0" placeholder="Ciudad de la nueva sede (ej. Cumaral)" aria-label="Ciudad de la nueva sede">
+          <button type="submit" class="px-4 rounded-md border border-white/15 text-smoke/70 hover:text-white text-xs tracking-widest uppercase font-bold" style="min-height:44px;touch-action:manipulation;">Crear</button>
+        </form>
+      </div>
+    </div>
+
     <!-- Horarios de trabajo vigentes -->
     <div id="hours-list-wrap" class="px-4 sm:px-6 pt-4 hidden">
       <p class="text-[0.65rem] text-smoke/40 uppercase tracking-widest font-semibold mb-3">Horarios de trabajo vigentes</p>
@@ -738,6 +828,16 @@ function openUnavailability(barberId, barberName) {
   document.getElementById('hours-reason').value = '';
   document.querySelectorAll('#hours-weekdays .weekday-btn').forEach(b => b.classList.add('is-active'));
   _refreshHoursPreview();
+  // Reset del formulario de traslado (por defecto: sábado y domingo)
+  document.getElementById('transfer-from').min = today;
+  document.getElementById('transfer-from').value = today;
+  document.getElementById('transfer-to').min = today;
+  document.getElementById('transfer-to').value = today;
+  document.getElementById('transfer-every').value = '1';
+  document.getElementById('transfer-reason').value = '';
+  document.querySelectorAll('#transfer-weekdays .weekday-btn').forEach(b => {
+    b.classList.toggle('is-active', b.dataset.day === '5' || b.dataset.day === '6');
+  });
   // Reset a la tab "Un día"
   _setUnavailTab('single');
   _refreshBulkPreview();
@@ -746,6 +846,7 @@ function openUnavailability(barberId, barberName) {
   loadUnavailabilities(barberId);
   loadWorkHours(barberId);
   loadHoursMode(barberId);
+  loadTransfers(barberId);
 }
 
 function closeUnavailabilityModal() {
@@ -1137,6 +1238,224 @@ document.getElementById('hours-form').addEventListener('submit', function (e) {
     })
     .catch(() => alert('Error de conexión'))
     .finally(() => { btn.disabled = false; btn.textContent = 'Guardar horario'; });
+});
+
+// ─── Sede base y traslados entre sedes ────────────────────
+// Spec: .specs/traslados-sedes/. El traslado no toca el horario: solo dice en
+// qué sede atiende esos días.
+const _DAY_PLURAL = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+let _transferSedes = [];
+let _transferHome = null;
+
+function _transferWeekdays() {
+  const days = [];
+  document.querySelectorAll('#transfer-weekdays .weekday-btn.is-active').forEach(b => days.push(parseInt(b.dataset.day, 10)));
+  return days;
+}
+
+function _sedeLabel(id) {
+  const s = _transferSedes.find(x => x.id === Number(id));
+  return s ? s.label : '';
+}
+
+function _joinDays(days) {
+  if (days.length === 7) return 'todos los días';
+  const names = days.map(d => _DAY_PLURAL[d]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
+}
+
+function _refreshTransferPreview() {
+  const el = document.getElementById('transfer-preview');
+  if (!el) return;
+  const sedeId = document.getElementById('transfer-sede').value;
+  const from = document.getElementById('transfer-from').value;
+  const to = document.getElementById('transfer-to').value;
+  const every = document.getElementById('transfer-every').value;
+  const days = _transferWeekdays();
+  if (!sedeId || !from || !to) { el.textContent = 'Completa la sede y las fechas.'; return; }
+  if (from > to) { el.textContent = 'La fecha "desde" debe ser anterior o igual a "hasta".'; return; }
+  if (!days.length) { el.textContent = 'Selecciona al menos un día.'; return; }
+  const name = window.esc(currentUnavailBarberName || 'El barbero');
+  const sede = window.esc(_sedeLabel(sedeId));
+  const rep = every === '2' ? ', una semana sí y otra no' : '';
+  const when = `Del <strong>${formatDate(from)}</strong> al <strong>${formatDate(to)}</strong>, ${_joinDays(days)}${rep}`;
+  if (_transferHome && Number(sedeId) === _transferHome.id) {
+    el.innerHTML = `${when}, ${name} se queda en su sede base (<strong>${sede}</strong>). Sirve para anular una rotación esos días.`;
+    return;
+  }
+  const home = _transferHome ? ` Esos días no aparece en la web de ${window.esc(_transferHome.label)}.` : '';
+  el.innerHTML = `${when}, ${name} atiende en <strong>${sede}</strong>.${home}`;
+}
+
+function _renderSedesAdmin(sedes) {
+  const box = document.getElementById('sedes-admin');
+  if (userRole !== 'superadmin') { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  document.getElementById('sedes-list').innerHTML = sedes.map(s => `
+    <span class="text-xs px-2.5 py-1.5 rounded-md bg-jet border border-white/10 text-smoke/80">
+      ${window.esc(s.label)}${s.is_main ? ' <span class="text-gold/80 text-[0.6rem] uppercase tracking-wider">principal · web</span>' : ''}
+      <span class="text-smoke/40 text-[0.65rem]">· ${s.barbers_count} de base</span>
+    </span>`).join('');
+}
+
+function loadTransfers(barberId) {
+  const wrap = document.getElementById('transfer-list-wrap');
+  const list = document.getElementById('transfer-list');
+  fetch(`/api/admin/barbers/${barberId}/transfers/`)
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(d => {
+      _transferSedes = d.sedes || [];
+      _transferHome = d.home;
+      const homeId = d.home ? d.home.id : null;
+      const opts = _transferSedes.map(s => `<option value="${s.id}">${window.esc(s.label)}</option>`).join('');
+      const homeSel = document.getElementById('sede-home');
+      homeSel.innerHTML = opts;
+      if (homeId) homeSel.value = String(homeId);
+      const dest = document.getElementById('transfer-sede');
+      dest.innerHTML = opts;
+      const firstOther = _transferSedes.find(s => s.id !== homeId);
+      if (firstOther) dest.value = String(firstOther.id);
+      document.getElementById('sede-single-hint').classList.toggle('hidden', _transferSedes.length > 1);
+      _renderSedesAdmin(_transferSedes);
+      _refreshTransferPreview();
+
+      if (!d.items.length) { wrap.classList.add('hidden'); list.innerHTML = ''; return; }
+      wrap.classList.remove('hidden');
+      list.innerHTML = d.items.map(t => {
+        const days = !t.weekdays.length ? 'Todos los días' : t.weekdays.map(x => _DAY_LETTERS[x]).join(' · ');
+        const range = t.date_from === t.date_to ? formatDate(t.date_from) : `${formatDate(t.date_from)} → ${formatDate(t.date_to)}`;
+        return `
+        <div class="flex items-start justify-between gap-3 bg-jet rounded-lg px-3 sm:px-4 py-3 border border-emerald-500/20">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0"></span>
+              <span class="text-white text-xs sm:text-sm font-semibold">${range}</span>
+              <span class="text-emerald-300 text-xs whitespace-nowrap">En ${window.esc(t.sede_label)}</span>
+            </div>
+            <p class="text-smoke/40 text-[0.65rem] mt-1.5 ml-3.5">${days}${t.every_weeks === 2 ? ' · una semana sí y otra no' : ''}</p>
+            ${t.reason ? `<p class="text-smoke/40 text-[0.65rem] mt-1 ml-3.5 break-words">${window.esc(t.reason)}</p>` : ''}
+          </div>
+          <button onclick="deleteTransfer(${t.id})" title="Quitar traslado" aria-label="Quitar traslado"
+                  class="flex-shrink-0 w-9 h-9 sm:w-8 sm:h-8 rounded-md bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-colors flex items-center justify-center"
+                  style="touch-action:manipulation;">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>`;
+      }).join('');
+    })
+    .catch(() => { wrap.classList.add('hidden'); });
+}
+
+function _conflictsText(conflicts) {
+  return conflicts.map(c => `• ${formatDate(c.date)} ${formatTime12(c.time)} · ${c.client_name}${c.client_phone ? ' (' + c.client_phone + ')' : ''} · ${c.service_name}`).join('\n');
+}
+
+function deleteTransfer(id) {
+  if (!currentUnavailBarberId) return;
+  if (!confirm('¿Quitar este traslado? Esos días vuelve a atender en su sede base.')) return;
+  fetch(`/api/admin/barbers/${currentUnavailBarberId}/transfers/${id}/`, {
+    method: 'DELETE',
+    headers: { 'X-CSRFToken': getCSRF() },
+  }).then(r => {
+    if (!r.ok && r.status !== 204) { alert('Error al quitar el traslado'); return; }
+    window.showToast('Traslado quitado', 'success');
+    loadTransfers(currentUnavailBarberId);
+    if (typeof loadBarbers === 'function') loadBarbers();
+  }).catch(() => alert('Error de conexión'));
+}
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('#transfer-weekdays .weekday-btn');
+  if (btn) { btn.classList.toggle('is-active'); _refreshTransferPreview(); }
+});
+document.addEventListener('change', e => {
+  if (e.target && e.target.id && e.target.id.startsWith('transfer-')) _refreshTransferPreview();
+});
+
+document.getElementById('sede-home-btn').addEventListener('click', function () {
+  if (!currentUnavailBarberId) return;
+  const sel = document.getElementById('sede-home');
+  if (_transferHome && Number(sel.value) === _transferHome.id) { window.showToast('Esa ya es su sede base', 'info'); return; }
+  const label = _sedeLabel(sel.value);
+  if (!confirm(`¿Cambiar la sede base de ${currentUnavailBarberName} a ${label}? Los días sin traslado atenderá en ${label}.`)) return;
+  fetch(`/api/admin/barbers/${currentUnavailBarberId}/transfers/home/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRF() },
+    body: JSON.stringify({ barbershop_id: Number(sel.value) }),
+  })
+    .then(r => r.json().then(d => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (!ok) { alert('Error: ' + (d.error || 'No se pudo guardar.')); return; }
+      if (d.conflicts && d.conflicts.length) {
+        alert(`Sede base cambiada a ${d.home.label}. Ojo: estas citas ya agendadas eran en la sede anterior; llama al cliente para confirmar dónde lo atienden:\n\n${_conflictsText(d.conflicts)}`);
+      } else {
+        window.showToast(`Sede base: ${d.home.label}`, 'success');
+      }
+      loadTransfers(currentUnavailBarberId);
+      if (typeof loadBarbers === 'function') loadBarbers();
+    })
+    .catch(() => alert('Error de conexión'));
+});
+
+document.getElementById('transfer-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  if (!currentUnavailBarberId) return;
+  const btn = document.getElementById('transfer-submit-btn');
+  const payload = {
+    barbershop_id: Number(document.getElementById('transfer-sede').value),
+    date_from: document.getElementById('transfer-from').value,
+    date_to: document.getElementById('transfer-to').value,
+    weekdays: _transferWeekdays(),
+    every_weeks: Number(document.getElementById('transfer-every').value),
+    reason: document.getElementById('transfer-reason').value.trim(),
+  };
+  if (!payload.barbershop_id || !payload.date_from || !payload.date_to) { alert('Completa la sede y las fechas.'); return; }
+  if (payload.date_from > payload.date_to) { alert('La fecha "desde" debe ser anterior o igual a "hasta".'); return; }
+  if (!payload.weekdays.length) { alert('Selecciona al menos un día.'); return; }
+
+  btn.disabled = true;
+  btn.textContent = 'Guardando...';
+  fetch(`/api/admin/barbers/${currentUnavailBarberId}/transfers/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRF() },
+    body: JSON.stringify(payload),
+  })
+    .then(r => r.json().then(data => ({ ok: r.ok, data })))
+    .then(({ ok, data }) => {
+      if (!ok) { alert('Error: ' + (data.error || JSON.stringify(data))); return; }
+      if (data.conflicts && data.conflicts.length) {
+        alert(`Traslado guardado. Ojo: ${currentUnavailBarberName} tiene ${data.conflicts.length} cita(s) ya agendada(s) esos días en otra sede. Siguen en la agenda: llama al cliente para reagendar o cambiar de barbero.\n\n${_conflictsText(data.conflicts)}`);
+      } else {
+        window.showToast(`Traslado a ${data.sede_label} guardado`, 'success');
+      }
+      document.getElementById('transfer-reason').value = '';
+      loadTransfers(currentUnavailBarberId);
+      if (typeof loadBarbers === 'function') loadBarbers();
+    })
+    .catch(() => alert('Error de conexión'))
+    .finally(() => { btn.disabled = false; btn.textContent = 'Guardar traslado'; });
+});
+
+document.getElementById('sede-new-form').addEventListener('submit', function (e) {
+  e.preventDefault();
+  const input = document.getElementById('sede-new-city');
+  const city = input.value.trim();
+  if (!city) { input.focus(); return; }
+  if (!confirm(`¿Crear la sede ${city}? Luego podrás trasladar barberos a ella.`)) return;
+  fetch('/api/admin/sedes/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRF() },
+    body: JSON.stringify({ city }),
+  })
+    .then(r => r.json().then(d => ({ ok: r.ok, d })))
+    .then(({ ok, d }) => {
+      if (!ok) { alert('Error: ' + (d.error || 'No se pudo crear la sede.')); return; }
+      input.value = '';
+      window.showToast(`Sede ${d.label} creada`, 'success');
+      if (currentUnavailBarberId) loadTransfers(currentUnavailBarberId);
+      if (typeof loadBarbers === 'function') loadBarbers();
+    })
+    .catch(() => alert('Error de conexión'));
 });
 
 function formatDate(dateStr) {

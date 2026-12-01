@@ -110,16 +110,21 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f'OK {len(services_data)} servicios sincronizados y activos. Los demás fueron desactivados.'))
 
         # ─── Barbershop ──────────────────────────
-        shop, created = Barbershop.objects.get_or_create(
-            name='Área 30 Barber Club',
-            defaults={
-                'address': 'C.C. Sunrise, Restrepo - Meta, Colombia',
-                'phone': '+57 312 487 9250',
-                'whatsapp': '573112651032',
-                'instagram': '@area30barberclub',
-                'tiktok': '@area30barberclub',
-            }
-        )
+        # Si ya hay sede principal se usa esa. Antes se buscaba por nombre y,
+        # como seed.py la crea como "Area 30", aparecía una segunda fila de
+        # Restrepo que con sedes de verdad se vería como otra sede.
+        shop = Barbershop.main()
+        created = shop is None
+        if created:
+            shop = Barbershop.objects.create(
+                name='Área 30 Barber Club',
+                city='Restrepo',
+                address='C.C. Sunrise, Restrepo - Meta, Colombia',
+                phone='+57 312 487 9250',
+                whatsapp='573112651032',
+                instagram='@area30barberclub',
+                tiktok='@area30barberclub',
+            )
         action = 'creada' if created else 'ya existía'
         self.stdout.write(self.style.SUCCESS(f'OK Barbería "{shop.name}" {action}'))
 

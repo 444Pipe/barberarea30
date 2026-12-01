@@ -26,15 +26,27 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Write-only: credenciales personalizadas al crear
     new_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
     new_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    # Sede base y sede de hoy (traslados). Se cambian en la pestaña "Sede".
+    sede = serializers.SerializerMethodField()
+    sede_today = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
         fields = ['id', 'display_name', 'username', 'email', 'avatar', 'phone',
                   'bio', 'specialties', 'specialty_ids', 'is_available',
                   'schedule', 'color_tag', 'total_cuts', 'rating', 'commission_percentage', 'created_at',
-                  'only_custom_hours', 'new_username', 'new_password']
+                  'only_custom_hours', 'new_username', 'new_password', 'sede', 'sede_today']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
+
+    def get_sede(self, obj):
+        shop = obj.barbershop
+        return {'id': shop.id, 'label': shop.label} if shop else None
+
+    def get_sede_today(self, obj):
+        from django.utils import timezone
+        shop = obj.sede_on(timezone.localdate())
+        return {'id': shop.id, 'label': shop.label} if shop else None
 
     def validate(self, attrs):
         from .models import Barber
@@ -78,10 +90,10 @@ class BarberAdminSerializer(serializers.ModelSerializer):
         # Guardar credenciales en el objeto para retornarlas en la view
         user._plain_password = password
 
-        # 2. Assign default Barbershop
-        barbershop = Barbershop.objects.first()
+        # 2. Sede base: la principal (se cambia luego en la pestaña "Sede").
+        barbershop = Barbershop.main()
         if not barbershop:
-            barbershop = Barbershop.objects.create(name="Área 30 Barber Club")
+            barbershop = Barbershop.objects.create(name="Área 30 Barber Club", city='Restrepo')
 
         # 3. Save Barber
         specialties = validated_data.pop('specialties', [])

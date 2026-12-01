@@ -13,11 +13,52 @@ from apps.barbers.models import Barber
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
 
+from django.db import connection
+
+# --- Autocuración para sedes y traslados (dic-2026) ---
+# Va ANTES del get_or_create de abajo: ese SELECT lee todas las columnas de
+# users_barbershop y, si falta `city`, revienta el arranque entero (el Procfile
+# encadena con &&).
+try:
+    Barbershop.objects.filter(city='').exists()
+except Exception:
+    print("⚠ Columna 'city' no encontrada en users_barbershop. Intentando crearla...")
+    try:
+        from django.db import models as _dj_models
+        with connection.schema_editor() as schema_editor:
+            _f = _dj_models.CharField(max_length=60, default='')
+            _f.set_attributes_from_name('city')
+            schema_editor.add_field(Barbershop, _f)
+        print("✓ Columna 'city' creada exitosamente.")
+    except Exception as _e:
+        print("⚠ No se pudo crear la columna manualmente:", _e)
+try:
+    from apps.barbers.models import BarberTransfer as _BarberTransfer
+    try:
+        _BarberTransfer.objects.exists()
+    except Exception:
+        with connection.schema_editor() as schema_editor:
+            schema_editor.create_model(_BarberTransfer)
+        print("✓ Tabla barbers_barbertransfer creada vía Schema Editor")
+except Exception as e:
+    print("⚠ No se pudo verificar/crear barbers_barbertransfer:", e)
+
 # Create a barbershop
 shop, _ = Barbershop.objects.get_or_create(
     id=1,
-    defaults={'name': 'Area 30', 'address': 'Restrepo'}
+    defaults={'name': 'Area 30', 'address': 'Restrepo', 'city': 'Restrepo'}
 )
+
+# Una sola sede de Restrepo: la fila repetida que creaba seed_services pasa a
+# inactiva y sus barberos/perfiles a la principal. Idempotente, no borra nada.
+try:
+    from apps.users.sedes import consolidate_legacy_sedes
+    _main_sede, _merged = consolidate_legacy_sedes()
+    if _main_sede:
+        print(f"Sede principal: #{_main_sede.pk} {_main_sede.label}"
+              + (f" ({_merged} fila/s duplicada/s consolidada/s)" if _merged else ''))
+except Exception as e:
+    print("⚠ No se pudo consolidar las sedes:", e)
 
 from django.utils.text import slugify
 

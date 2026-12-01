@@ -53,23 +53,48 @@ def _validate_upload(uploaded_file, allowed_extensions, max_bytes, kind_label):
 
 # ─── Public ──────────────────────────────────────────────
 
+def public_barbers_for(sede):
+    """Barberos que la web de `sede` ofrece para reservar.
+
+    Los de base en esa sede y los de otras sedes con un traslado vigente o
+    futuro a ella. Qué día está cada uno lo decide la disponibilidad
+    (`sede_on`); esto solo arma la lista. Un barbero de Cumaral sin traslados a
+    Restrepo no aparece en la web de Restrepo.
+    """
+    from django.db.models import Q
+    if sede is None:
+        return Barber.objects.filter(is_available=True)
+    return Barber.objects.filter(is_available=True).filter(
+        Q(barbershop=sede)
+        | Q(transfers__barbershop=sede, transfers__date_to__gte=timezone.localdate())
+    ).distinct()
+
+
 class BarberPublicListView(generics.ListAPIView):
-    """GET /api/barbers/ — lista pública de barberos activos."""
-    queryset = Barber.objects.filter(is_available=True).prefetch_related('specialties')
+    """GET /api/barbers/ — barberos con base en la sede principal."""
     serializer_class = BarberListSerializer
     permission_classes = [AllowAny]
     pagination_class = None
+
+    def get_queryset(self):
+        from apps.users.models import Barbershop
+        qs = Barber.objects.filter(is_available=True).prefetch_related('specialties')
+        main = Barbershop.main()
+        return qs.filter(barbershop=main) if main else qs
 
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def barber_availability_view(request, barber_id):
     """
-    GET /api/barbers/{id}/availability/?date=YYYY-MM-DD[&service_id=N]
+    GET /api/barbers/{id}/availability/?date=YYYY-MM-DD[&service_id=N][&sede=ID]
     Devuelve los slots del día con su estado de disponibilidad.
     Si se pasa service_id, tiene en cuenta la duración del servicio para
     marcar como no disponibles los slots donde no cabe el servicio completo.
+    `sede` (por defecto la principal): si ese día el barbero está trasladado
+    a otra sede, el día sale sin horas y con `away_sede` para mostrar dónde está.
     """
+    from apps.users.models import Barbershop
     date_str = request.query_params.get('date')
     if not date_str:
         return Response({'error': 'Parámetro date requerido (YYYY-MM-DD)'},
@@ -106,6 +131,20 @@ def barber_availability_view(request, barber_id):
 
     # Cuántos bloques de 60 min ocupa este servicio (mínimo 1)
     slots_needed = max(1, -(-service_duration // SLOT_SIZE))  # ceil division
+
+    # ── Sede: ese día, ¿está en esta sede o trasladado a otra? ───────────────
+    sede = Barbershop.resolve(request.query_params.get('sede'))
+    where = barber.sede_on(target_date)
+    if sede is not None and where is not None and where.pk != sede.pk:
+        return Response({
+            'barber_id': barber.id,
+            'barber_name': barber.display_name,
+            'date': date_str,
+            'day_off': True,
+            'away': True,
+            'away_sede': where.label,
+            'slots': [],
+        })
 
     # ── Ventana de atención del día ─────────────────────────────────────────
     # El horario del barbero (festivo → dominical, horario de trabajo, "a
@@ -231,7 +270,7 @@ def barber_availability_view(request, barber_id):
 
 class BarberAdminListCreateView(generics.ListCreateAPIView):
     """GET/POST /api/admin/barbers/ — lista con stats y crear barbero."""
-    queryset = Barber.objects.all().prefetch_related('specialties')
+    queryset = Barber.objects.all().select_related('barbershop').prefetch_related('specialties')
     serializer_class = BarberAdminSerializer
     permission_classes = [IsAdminOrAboveWithWriteBatman]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -308,8 +347,14 @@ from django.http import JsonResponse
 import json
 
 def obtener_barberos_nativos(request):
-    """Endpoint nativo de barberos para JS Vanilla"""
-    barberos_qs = Barber.objects.filter(is_available=True).prefetch_related('specialties')
+    """Barberos de la web de reservas (`?sede=`, por defecto la principal).
+
+    Incluye a los visitantes con traslado vigente o futuro a la sede; la
+    disponibilidad de cada día dice si está o no (ver `public_barbers_for`).
+    """
+    from apps.users.models import Barbershop
+    sede = Barbershop.resolve(request.GET.get('sede'))
+    barberos_qs = public_barbers_for(sede).prefetch_related('specialties')
     barberos = []
     for b in barberos_qs:
         especialidades = ', '.join([s.name for s in b.specialties.all()])

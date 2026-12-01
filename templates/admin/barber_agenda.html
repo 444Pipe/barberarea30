@@ -274,6 +274,7 @@
     const chips = [];
     if (d.is_today) chips.push('<span class="px-2 py-0.5 rounded-full bg-gold/15 text-gold">Hoy</span>');
     if (d.holiday) chips.push(`<span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300">Festivo · ${esc(d.holiday)}</span>`);
+    if (d.sede && d.sede.transfer) chips.push(`<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">En ${esc(d.sede.label)}</span>`);
     if (d.window && d.window.source === 'custom') chips.push('<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300">Horario especial</span>');
     if (d.shop_block) chips.push(`<span class="px-2 py-0.5 rounded-full bg-red-500/15 text-red-300">${d.shop_block.all_day ? 'Local cerrado' : `Local abre ${fmt12(d.shop_block.start)} – ${fmt12(d.shop_block.end)}`}${d.shop_block.description ? ' · ' + esc(d.shop_block.description) : ''}</span>`);
     if (!d.window && !d.shop_block) chips.push(customOnly()
@@ -476,6 +477,7 @@
               <span class="text-[0.6rem] text-smoke/40">${d.totals.active ? d.totals.active + ' cita(s)' : esc(note)}</span>
             </button>
             ${d.holiday ? `<p class="text-[0.6rem] text-purple-300 mb-1.5">Festivo · ${esc(d.holiday)}</p>` : ''}
+            ${d.sede && d.sede.transfer ? `<p class="text-[0.6rem] text-emerald-300 mb-1.5">En ${esc(d.sede.label)}</p>` : ''}
             <div class="space-y-1.5">${rows.length ? rows.map(r => r.html).join('') : '<p class="text-[0.65rem] text-smoke/25 py-2 text-center">—</p>'}</div>
           </section>`;
         }).join('')}

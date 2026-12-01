@@ -1,7 +1,13 @@
 from django.urls import path
-from . import views
+from . import views, views_sedes
 
 urlpatterns = [
+    # Sedes y traslados (.specs/traslados-sedes/)
+    path('sedes/', views_sedes.sedes_list, name='admin_sedes'),
+    path('sedes/<int:pk>/', views_sedes.sedes_detail, name='admin_sede_detail'),
+    path('barbers/<int:barber_id>/transfers/', views_sedes.barber_transfers, name='admin_barber_transfers'),
+    path('barbers/<int:barber_id>/transfers/home/', views_sedes.barber_home_sede, name='admin_barber_home_sede'),
+    path('barbers/<int:barber_id>/transfers/<int:transfer_id>/', views_sedes.barber_transfer_delete, name='admin_barber_transfer_delete'),
     path('barbers/', views.BarberAdminListCreateView.as_view(), name='admin_barber_list'),
     path('barbers/<int:pk>/', views.BarberAdminDetailView.as_view(), name='admin_barber_detail'),
     path('barbers/<int:barber_id>/stats/', views.barber_stats_view, name='admin_barber_stats'),

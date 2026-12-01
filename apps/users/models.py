@@ -3,8 +3,17 @@ from django.contrib.auth.models import User
 
 
 class Barbershop(models.Model):
-    """Barbería — escalable para soportar múltiples locales."""
+    """Sede de Área 30 (Restrepo, Cumaral…).
+
+    `Barber.barbershop` es la sede BASE del barbero; los traslados
+    (`apps.barbers.models.BarberTransfer`) dicen dónde está otros días. La sede
+    principal (`main()`) es la que atiende la web pública. Ver
+    `.specs/traslados-sedes/`.
+    """
     name = models.CharField(max_length=200, default='Área 30 Barber Club')
+    # Nombre corto que se muestra ("Restrepo", "Cumaral"). Toda sede creada
+    # desde el panel la exige; las filas viejas sin ciudad las consolida seed.py.
+    city = models.CharField(max_length=60, default='')
     address = models.CharField(max_length=300, blank=True)
     phone = models.CharField(max_length=20, blank=True)
     whatsapp = models.CharField(max_length=20, blank=True)
@@ -18,11 +27,37 @@ class Barbershop(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Barbería'
-        verbose_name_plural = 'Barberías'
+        verbose_name = 'Sede'
+        verbose_name_plural = 'Sedes'
 
     def __str__(self):
-        return self.name
+        return self.label
+
+    @property
+    def label(self):
+        return self.city or self.name
+
+    @classmethod
+    def main(cls):
+        """Sede principal (Restrepo): la activa más antigua.
+
+        Reemplaza a `Barbershop.objects.first()`: sin `order_by`, Postgres no
+        garantiza cuál devuelve, y con dos sedes eso importa.
+        """
+        return (cls.objects.filter(is_active=True).order_by('id').first()
+                or cls.objects.order_by('id').first())
+
+    @classmethod
+    def resolve(cls, value):
+        """`id` (o texto con el id) → sede activa. Vacío o inválido → principal."""
+        if value not in (None, ''):
+            try:
+                found = cls.objects.filter(pk=int(value), is_active=True).first()
+            except (TypeError, ValueError):
+                found = None
+            if found:
+                return found
+        return cls.main()
 
 
 class UserProfile(models.Model):

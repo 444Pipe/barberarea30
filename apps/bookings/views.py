@@ -35,9 +35,15 @@ class HomeView(TemplateView):
     template_name = 'public/index.html'
 
     def get_context_data(self, **kwargs):
+        from apps.users.models import Barbershop
         context = super().get_context_data(**kwargs)
-        # Obtenemos los barberos disponibles y los ordenamos
-        context['barbers'] = Barber.objects.filter(is_available=True).order_by('display_order', 'display_name')
+        # El equipo de la página es el de la sede principal (Restrepo); los de
+        # otras sedes solo salen en /reservar/ los días que estén trasladados.
+        barbers = Barber.objects.filter(is_available=True)
+        main = Barbershop.main()
+        if main:
+            barbers = barbers.filter(barbershop=main)
+        context['barbers'] = barbers.order_by('display_order', 'display_name')
         return context
 
 def reservar_redirect_view(request):
@@ -73,18 +79,29 @@ def public_blocked_dates_list(request):
         }, status=500)
 
 
-def _slot_problem(barber, service, req_d, req_t, *, is_walk_in):
+def _slot_problem(barber, service, req_d, req_t, *, is_walk_in, sede=None):
     """Revisa si `barber` puede tomar el servicio en req_d/req_t.
 
     Devuelve None si está libre, o una tupla (tipo, mensaje) con tipo:
       'conflict' → local cerrado (BlockedDate) o cruce con otra cita (firme)
-      'schedule' → fuera del horario del barbero (los walk-in están exentos)
+      'schedule' → fuera del horario del barbero, o ese día está trasladado a
+                   otra sede (los walk-in están exentos de ambos)
       'block'    → cae sobre un bloqueo de inactividad del barbero
     Es el ÚNICO chequeo de la creación: se usa al elegir barbero y otra vez
     dentro de la transacción, ya con el barbero bloqueado con select_for_update.
+    `sede` = sede donde se pide la cita (la web); None = no se revisa.
     """
     from datetime import datetime as _dt, timedelta as _td
     from .validators import check_booking_conflict, unavailability_conflict
+
+    # Traslados: ese día el barbero atiende en otra sede (ver BarberTransfer).
+    if sede is not None and not is_walk_in:
+        where = barber.sede_on(req_d)
+        if where is not None and where.pk != sede.pk:
+            return ('schedule', (
+                f'El {req_d.strftime("%d/%m/%Y")} {barber.display_name} atiende en '
+                f'la sede {where.label}. Elige otro día u otro barbero.'
+            ))
 
     dur = barber.effective_duration_minutes(service)
     err = check_booking_conflict(
@@ -159,6 +176,14 @@ def _create_booking(request, data, *, is_walk_in, force=False):
     data['date'] = req_d.strftime('%Y-%m-%d')
     data['time'] = req_t.strftime('%H:%M')
 
+    # 1d. Sede donde se pide la cita. La web pública es la de la sede principal
+    # (o la que mande `sede_id`); el walk-in no se revisa: ya está en el local.
+    if is_walk_in:
+        sede = None
+    else:
+        from apps.users.models import Barbershop
+        sede = Barbershop.resolve(data.get('sede_id'))
+
     # 2. "Cualquier barbero" vs barbero específico
     barber_id = data.get('barber_id')
     any_barber = not barber_id or str(barber_id).lower() == 'any'
@@ -175,7 +200,8 @@ def _create_booking(request, data, *, is_walk_in, force=False):
         # el primero de la lista). Empate → orden de siempre (display_order, id).
         # "Cualquiera" nunca fuerza sobre un bloqueo.
         free = [b for b in candidates
-                if _slot_problem(b, service, req_d, req_t, is_walk_in=is_walk_in) is None]
+                if _slot_problem(b, service, req_d, req_t,
+                                 is_walk_in=is_walk_in, sede=sede) is None]
         if not free:
             return Response({'error': 'No hay barberos disponibles en la franja horaria seleccionada.'}, status=400)
         load = dict(
@@ -199,7 +225,8 @@ def _create_booking(request, data, *, is_walk_in, force=False):
     with transaction.atomic():
         Barber.objects.select_for_update().filter(id=barber.id).first()
 
-        problem = _slot_problem(barber, service, req_d, req_t, is_walk_in=is_walk_in)
+        problem = _slot_problem(barber, service, req_d, req_t,
+                                is_walk_in=is_walk_in, sede=sede)
         if problem is not None:
             kind, msg = problem
             if kind == 'block' and is_walk_in and not any_barber:
@@ -477,6 +504,9 @@ def admin_my_agenda_view(request):
         bd.date: bd for bd in BlockedDate.objects.filter(date__range=(start, end))
     }
     work_hours = list(barber.work_hours.filter(date_from__lte=end, date_to__gte=start))
+    transfers = list(
+        barber.transfers.filter(date_from__lte=end, date_to__gte=start).select_related('barbershop')
+    )
 
     # Lo que gana el barbero por cita: real si ya se cobró (comisión + propina),
     # estimado (precio × su %) si falta. El barbero ve solo esto, no el precio
@@ -555,11 +585,19 @@ def admin_my_agenda_view(request):
             })
 
         shop = shop_blocks.get(cur)
+        transfer = barber.transfer_on(cur, transfers)
+        sede = transfer.barbershop if transfer else barber.barbershop
         days.append({
             'date': cur.strftime('%Y-%m-%d'),
             'weekday': cur.weekday(),
             'is_today': cur == today,
             'holiday': holiday_name(cur),
+            # Dónde atiende ese día; `transfer` = está fuera de su sede base.
+            'sede': {
+                'id': sede.id,
+                'label': sede.label,
+                'transfer': bool(transfer) and sede.pk != barber.barbershop_id,
+            } if sede else None,
             'window': {
                 'start': hhmm(window['start']),
                 'end': hhmm(window['end']),

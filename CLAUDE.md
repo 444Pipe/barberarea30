@@ -75,9 +75,9 @@ All apps live under [apps/](apps/) and are registered as `apps.<name>` in [INSTA
 
 | App | Owns | Key models |
 | --- | --- | --- |
-| [users](apps/users/) | Auth, roles, the barbershop entity, **all admin panel HTML views** | `Barbershop`, `UserProfile` |
+| [users](apps/users/) | Auth, roles, sedes (`Barbershop`), **all admin panel HTML views** | `Barbershop`, `UserProfile` |
 | [services](apps/services/) | The 9 canonical service offerings | `Service` |
-| [barbers](apps/barbers/) | Barber profiles, weekly schedules, gallery, reels | `Barber`, `BarberUnavailability`, `GalleryImage`, `Reel` |
+| [barbers](apps/barbers/) | Barber profiles, weekly schedules, traslados entre sedes, gallery, reels | `Barber`, `BarberUnavailability`, `BarberTransfer`, `GalleryImage`, `Reel` |
 | [bookings](apps/bookings/) | Reservations, reviews, blocked dates, suggestions, **email + scheduler** | `Booking`, `Review`, `BlockedDate`, `Suggestion` |
 | [clients](apps/clients/) | Client master data (derived from bookings) | — |
 | [cashflow](apps/cashflow/) | Checkout/sale confirmation, commissions, daily close, expenses, inventory sales | `Sale`, `Commission`, `Expense`, `DailyClose`, `InventorySale`, `PaymentMethod` |
@@ -171,6 +171,16 @@ Para dejar a un barbero sin reservas web en un rango: `python manage.py block_ba
 El teléfono del cliente lo ve **todo** el personal del panel (barberos incluidos, decisión del dueño oct-2026). En JS usa `window.phoneLinks()` de `base_admin.html`; en plantillas server-side, `Booking.phone_digits`.
 
 Statuses recently changed: manual-service bookings are now created as **`confirmed`** (not `completed`) so they remain manageable. See commit `6770249`.
+
+### Sedes y traslados (dic-2026, Fase 1)
+
+Spec completa en [.specs/traslados-sedes/](.specs/traslados-sedes/) (los cambios grandes se planean ahí: requisitos → diseño → tareas, ver [.specs/README.md](.specs/README.md)).
+
+- **Sede = `Barbershop`** (campo `city` = nombre corto). `Barber.barbershop` es la **sede base**. La **sede principal** (Restrepo, la de la web) es `Barbershop.main()`: nunca uses `Barbershop.objects.first()` (sin orden en Postgres). `Barbershop.resolve(id)` → sede activa o la principal.
+- **`BarberTransfer`**: "del X al Y, estos días, cada 1 o 2 semanas, atiende en la sede Z". Mismo molde que `BarberWorkHours` (el más reciente gana). `Barber.sede_on(fecha)` dice dónde está. **No cambia el horario.**
+- La web pública es la de la sede principal: la disponibilidad (`?sede=`) responde `away_sede` si ese día está en otra sede, `_slot_problem(sede=…)` rechaza la reserva y "El primero libre" solo reparte entre los de la sede. El walk-in del panel no se revisa por sede. `/api/barberos-nativos/` incluye a visitantes con traslado vigente; la página de inicio solo a los de base en la principal.
+- La sede de una cita **se deriva** (barbero + fecha); no hay columna en `Booking`. Caja, cierre, ROI y `BlockedDate` siguen siendo únicos (Fase 2, pendiente de decisiones de Cristian).
+- `seed.py` consolida la fila duplicada de Restrepo ("Area 30" + "Área 30 Barber Club"): la deja inactiva y pasa sus barberos a la principal, sin borrar (`apps/users/sedes.py`). Pruebas: `TrasladosSedeTests`, `ConsolidarSedesTests`.
 
 ### Reserva pública: página `/reservar/` en una sola pantalla (nov-2026)
 

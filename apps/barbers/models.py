@@ -110,6 +110,27 @@ class Barber(models.Model):
             return None
         return max(matches, key=lambda wh: (wh.created_at, wh.pk))
 
+    def transfer_on(self, target_date, transfers=None):
+        """Traslado (BarberTransfer) que aplica ese día, o None.
+
+        Si varios aplican, gana el más reciente: así "este finde se queda en
+        Restrepo" se monta encima de una rotación sin borrarla. `transfers`
+        permite pasar una lista ya cargada (agenda, listados).
+        """
+        if transfers is None:
+            transfers = self.transfers.filter(
+                date_from__lte=target_date, date_to__gte=target_date
+            ).select_related('barbershop')
+        matches = [t for t in transfers if t.applies_to(target_date)]
+        if not matches:
+            return None
+        return max(matches, key=lambda t: (t.created_at, t.pk))
+
+    def sede_on(self, target_date, transfers=None):
+        """Sede donde atiende ese día: la del traslado vigente o su sede base."""
+        transfer = self.transfer_on(target_date, transfers)
+        return transfer.barbershop if transfer else self.barbershop
+
     def day_window(self, target_date, work_hours=None):
         """Ventana de atención de ESTE barbero en `target_date`.
 
@@ -336,6 +357,57 @@ class BarberWorkHours(models.Model):
         if not (self.date_from <= target_date <= self.date_to):
             return False
         return not self.weekdays or target_date.weekday() in self.weekdays
+
+
+class BarberTransfer(models.Model):
+    """Traslado: entre `date_from` y `date_to` el barbero atiende en otra sede.
+
+    Mismo molde que BarberWorkHours (rango + días de la semana + el más
+    reciente gana). `every_weeks=2` es "un finde sí y otro no", contado desde
+    la semana de `date_from`. No toca el horario: atiende su horario de siempre
+    en la sede donde esté. Pedido de Cristian (dic-2026), ver
+    `.specs/traslados-sedes/`.
+    """
+    barber = models.ForeignKey(
+        Barber, on_delete=models.CASCADE, related_name='transfers'
+    )
+    barbershop = models.ForeignKey(
+        Barbershop, on_delete=models.PROTECT, related_name='incoming_transfers',
+        verbose_name='Sede destino',
+    )
+    date_from = models.DateField()
+    date_to = models.DateField()
+    # 0=lunes … 6=domingo. Vacío = todos los días.
+    weekdays = models.JSONField(default=list, blank=True)
+    every_weeks = models.PositiveSmallIntegerField(
+        default=1, help_text='1 = todas las semanas, 2 = una sí y otra no',
+    )
+    reason = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Traslado de sede'
+        verbose_name_plural = 'Traslados de sede'
+        ordering = ['date_from', 'id']
+
+    def __str__(self):
+        return (f'{self.barber.display_name} → {self.barbershop.label} '
+                f'{self.date_from}→{self.date_to}')
+
+    def applies_to(self, target_date):
+        if not (self.date_from <= target_date <= self.date_to):
+            return False
+        if self.weekdays and target_date.weekday() not in self.weekdays:
+            return False
+        if (self.every_weeks or 1) > 1:
+            first_monday = self.date_from.toordinal() - self.date_from.weekday()
+            this_monday = target_date.toordinal() - target_date.weekday()
+            if ((this_monday - first_monday) // 7) % self.every_weeks:
+                return False
+        return True
 
 
 class BarberUnavailability(models.Model):
