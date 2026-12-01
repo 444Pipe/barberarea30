@@ -129,8 +129,9 @@ domingos, un finde sí y otro no, de tal fecha a tal fecha".
 - **8.1** Solo la sede principal (Restrepo) lleva caja. Las citas de otras
   sedes NO DEBEN aparecer como "por cobrar" en Caja, ni en la alerta de
   servicios sin cerrar, ni bloquear el cierre del día.
-- **8.2** CUANDO una cita de Cumaral se atiende, el personal DEBE poder
-  marcarla como atendida sin registrar cobro (ver P5).
+- **8.2** Las citas de Cumaral **no se cierran**: quedan como están y solo
+  sirven para agendar (P5). Por eso ninguna pantalla ni alerta de caja DEBE
+  tratarlas como pendientes de cobro.
 - **8.3** Por no tener venta, las citas de Cumaral no generan comisión en el
   sistema ni sellos de la tarjeta de sellos (que cuenta solo ventas aprobadas).
 
@@ -138,8 +139,9 @@ domingos, un finde sí y otro no, de tal fecha a tal fecha".
 - Días especiales del local (`BlockedDate`) por sede: siguen aplicando a todas.
 - Estadísticas y ROI por sede (Cumaral no tiene ventas que sumar).
 
-### Preguntas abiertas de la Fase 2
+### Decisiones de la Fase 2
 
-| # | Pregunta | Mientras tanto |
+| # | Pregunta | Respuesta (1-dic-2026) |
 | --- | --- | --- |
-| P5 | ¿Quién marca "atendida" una cita de Cumaral? | Propuesta: operativo y socios, con un botón "Atendida (sin cobro)". |
+| P5 | ¿Quién marca "atendida" una cita de Cumaral? | **Nadie: se quedan así**, solo sirven para agendar. |
+| P6 | ¿Cuándo se construye la Fase 2? | **Esperar a que Cristian revise esta spec.** |

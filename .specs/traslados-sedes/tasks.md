@@ -43,8 +43,8 @@ Cada tarea dice qué criterios cubre. Se marca `[x]` cuando su prueba pasa con
 
 ## Fase 2: Cumaral recibe reservas por la web, sin caja
 
-Decidido por el dueño el 1-dic-2026 (P1–P3 en [requirements.md](requirements.md#decisiones-del-dueño-1-dic-2026)).
-Falta P5 (quién marca "atendida" una cita de Cumaral).
+Decidido por el dueño el 1-dic-2026 (P1–P3, P5 y P6 en [requirements.md](requirements.md)).
+**En espera: no se empieza hasta que Cristian revise esta spec (P6).**
 
 ### Datos
 - [ ] **F2.1** `Booking.sede` (FK null) + migración con backfill a la principal + autocuración en `seed.py`. *(D7)*
@@ -59,7 +59,7 @@ Falta P5 (quién marca "atendida" una cita de Cumaral).
 - [ ] **F2.6** Lista de citas y agenda: sede en cada cita y filtro por sede. *(7.6)*
 - [ ] **F2.7** Editar dirección y WhatsApp de cada sede (socios). *(7.7)*
 - [ ] **F2.8** Caja: excluir citas de sedes sin caja de "por cobrar", de la alerta de servicios sin cerrar y del chequeo del cierre del día. *(8.1)*
-- [ ] **F2.9** Botón "Atendida (sin cobro)" para citas de sedes sin caja, según P5. *(8.2)*
+- ~~**F2.9** Botón "Atendida (sin cobro)"~~: descartado, las citas de Cumaral no se cierran (P5). *(8.2)*
 
 ### Cierre
 - [ ] **F2.10** Pruebas por criterio (7.x, 8.x) + suite completa + `CLAUDE.md`.

@@ -24,4 +24,4 @@ Reglas de la casa:
 
 | Carpeta | Estado |
 | --- | --- |
-| [traslados-sedes](traslados-sedes/) | Fase 1 implementada (dic-2026) · Fase 2 (Cumaral reserva por la web, sin caja) definida, falta P5 |
+| [traslados-sedes](traslados-sedes/) | Fase 1 implementada (dic-2026) · Fase 2 (Cumaral reserva por la web, sin caja) definida, en espera de que Cristian la revise |
