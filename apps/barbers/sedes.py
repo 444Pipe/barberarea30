@@ -40,8 +40,16 @@ SEDE_CHOICES = [(slug, info['nombre']) for slug, info in SEDES.items()]
 # Sedes cuyas reservas entran a caja / comisiones / ROI.
 SEDES_CON_CAJA = [slug for slug, info in SEDES.items() if info['caja']]
 
-# Tope de barberos por sede (antes era un tope global de 8).
-MAX_BARBEROS_POR_SEDE = 8
+# Sin tope de barberos (decisión del dueño, 1-dic-2026; antes eran 8 por sede).
+
+
+def q_citas_con_caja(prefijo=''):
+    """Filtro de citas (`Booking`) que SÍ entran a caja: las de una sede con
+    caja. Va por la sede guardada en la cita, no por la del barbero (que se
+    traslada). `prefijo` para usarlo desde otro modelo: 'sale__booking__'."""
+    from django.db.models import Q
+    # '' = cita vieja sin sede guardada: era de Restrepo (la única que había).
+    return Q(**{f'{prefijo}sede__in': list(SEDES_CON_CAJA) + ['']})
 
 
 def sede_valida(value):

@@ -67,9 +67,7 @@ def services_stats_view(request):
     if profile and profile.is_barber and not profile.is_admin:
         return Response({'error': 'Disponible solo para administradores.'}, status=403)
     # Suma precios → solo sedes con caja (las citas de Cumaral no son ventas).
-    queryset = Booking.objects.filter(status='completed').exclude(
-        barber__sede__in=_sedes_sin_caja()
-    )
+    queryset = Booking.objects.filter(status='completed').exclude(sede__in=_sedes_sin_caja())
 
     services = (
         queryset.values('service__name')
@@ -84,12 +82,15 @@ def services_stats_view(request):
 @permission_classes([IsAdminOrAbove])
 def barber_performance_view(request):
     """GET /api/admin/stats/barbers/performance/ — rendimiento por barbero."""
-    # Ranking por ingresos: solo barberos de sedes con caja.
-    barbers = Barber.objects.exclude(sede__in=_sedes_sin_caja())
+    # Ranking por ingresos: cuentan solo las citas de sedes con caja (por la
+    # sede de la CITA: un barbero de Cumaral trasladado a Restrepo sí suma lo
+    # que hizo en Restrepo). Quien no tiene nada que ver con la caja no aparece.
+    sin_caja = _sedes_sin_caja()
+    barbers = [b for b in Barber.objects.prefetch_related('transfers') if b.uses_cashflow]
     result = []
 
     for barber in barbers:
-        completed = Booking.objects.filter(barber=barber, status='completed')
+        completed = Booking.objects.filter(barber=barber, status='completed').exclude(sede__in=sin_caja)
         stats = completed.aggregate(
             total_revenue=Sum('price'),
             total_bookings=Count('id'),

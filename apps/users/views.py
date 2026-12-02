@@ -211,12 +211,15 @@ def _sedes_en_uso():
     """
     from apps.barbers.models import Barber
     from apps.barbers.sedes import sedes_json
-    return sedes_json(set(Barber.objects.values_list('sede', flat=True)))
+    en_uso = set()
+    for b in Barber.objects.prefetch_related('transfers'):
+        en_uso.update(b.sedes_vigentes())
+    return sedes_json(en_uso)
 
 
 @admin_required
 def admin_barbers_view(request):
-    from apps.barbers.sedes import MAX_BARBEROS_POR_SEDE, sedes_json
+    from apps.barbers.sedes import sedes_json
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
@@ -224,7 +227,6 @@ def admin_barbers_view(request):
         # Aquí van TODAS las sedes (no solo las que ya tienen barberos): es
         # donde se agrega el primero de una sede nueva.
         'sedes': sedes_json(),
-        'max_por_sede': MAX_BARBEROS_POR_SEDE,
     }
     return render(request, 'admin/barbers.html', context)
 
@@ -684,7 +686,8 @@ def admin_manual_service_view(request):
                     return JsonResponse({
                         'error': (
                             f'{barber.display_name} es de la sede {barber.sede_label}, que no '
-                            f'maneja caja en este sistema. Agenda su cita desde Reservas.'
+                            f'maneja caja en este sistema. Si está trabajando en Restrepo, '
+                            f'programa su traslado en Barberos → Sede.'
                         )
                     }, status=400)
             else:
@@ -705,7 +708,7 @@ def admin_manual_service_view(request):
             from apps.barbers.sedes import SEDE_PRINCIPAL
             service = Service.objects.filter(
                 name__iexact=custom_service_name,
-                sede=barber.sede if barber else SEDE_PRINCIPAL,
+                sede=SEDE_PRINCIPAL,     # el servicio manual es una venta de la sede con caja
             ).first()
             if not service:
                 base_slug = slugify(custom_service_name) or 'servicio-manual'
@@ -792,7 +795,9 @@ def admin_manual_service_view(request):
             return JsonResponse({'error': str(e)}, status=400)
 
     from apps.barbers.sedes import SEDES_CON_CAJA
-    barbers = Barber.objects.filter(is_available=True, sede__in=SEDES_CON_CAJA)
+    # Los de una sede con caja y los trasladados a una (por base o por traslado).
+    barbers = [b for b in Barber.objects.filter(is_available=True).prefetch_related('transfers')
+               if b.uses_cashflow]
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,

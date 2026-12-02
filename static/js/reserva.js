@@ -204,7 +204,14 @@
     for (var i = 0; i < S.sedes.length; i++) if (S.sedes[i].slug === slug) return S.sedes[i];
     return null;
   }
-  function inSede(b) { return !S.sede || !b.sede || b.sede === S.sede; }
+  // Un barbero atiende en su sede base y en las que tenga un traslado vigente
+  // (`sedes`, lo manda el servidor): uno de Cumaral que va unos días a Restrepo
+  // sale en las dos, y cada día solo tiene horas en la sede donde está.
+  function inSede(b) {
+    if (!S.sede) return true;
+    if (b.sedes && b.sedes.length) return b.sedes.indexOf(S.sede) !== -1;
+    return !b.sede || b.sede === S.sede;
+  }
   // Cada sede tiene SU carta (Service.sede): en Cumaral no salen Silver, Gold,
   // Diamond ni dama, y en Restrepo no salen los de Cumaral. Además, un servicio
   // exclusivo de un barbero de OTRA sede no se ofrece en esta.
@@ -236,7 +243,7 @@
   function loadDay(svc, date) {
     var key = availKey(svc, date);
     if (S.avail[key]) return S.avail[key].promise;
-    var entry = { status: 'loading', times: {}, listed: [] };
+    var entry = { status: 'loading', times: {}, listed: [], away: {} };
     S.avail[key] = entry;
     if (S.closedDays[date]) {
       entry.status = 'ok';
@@ -253,6 +260,8 @@
         if (res.status !== 'fulfilled') return;
         anyOk = true;
         var b = res.value.b, a = res.value.a;
+        // Ese día atiende en otra sede (traslado): aquí no tiene horas.
+        if (a.away) entry.away[b.id] = a.away_sede_label || 'otra sede';
         if (a.day_off) return;
         (a.slots || []).forEach(function (slot) {
           if (!seen[slot.time]) { seen[slot.time] = true; entry.listed.push(slot.time); }
@@ -486,7 +495,8 @@
       var busy = !!(freeAt && freeAt.indexOf(b.id) === -1);
       var off = !busy && !!(dayFree && !dayFree[b.id]);
       // Textos cortos: en celular cada barbero es una tarjeta angosta.
-      var note = busy ? 'Ocupado a esa hora' : (off ? 'Sin cupo este día' : '');
+      var fuera = off && entry.away && entry.away[b.id];
+      var note = busy ? 'Ocupado a esa hora' : (fuera ? 'En ' + fuera + ' ese día' : (off ? 'Sin cupo este día' : ''));
       var ava = b.avatar ? '<img src="' + esc(b.avatar) + '" alt="" loading="lazy">' : esc(String(b.nombre || '?').charAt(0));
       html += '<button type="button" class="rsv-chip rsv-barber' + (off ? ' is-off' : '') + '" data-barber="' + b.id +
         '" aria-pressed="' + (S.barber === b.id) + '"' + (busy ? ' disabled' : '') + '><span class="rsv-ava" aria-hidden="true">' + ava +
@@ -865,7 +875,8 @@
       var b = S.barbers.filter(function (x) { return String(x.id) === v || niceSlug(x.nombre) === v; })[0];
       if (b) {
         S.barber = b.id;
-        if (multiSede() && b.sede && sedeBySlug(b.sede)) { S.sede = b.sede; S.sedeOpen = false; }
+        // La sede del enlace manda si él atiende ahí (base o traslado); si no, su sede base.
+        if (multiSede() && !(S.sede && inSede(b)) && b.sede && sedeBySlug(b.sede)) { S.sede = b.sede; S.sedeOpen = false; }
       }
     }
     var svc = findService(params.get('servicio') || hash);

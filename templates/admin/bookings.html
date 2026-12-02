@@ -485,6 +485,7 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
           <span class="w-2 h-2 rounded-full" style="background: ${escAttr(b.barber_color || '#D4AF37')}"></span>
           <span class="text-smoke/80">${esc(b.barber_name || '')}</span>
         </span>
+        ${b.barber_fuera_de_sede && b.status !== 'completed' && b.status !== 'cancelled' ? `<div class="mt-1"><span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 uppercase tracking-wider" title="El barbero atiende en otra sede ese día (traslado). Llama al cliente o reasigna la cita.">Barbero en otra sede</span></div>` : ''}
         ${b.uses_cashflow === false ? `<div class="mt-1"><span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 uppercase tracking-wider">Sede ${esc(b.sede_label || '')}</span></div>` : ''}
       </td>
       <td class="px-4 py-3 text-smoke/60">${b.date}</td>

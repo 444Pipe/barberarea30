@@ -183,9 +183,9 @@ def get_month_diagnostics(year: int, month: int) -> dict:
     # Solo sedes con caja: las citas de Cumaral nunca van a entrar a esta caja,
     # así que no son "ingreso por cobrar" del ROI.
     from django.db.models import Q as _Q
-    from apps.barbers.sedes import SEDES_CON_CAJA
+    from apps.barbers.sedes import q_citas_con_caja
     bookings_qs = Booking.objects.filter(date__gte=start, date__lte=end).filter(
-        _Q(barber__isnull=True) | _Q(barber__sede__in=SEDES_CON_CAJA)
+        q_citas_con_caja()
     )
     bookings_uncharged = bookings_qs.filter(status__in=['pending', 'confirmed'])
 

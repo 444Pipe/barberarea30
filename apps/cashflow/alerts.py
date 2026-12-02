@@ -57,11 +57,11 @@ def get_unclosed_bookings(now=None):
     # Solo las sedes con caja: una cita de Cumaral no se "cierra" con un cobro,
     # así que no puede quedar como servicio sin cerrar. Sin barbero = principal.
     from django.db.models import Q
-    from apps.barbers.sedes import SEDES_CON_CAJA
+    from apps.barbers.sedes import q_citas_con_caja
     candidates = Booking.objects.filter(
         date__in=[today, yesterday], status__in=['pending', 'confirmed']
     ).filter(
-        Q(barber__isnull=True) | Q(barber__sede__in=SEDES_CON_CAJA)
+        q_citas_con_caja()
     ).select_related('barber', 'service')
 
     unclosed = []

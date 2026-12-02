@@ -460,10 +460,18 @@ class SedesTests(TestCase):
         body.update(extra)
         return self.client.post('/api/bookings/', body, content_type='application/json')
 
-    def _cita(self, barber, t=time(15, 0)):
+    def _svc_cumaral(self):
+        """Un servicio de la carta de Cumaral (la sede de una cita es la de su servicio)."""
+        return Service.objects.get_or_create(
+            slug='cumaral-citas-t',
+            defaults={'name': 'Corte Cumaral', 'price': Decimal('25000'), 'duration_minutes': 60, 'sede': 'cumaral'},
+        )[0]
+
+    def _cita(self, barber, t=time(15, 0), service=None, day=None):
+        service = service or (self._svc_cumaral() if barber.sede == 'cumaral' else self.service)
         return Booking.objects.create(
-            client_name='Otro', client_phone='3000000000', barber=barber, service=self.service,
-            date=self.day, time=t, price=self.service.price, status='confirmed',
+            client_name='Otro', client_phone='3000000000', barber=barber, service=service,
+            date=day or self.day, time=t, price=service.price, status='confirmed',
             duration_minutes=60,
         )
 
@@ -521,7 +529,7 @@ class SedesTests(TestCase):
         self.assertIsNone(rows[self.service.id]['exclusive_sede'])
         # Ni con "El primero libre" de Cumaral ni eligiendo a su barbero.
         self.assertEqual(self._post(sede='cumaral', service_id=dama.id).status_code, 400)
-        self.assertEqual(self._post(barber_id=self.cuma.id, service_id=dama.id).status_code, 400)
+        self.assertEqual(self._post(barber_id=self.cuma.id, service_id=dama.id).status_code, 409)
         self.assertEqual(Booking.objects.count(), 0)
         # En Restrepo sí.
         self.assertEqual(self._post(sede='restrepo', service_id=dama.id).status_code, 201)
@@ -548,17 +556,23 @@ class SedesTests(TestCase):
         self.assertEqual(r.json()['barber_name'], 'Andrés')
         self.assertEqual(Booking.objects.get(pk=r.json()['id']).price, Decimal('25000'))
         # Servicio de una sede con barbero de la otra: se rechaza, en los dos sentidos.
-        self.assertEqual(self._post(service_id=corte.id, barber_id=self.jesus.id, time='12:00').status_code, 400)
-        self.assertEqual(self._post(service_id=self.service.id, barber_id=self.cuma.id, time='12:00').status_code, 400)
+        self.assertEqual(self._post(service_id=corte.id, barber_id=self.jesus.id, time='12:00').status_code, 409)
+        self.assertEqual(self._post(service_id=self.service.id, barber_id=self.cuma.id, time='12:00').status_code, 409)
         self.assertEqual(self._post(service_id=self.service.id, sede='cumaral', time='12:00').status_code, 400)
 
-        # En el panel no se puede pasar una cita a un barbero de otra sede.
+        # En el panel la cita se puede pasar a otro barbero, pero su sede no cambia:
+        # sigue siendo la de su servicio (y por eso se sigue cobrando en caja).
         bk = self._cita(self.jesus, time(16, 0))
         self.client.force_login(self.admin)
         r = self.client.patch(f'/api/admin/bookings/{bk.id}/', {'barber': self.cuma.id}, content_type='application/json')
-        self.assertEqual(r.status_code, 400, r.content)
-        bk.refresh_from_db()
-        self.assertEqual(bk.barber_id, self.jesus.id)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()['sede'], r.json()['uses_cashflow'], r.json()['barber_fuera_de_sede']),
+                         ('restrepo', True, True))
+        # Al cambiarle el servicio por uno de Cumaral, la cita pasa a Cumaral.
+        r = self.client.patch(f'/api/admin/bookings/{bk.id}/', {'service': corte.id}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()['sede'], r.json()['uses_cashflow'], r.json()['barber_fuera_de_sede']),
+                         ('cumaral', False, False))
 
     def test_la_carta_de_cumaral_esta_en_el_seed(self, _thread):
         # seed.py y seed_services desactivan lo que no esté en su lista oficial.
@@ -609,14 +623,10 @@ class SedesTests(TestCase):
         from apps.cashflow.alerts import get_unclosed_bookings
         ayer = timezone.localdate() - timedelta(days=1)
         for barber in (self.jesus, self.cuma):
-            Booking.objects.create(
-                client_name='Viejo', client_phone='3000000001', barber=barber, service=self.service,
-                date=ayer, time=time(10, 0), price=self.service.price, status='confirmed',
-                duration_minutes=60,
-            )
+            self._cita(barber, time(10, 0), day=ayer)
         self.assertEqual([b.barber_id for b in get_unclosed_bookings()], [self.jesus.id])
 
-    def test_panel_filtra_reservas_por_sede_y_tope_por_sede(self, _thread):
+    def test_panel_filtra_reservas_por_sede_y_sin_tope_de_barberos(self, _thread):
         self._cita(self.jesus)
         self._cita(self.cuma)
         self.client.force_login(self.admin)
@@ -626,15 +636,9 @@ class SedesTests(TestCase):
         r = self.client.post('/api/admin/barbers/', {'display_name': 'Pipe', 'sede': 'cumaral'})
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(Barber.objects.get(display_name='Pipe').sede, 'cumaral')
-        # El tope es por sede: lleno Cumaral, todavía se puede agregar en Restrepo.
-        # (Cumaral ya tiene 2 —Andrés y Pipe—, igual que Restrepo.)
-        with mock.patch('apps.barbers.sedes.MAX_BARBEROS_POR_SEDE', 3):
-            r = self.client.post('/api/admin/barbers/', {'display_name': 'Tres', 'sede': 'cumaral'})
-            self.assertEqual(r.status_code, 201, r.content)
-            r = self.client.post('/api/admin/barbers/', {'display_name': 'Tope', 'sede': 'cumaral'})
-            self.assertEqual(r.status_code, 400, r.content)
-            self.assertIn('sede', r.json())
-            r = self.client.post('/api/admin/barbers/', {'display_name': 'Cabe', 'sede': 'restrepo'})
+        # Sin tope de barberos (dueño, 1-dic-2026; antes eran 8 por sede).
+        for n in range(9):
+            r = self.client.post('/api/admin/barbers/', {'display_name': f'Extra {n}', 'sede': 'cumaral'})
             self.assertEqual(r.status_code, 201, r.content)
 
     def test_registro_de_barberos_por_sede_desde_el_panel(self, _thread):
@@ -663,26 +667,18 @@ class SedesTests(TestCase):
         self.assertIn('Res Nuevo', por_sede('restrepo'))
         self.assertNotIn('Res Nuevo', por_sede('cumaral'))
 
-    def test_barbero_con_historia_no_cambia_de_sede(self, _thread):
-        self._cita(self.jesus)
+    def test_la_sede_base_se_cambia_y_las_citas_conservan_su_sede(self, _thread):
+        """Cada cita guarda su sede: mover al barbero no reescribe su historia."""
+        vieja = self._cita(self.jesus)
         self.client.force_login(self.admin)
         r = self.client.patch(f'/api/admin/barbers/{self.jesus.id}/', {'sede': 'cumaral'},
                               content_type='application/json')
-        self.assertEqual(r.status_code, 400, r.content)
-        self.assertIn('sede', r.json())
-        self.jesus.refresh_from_db()
-        self.assertEqual(self.jesus.sede, 'restrepo')
-        # Igual al revés: uno de Cumaral con citas no entra a la contabilidad de Restrepo.
-        self._cita(self.cuma, time(16, 0))
-        r = self.client.patch(f'/api/admin/barbers/{self.cuma.id}/', {'sede': 'restrepo'},
-                              content_type='application/json')
-        self.assertEqual(r.status_code, 400, r.content)
-        # Sin historia sí se puede corregir la sede (p. ej. se registró mal).
-        r = self.client.patch(f'/api/admin/barbers/{self.santi.id}/', {'sede': 'cumaral'},
-                              content_type='application/json')
         self.assertEqual(r.status_code, 200, r.content)
-        self.santi.refresh_from_db()
-        self.assertEqual(self.santi.sede, 'cumaral')
+        self.assertEqual(r.json()['sede'], 'cumaral')
+        # La cita que ya tenía en Restrepo queda marcada para llamar al cliente.
+        self.assertEqual(r.json()['citas_fuera_de_sede'], 1)
+        vieja.refresh_from_db()
+        self.assertEqual((vieja.sede, vieja.uses_cashflow), ('restrepo', True))
 
     def test_un_frank_de_cumaral_no_es_el_frank_de_la_caja(self, _thread):
         from apps.cashflow.services import get_frank_barber
@@ -721,11 +717,224 @@ class SedesTests(TestCase):
         self.assertEqual(fila['total_visits'], 2)
         self.assertEqual(Decimal(str(fila['total_spent'])), Decimal('30000'))
 
-    def test_cita_no_se_pasa_a_un_barbero_de_otra_sede(self, _thread):
-        bk = self._cita(self.jesus)
+
+@mock.patch('threading.Thread')
+class TrasladosSedeTests(TestCase):
+    """Traslados (dic-2026): un barbero va a trabajar unos días a otra sede sin
+    otro perfil. La sede de cada cita se guarda en la cita; la plata se decide
+    por la sede de la CITA, no por la sede base del barbero."""
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+
+        def barber(username, name, sede, order):
+            user = User.objects.create_user(username, password='x')
+            UserProfile.objects.create(user=user, role='barber', barbershop=self.shop)
+            return Barber.objects.create(user=user, barbershop=self.shop, display_name=name,
+                                         display_order=order, sede=sede)
+
+        self.res = barber('res_tr', 'Rafa', 'restrepo', 0)
+        self.cum = barber('cum_tr', 'Camilo', 'cumaral', 1)
+        self.admin = User.objects.create_user('socio_tr', password='x')
+        UserProfile.objects.create(user=self.admin, role='superadmin', barbershop=self.shop)
+        self.silver = Service.objects.create(name='Silver', slug='silver-tr', price=Decimal('30000'), duration_minutes=60)
+        self.corte = Service.objects.create(name='Corte base', slug='corte-tr', price=Decimal('25000'),
+                                            duration_minutes=60, sede='cumaral')
+        self.day = _next_working_wednesday()           # miércoles
+        self.otro = self.day + timedelta(days=7)        # el miércoles siguiente
+
+    def _traslado(self, barber, sede, desde=None, hasta=None, **extra):
         self.client.force_login(self.admin)
-        r = self.client.patch(f'/api/admin/bookings/{bk.id}/', {'barber': self.cuma.id},
-                              content_type='application/json')
+        body = {'sede': sede, 'date_from': (desde or self.day).isoformat(),
+                'date_to': (hasta or self.day).isoformat()}
+        body.update(extra)
+        return self.client.post(f'/api/admin/barbers/{barber.id}/transfers/', body, content_type='application/json')
+
+    def _reservar(self, service, barber='any', day=None, t='11:00', phone='3001234567'):
+        self.client.logout()
+        return self.client.post('/api/bookings/', {
+            'client_name': 'Cliente', 'client_phone': phone, 'service_id': service.id,
+            'barber_id': barber if barber == 'any' else barber.id,
+            'date': (day or self.day).isoformat(), 'time': t, 'privacy_accepted': True,
+        }, content_type='application/json')
+
+    def _horas(self, barber, service, day=None):
+        return self.client.get(f'/api/barbers/{barber.id}/availability/',
+                               {'date': (day or self.day).isoformat(), 'service_id': service.id}).json()
+
+    def test_el_traslado_cambia_la_sede_solo_esos_dias(self, _thread):
+        r = self._traslado(self.cum, 'restrepo')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.cum.refresh_from_db()
+        self.cum._traslados_cache = None
+        self.assertEqual(self.cum.sede, 'cumaral')                      # la base no cambia
+        self.assertEqual(self.cum.sede_on(self.day), 'restrepo')
+        self.assertEqual(self.cum.sede_on(self.otro), 'cumaral')        # y vuelve solo
+
+    def test_dias_de_la_semana_y_rotacion(self, _thread):
+        from apps.barbers.models import BarberTransfer
+        lunes = self.day - timedelta(days=2)
+        t = BarberTransfer(barber=self.cum, sede='restrepo', date_from=lunes,
+                           date_to=lunes + timedelta(days=27), weekdays=[5, 6], every_weeks=2)
+        fechas = t.dates()
+        # Sábado y domingo de la semana 1 y de la semana 3; las semanas 2 y 4 no.
+        self.assertEqual(fechas, [lunes + timedelta(days=d) for d in (5, 6, 19, 20)])
+
+    def test_el_traslado_mas_reciente_manda(self, _thread):
+        self._traslado(self.cum, 'restrepo', self.day, self.day + timedelta(days=13))
+        self.cum._traslados_cache = None
+        self.assertEqual(self.cum.sede_on(self.otro), 'restrepo')
+        # "Ese día se queda en Cumaral", encima de la rotación.
+        self._traslado(self.cum, 'cumaral', self.otro, self.otro)
+        self.cum._traslados_cache = None
+        self.assertEqual(self.cum.sede_on(self.otro), 'cumaral')
+        self.assertEqual(self.cum.sede_on(self.day), 'restrepo')
+
+    def test_la_web_lo_ofrece_en_la_sede_donde_esta_ese_dia(self, _thread):
+        self._traslado(self.cum, 'restrepo')
+        self.client.logout()
+        # Trasladado a Restrepo: ese día tiene horas con servicios de Restrepo…
+        self.assertTrue(any(x['available'] for x in self._horas(self.cum, self.silver)['slots']))
+        # …y no en Cumaral, donde la respuesta dice dónde está.
+        fuera = self._horas(self.cum, self.corte)
+        self.assertEqual((fuera['day_off'], fuera['away'], fuera['away_sede_label']), (True, True, 'Restrepo'))
+        # Otro día vuelve a Cumaral.
+        self.assertTrue(self._horas(self.cum, self.silver, self.otro)['away'])
+        self.assertFalse(self._horas(self.cum, self.corte, self.otro)['day_off'])
+        # Sale en la lista de las dos sedes mientras el traslado esté vigente.
+        nombres = lambda sede: {b['nombre'] for b in self.client.get(f'/api/barberos-nativos/?sede={sede}').json()['barberos']}
+        self.assertEqual(nombres('restrepo'), {'Rafa', 'Camilo'})
+        self.assertEqual(nombres('cumaral'), {'Camilo'})
+
+    def test_reserva_con_el_barbero_trasladado(self, _thread):
+        self._traslado(self.cum, 'restrepo')
+        # Servicio de Restrepo con el barbero de Cumaral trasladado ese día: sí.
+        r = self._reservar(self.silver, self.cum)
+        self.assertEqual(r.status_code, 201, r.content)
+        cita = Booking.objects.get(pk=r.json()['id'])
+        self.assertEqual((cita.sede, cita.uses_cashflow, cita.barber_id), ('restrepo', True, self.cum.id))
+        # Servicio de Cumaral con él ese día: no está allá (409), ni con la página vieja.
+        self.assertEqual(self._reservar(self.corte, self.cum, t='15:00').status_code, 409)
+        # El día que no hay traslado, al revés.
+        self.assertEqual(self._reservar(self.silver, self.cum, self.otro).status_code, 409)
+        self.assertEqual(self._reservar(self.corte, self.cum, self.otro).status_code, 201)
+
+    def test_primero_libre_reparte_entre_los_que_estan_en_la_sede_ese_dia(self, _thread):
+        self._traslado(self.cum, 'restrepo')
+        # Cumaral se queda sin barberos ese día: "El primero libre" no asigna a nadie.
+        self.assertEqual(self._reservar(self.corte).status_code, 400)
+        # En Restrepo ese día hay dos: Rafa ocupado → le toca a Camilo.
+        Booking.objects.create(client_name='X', client_phone='1', barber=self.res, service=self.silver,
+                               date=self.day, time=time(11, 0), price=30000, status='confirmed', duration_minutes=60)
+        r = self._reservar(self.silver)
+        self.assertEqual((r.status_code, r.json().get('barber_name')), (201, 'Camilo'))
+
+    def test_la_cita_del_trasladado_se_cobra_en_restrepo_y_la_de_cumaral_no(self, _thread):
+        from apps.cashflow.models import Commission, Sale
+        self._traslado(self.cum, 'restrepo')
+        en_restrepo = Booking.objects.get(pk=self._reservar(self.silver, self.cum).json()['id'])
+        en_cumaral = Booking.objects.get(pk=self._reservar(self.corte, self.cum, self.otro).json()['id'])
+        self.client.force_login(self.admin)
+        r = self.client.post(f'/api/admin/checkout/{en_restrepo.id}/', {}, content_type='application/json')
+        self.assertIn(r.status_code, (200, 201), r.content)
+        self.assertEqual(Sale.objects.filter(booking=en_restrepo, barber=self.cum).count(), 1)
+        self.assertEqual(Commission.objects.filter(barber=self.cum).count(), 1)
+        # La de Cumaral sigue siendo solo agenda aunque el barbero ya tenga ventas.
+        r = self.client.post(f'/api/admin/checkout/{en_cumaral.id}/', {}, content_type='application/json')
         self.assertEqual(r.status_code, 400, r.content)
-        bk.refresh_from_db()
-        self.assertEqual(bk.barber_id, self.jesus.id)
+        self.assertEqual(Sale.objects.count(), 1)
+        r = self.client.post(f'/api/admin/bookings/{en_cumaral.id}/attend/', {}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        # Como ya trabaja en una sede con caja, ahora sí se le puede liquidar.
+        self.cum._traslados_cache = None
+        self.assertTrue(Barber.objects.get(pk=self.cum.pk).uses_cashflow)
+
+    def test_las_cifras_de_caja_van_por_la_sede_de_la_cita(self, _thread):
+        from apps.cashflow.alerts import get_unclosed_bookings
+        ayer = timezone.localdate() - timedelta(days=1)
+        # El barbero de Cumaral estuvo ayer en Restrepo y dejó una cita sin cobrar.
+        self._traslado(self.cum, 'restrepo', ayer, timezone.localdate())
+        sin_cobrar = Booking.objects.create(client_name='A', client_phone='3000000001', barber=self.cum,
+                                            service=self.silver, date=ayer, time=time(10, 0), price=30000,
+                                            status='confirmed', duration_minutes=60)
+        # Y el de Restrepo estuvo en Cumaral: esa cita no se cobra.
+        Booking.objects.create(client_name='A', client_phone='3000000001', barber=self.res,
+                               service=self.corte, date=ayer, time=time(10, 0), price=25000,
+                               status='confirmed', duration_minutes=60)
+        self.assertEqual([b.id for b in get_unclosed_bookings()], [sin_cobrar.id])
+        self.client.force_login(self.admin)
+        fila = self.client.get('/api/admin/clients/').json()[0]
+        self.assertEqual((fila['total_visits'], Decimal(str(fila['total_spent']))), (2, Decimal('30000')))
+        rows = self.client.get('/api/admin/bookings/?sede=cumaral').json()
+        self.assertEqual([(r['barber_name'], r['sede']) for r in rows], [('Rafa', 'cumaral')])
+
+    def test_el_traslado_avisa_las_citas_que_quedan_en_la_otra_sede(self, _thread):
+        cita = Booking.objects.get(pk=self._reservar(self.corte, self.cum).json()['id'])
+        r = self._traslado(self.cum, 'restrepo')
+        self.assertEqual(r.status_code, 201, r.content)
+        # No se cancela ni se mueve: se lista para llamar al cliente.
+        self.assertEqual([c['id'] for c in r.json()['conflicts']], [cita.id])
+        cita.refresh_from_db()
+        self.assertEqual((cita.status, cita.sede), ('pending', 'cumaral'))
+        self.assertTrue(cita.barber_fuera_de_sede)
+        # Al quitar el traslado vuelve a su sede base y la cita deja de estar en conflicto.
+        tid = r.json()['transfers'][0]['id']
+        r = self.client.delete(f'/api/admin/barbers/{self.cum.id}/transfers/{tid}/')
+        self.assertEqual((r.status_code, r.json()['conflicts'], r.json()['transfers']), (200, [], []))
+
+    def test_validaciones_y_permisos_del_traslado(self, _thread):
+        hoy = timezone.localdate()
+        casos = [
+            {'sede': 'villavo'},
+            {'sede': 'restrepo', 'date_from': 'ayer'},
+            {'sede': 'restrepo', 'date_from': (self.day + timedelta(days=3)).isoformat(), 'date_to': self.day.isoformat()},
+            {'sede': 'restrepo', 'date_from': (hoy - timedelta(days=9)).isoformat(), 'date_to': (hoy - timedelta(days=2)).isoformat()},
+            {'sede': 'restrepo', 'date_to': (self.day + timedelta(days=400)).isoformat()},
+            {'sede': 'restrepo', 'weekdays': [0]},          # el rango es un miércoles: no cae en lunes
+            {'sede': 'restrepo', 'every_weeks': 3},
+        ]
+        for caso in casos:
+            sede = caso.pop('sede')
+            r = self._traslado(self.cum, sede, **{k: v for k, v in caso.items() if k not in ('date_from', 'date_to')}) \
+                if not ({'date_from', 'date_to'} & set(caso)) else self.client.post(
+                    f'/api/admin/barbers/{self.cum.id}/transfers/',
+                    {'sede': sede, 'date_from': caso.get('date_from', self.day.isoformat()),
+                     'date_to': caso.get('date_to', self.day.isoformat())}, content_type='application/json')
+            self.assertEqual(r.status_code, 400, (caso, r.content))
+            self.assertIn('error', r.json())
+        # El barbero no programa traslados (ni los suyos).
+        self.client.force_login(self.cum.user)
+        r = self.client.post(f'/api/admin/barbers/{self.cum.id}/transfers/',
+                             {'sede': 'restrepo', 'date_from': self.day.isoformat(), 'date_to': self.day.isoformat()},
+                             content_type='application/json')
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertEqual(self.client.get(f'/api/admin/barbers/{self.cum.id}/transfers/').status_code, 403)
+
+    def test_la_agenda_dice_donde_atiende_cada_dia(self, _thread):
+        self._traslado(self.cum, 'restrepo')
+        self.client.force_login(self.cum.user)
+        data = self.client.get('/api/admin/my-agenda/', {'start': self.day.isoformat(), 'end': self.otro.isoformat()}).json()
+        por_dia = {d['date']: (d['sede'], d['away']) for d in data['days']}
+        self.assertEqual(por_dia[self.day.isoformat()], ('restrepo', True))
+        self.assertEqual(por_dia[self.otro.isoformat()], ('cumaral', False))
+        self.assertTrue(data['barber']['has_transfers'])
+        self.assertTrue(data['barber']['uses_cashflow'])
+
+    def test_el_walk_in_del_panel_no_se_bloquea_por_sede(self, _thread):
+        # Camilo (Cumaral) está hoy en Restrepo sin que nadie haya programado el traslado.
+        self.client.force_login(self.admin)
+        r = self.client.post('/api/admin/bookings/walk-in/', {
+            'client_name': 'Presencial', 'service_id': self.silver.id, 'barber_id': self.cum.id,
+            'date': self.day.isoformat(), 'time': '11:00',
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 201, r.content)
+        cita = Booking.objects.get(pk=r.json()['id'])
+        self.assertEqual((cita.sede, cita.uses_cashflow), ('restrepo', True))   # la del servicio
+
+    def test_citas_viejas_sin_sede_guardada_la_toman_de_su_servicio(self, _thread):
+        cita = Booking.objects.create(client_name='V', client_phone='1', barber=self.res, service=self.corte,
+                                      date=self.day, time=time(9, 0), price=25000, duration_minutes=60)
+        self.assertEqual(cita.sede, 'cumaral')
+        sin_servicio = Booking.objects.create(client_name='V', client_phone='1', barber=self.cum, service=None,
+                                              date=self.day, time=time(9, 0), price=0, duration_minutes=60)
+        self.assertEqual(sin_servicio.sede, 'cumaral')

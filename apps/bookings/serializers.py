@@ -40,9 +40,11 @@ class BookingAdminSerializer(serializers.ModelSerializer):
                   'date', 'time', 'duration_minutes', 'status',
                   'notes', 'price', 'manual_labor_cost', 'manual_materials_cost',
                   'created_at', 'updated_at', 'completed_at', 'can_cancel',
-                  # Sede de la cita (la de su barbero) y si se cobra en caja:
+                  # Sede de la cita (la de su servicio) y si se cobra en caja:
                   # las de Cumaral no — el panel muestra "Atendida" en vez de "Cobrar".
-                  'sede', 'sede_label', 'uses_cashflow']
+                  # barber_fuera_de_sede: el barbero ya no atiende ahí ese día (traslado).
+                  'sede', 'sede_label', 'uses_cashflow', 'barber_fuera_de_sede']
+        read_only_fields = ['sede', 'sede_label', 'uses_cashflow', 'barber_fuera_de_sede']
         # El teléfono del cliente lo ve TODO el personal del panel, barberos
         # incluidos (decisión del dueño, oct-2026; antes se vaciaba para el
         # rol barbero). El barbero solo recibe SUS reservas: la vista ya filtra.

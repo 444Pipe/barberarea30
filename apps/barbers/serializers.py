@@ -11,8 +11,8 @@ class BarberListSerializer(serializers.ModelSerializer):
         model = Barber
         fields = ['id', 'display_name', 'avatar', 'bio', 'specialties',
                   'is_available', 'color_tag', 'total_cuts', 'rating',
-                  'sede', 'sede_label', 'uses_cashflow']
-        read_only_fields = ['sede', 'sede_label', 'uses_cashflow']
+                  'sede', 'sede_label', 'uses_cashflow', 'sede_today', 'sede_today_label']
+        read_only_fields = ['sede', 'sede_label', 'uses_cashflow', 'sede_today', 'sede_today_label']
 
 
 def es_huerfano_reemplazable(user):
@@ -35,6 +35,8 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Write-only: credenciales personalizadas al crear
     new_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
     new_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    sedes_vigentes = serializers.SerializerMethodField()
+    citas_fuera_de_sede = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
@@ -42,50 +44,28 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'bio', 'specialties', 'specialty_ids', 'is_available',
                   'schedule', 'color_tag', 'total_cuts', 'rating', 'commission_percentage', 'created_at',
                   'only_custom_hours', 'sede', 'sede_label', 'uses_cashflow',
+                  'sede_today', 'sede_today_label', 'sedes_vigentes', 'citas_fuera_de_sede',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
-        read_only_fields = ['only_custom_hours', 'sede_label', 'uses_cashflow']
+        read_only_fields = ['only_custom_hours', 'sede_label', 'uses_cashflow',
+                            'sede_today', 'sede_today_label']
 
-    @staticmethod
-    def _tiene_historia(barber):
-        from apps.bookings.models import Booking
-        from apps.cashflow.models import BarberAdvance, BarberPayment, Commission, Sale
-        return (
-            Booking.objects.filter(barber=barber).exclude(status='cancelled').exists()
-            or Sale.objects.filter(barber=barber).exists()
-            or Commission.objects.filter(barber=barber).exists()
-            or BarberAdvance.objects.filter(barber=barber).exists()
-            or BarberPayment.objects.filter(barber=barber).exists()
-        )
+    def get_sedes_vigentes(self, obj):
+        return obj.sedes_vigentes()
+
+    def get_citas_fuera_de_sede(self, obj):
+        # Citas activas que quedaron en una sede donde el barbero ya no atiende
+        # ese día (traslado o cambio de sede base): alguien debe llamar al cliente.
+        from .views_sedes import citas_fuera_de_sede
+        return len(citas_fuera_de_sede(obj))
 
     def validate(self, attrs):
-        from .models import Barber
-        from .sedes import MAX_BARBEROS_POR_SEDE, SEDE_PRINCIPAL, sede_nombre
         from django.contrib.auth.models import User
 
-        # El tope de barberos es POR SEDE (antes era uno solo para todo el club).
-        # Se revisa al crear y también al pasar un barbero a otra sede.
-        current_sede = self.instance.sede if self.instance else None
-        target_sede = attrs.get('sede') or current_sede or SEDE_PRINCIPAL
-        if target_sede != current_sede:
-            # Un barbero con historia NO se pasa de sede: sus ventas y comisiones
-            # de Restrepo quedarían en una sede sin caja (o sus citas de Cumaral,
-            # que nunca se cobraron, aparecerían como "sin cerrar" en Restrepo).
-            # Se crea como barbero nuevo en la otra sede.
-            if self.instance is not None and self._tiene_historia(self.instance):
-                raise serializers.ValidationError({
-                    'sede': f'{self.instance.display_name} ya tiene citas o movimientos de caja en '
-                            f'{sede_nombre(current_sede)}, así que no se puede pasar a '
-                            f'{sede_nombre(target_sede)}. Deja la sede como estaba para guardar los '
-                            f'demás cambios. Si de verdad cambia de sede, elimina este perfil y '
-                            f'créalo de nuevo en {sede_nombre(target_sede)} con el MISMO usuario: '
-                            f'su acceso se conserva.'
-                })
-            if Barber.objects.filter(sede=target_sede).count() >= MAX_BARBEROS_POR_SEDE:
-                raise serializers.ValidationError({
-                    'sede': f'La sede {sede_nombre(target_sede)} ya tiene el máximo de '
-                            f'{MAX_BARBEROS_POR_SEDE} barberos.'
-                })
+        # La sede BASE se puede cambiar libremente (dic-2026): cada cita guarda su
+        # propia sede, así que mover al barbero no reescribe su historia ni saca
+        # ventas de la caja. Tampoco hay tope de barberos (dueño, 1-dic-2026).
+        # Para ir unos días a otra sede sin cambiar la base están los traslados.
         if self.instance is None:
             # Validate custom username uniqueness
             # (una cuenta huérfana de un barbero eliminado sí se puede reutilizar)

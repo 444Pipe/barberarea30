@@ -25,8 +25,8 @@ def clients_list_view(request):
     # Las visitas cuentan en cualquier sede, pero "gastado" suma solo las citas
     # de sedes con caja: los precios de Cumaral no entran en cifras de dinero.
     from django.db.models import Q
-    from apps.barbers.sedes import SEDES_CON_CAJA
-    con_caja = Q(barber__isnull=True) | Q(barber__sede__in=SEDES_CON_CAJA)
+    from apps.barbers.sedes import q_citas_con_caja
+    con_caja = q_citas_con_caja()
     clients = (
         queryset
         .values('client_phone')

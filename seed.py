@@ -31,6 +31,46 @@ for _Modelo in (Barber, Service):
         except Exception as _e:
             print("⚠ No se pudo crear la columna manualmente:", _e)
 
+# --- Autocuración de los traslados entre sedes (dic-2026) ---
+# 1) Tabla de traslados. 2) Columna `sede` de las citas. 3) Citas sin sede.
+# Mismo motivo de siempre: en Railway una migración puede quedar marcada como
+# aplicada sin haber corrido. Sin la columna, TODA consulta de citas falla.
+try:
+    from apps.barbers.models import BarberTransfer as _BarberTransfer
+    try:
+        _BarberTransfer.objects.exists()
+    except Exception:
+        print("⚠ Tabla de traslados no encontrada. Intentando crearla...")
+        with _conn_sede.schema_editor() as schema_editor:
+            schema_editor.create_model(_BarberTransfer)
+        print("✓ Tabla de traslados creada.")
+except Exception as _e:
+    print("⚠ No se pudo revisar la tabla de traslados:", _e)
+
+try:
+    from apps.bookings.models import Booking as _BookingSede
+    try:
+        _BookingSede.objects.filter(sede='restrepo').exists()
+    except Exception:
+        print("⚠ Columna 'sede' no encontrada en las citas. Intentando crearla...")
+        with _conn_sede.schema_editor() as schema_editor:
+            _f = _dj_models_sede.CharField(max_length=20, blank=True, default='')
+            _f.set_attributes_from_name('sede')
+            schema_editor.add_field(_BookingSede, _f)
+        print("✓ Columna 'sede' creada en las citas.")
+    # Citas sin sede guardada: la de su servicio (cada sede tiene su carta); sin
+    # servicio, la base de su barbero; si no, Restrepo. Idempotente.
+    _vacias = _BookingSede.objects.filter(sede='')
+    if _vacias.exists():
+        for _s in Service.objects.exclude(sede='restrepo').values_list('sede', flat=True).distinct():
+            _vacias.filter(service__sede=_s).update(sede=_s)
+        for _s in Barber.objects.exclude(sede='restrepo').values_list('sede', flat=True).distinct():
+            _BookingSede.objects.filter(sede='', service__isnull=True, barber__sede=_s).update(sede=_s)
+        _n = _BookingSede.objects.filter(sede='').update(sede='restrepo')
+        print(f"✓ Sede guardada en las citas que no la tenían ({_n} quedaron en Restrepo).")
+except Exception as _e:
+    print("⚠ No se pudo revisar la sede de las citas:", _e)
+
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
 

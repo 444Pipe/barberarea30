@@ -50,6 +50,12 @@ class Booking(models.Model):
     manual_labor_cost = models.DecimalField(max_digits=10, decimal_places=0, null=True, blank=True)
     manual_materials_cost = models.DecimalField(max_digits=10, decimal_places=0, null=True, blank=True)
     
+    # Sede de la cita (dic-2026: columna; antes se deducía del barbero). Se
+    # guarda porque un barbero se traslada entre sedes y su sede de hoy no dice
+    # dónde fue una cita vieja. Cada sede tiene su carta, así que la sede de la
+    # cita es la de su SERVICIO. De esto cuelga si se cobra en caja o no.
+    sede = models.CharField(max_length=20, blank=True, default='', db_index=True)
+
     survey_sent = models.BooleanField(default=False)
     reminder_sent = models.BooleanField(default=False)
     # Alerta interna "servicio sin cerrar" (~3h después de la cita sin checkout).
@@ -123,11 +129,22 @@ class Booking(models.Model):
                     if err:
                         raise ValidationError(err)
 
-    @property
-    def sede(self):
-        """Sede de la reserva = la de su barbero (sin barbero → la principal)."""
-        from apps.barbers.sedes import SEDE_PRINCIPAL
-        return self.barber.sede if self.barber else SEDE_PRINCIPAL
+    def resolver_sede(self):
+        """Sede que le corresponde: la del servicio (cada sede tiene su carta);
+        sin servicio, donde atiende el barbero ese día; sin barbero, la principal."""
+        from apps.barbers.sedes import SEDE_PRINCIPAL, sede_valida
+        if self.service_id and self.service is not None:
+            return sede_valida(self.service.sede) or SEDE_PRINCIPAL
+        if self.barber_id and self.barber is not None and self.date:
+            return self.barber.sede_on(self.date)
+        return SEDE_PRINCIPAL
+
+    def save(self, *args, **kwargs):
+        if not self.sede:
+            self.sede = self.resolver_sede()
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = set(kwargs['update_fields']) | {'sede'}
+        super().save(*args, **kwargs)
 
     @property
     def sede_label(self):
@@ -138,6 +155,13 @@ class Booking(models.Model):
     def sede_direccion(self):
         from apps.barbers.sedes import SEDES
         return SEDES[self.sede]['direccion'] if self.sede in SEDES else ''
+
+    @property
+    def barber_fuera_de_sede(self):
+        """True si el barbero asignado NO atiende en la sede de la cita ese día
+        (se le programó un traslado después de reservar): hay que llamar al cliente."""
+        return bool(self.barber_id and self.barber and self.sede
+                    and self.barber.sede_on(self.date) != self.sede)
 
     @property
     def uses_cashflow(self):
