@@ -15,6 +15,13 @@ class BarberListSerializer(serializers.ModelSerializer):
         read_only_fields = ['sede', 'sede_label', 'uses_cashflow']
 
 
+def es_huerfano_reemplazable(user):
+    """La cuenta actual del barbero se puede cambiar por otra solo si es una
+    cuenta de barbero (nunca la de un socio o admin con perfil de barbero)."""
+    from .accounts import es_login_de_barbero
+    return es_login_de_barbero(user)
+
+
 class BarberAdminSerializer(serializers.ModelSerializer):
     """Serializer completo para administración."""
     specialties = ServiceSerializer(many=True, read_only=True)
@@ -68,8 +75,11 @@ class BarberAdminSerializer(serializers.ModelSerializer):
             if self.instance is not None and self._tiene_historia(self.instance):
                 raise serializers.ValidationError({
                     'sede': f'{self.instance.display_name} ya tiene citas o movimientos de caja en '
-                            f'{sede_nombre(current_sede)}. Para no mezclar las sedes, créalo como '
-                            f'barbero nuevo en {sede_nombre(target_sede)}.'
+                            f'{sede_nombre(current_sede)}, así que no se puede pasar a '
+                            f'{sede_nombre(target_sede)}. Deja la sede como estaba para guardar los '
+                            f'demás cambios. Si de verdad cambia de sede, elimina este perfil y '
+                            f'créalo de nuevo en {sede_nombre(target_sede)} con el MISMO usuario: '
+                            f'su acceso se conserva.'
                 })
             if Barber.objects.filter(sede=target_sede).count() >= MAX_BARBEROS_POR_SEDE:
                 raise serializers.ValidationError({
@@ -78,8 +88,11 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                 })
         if self.instance is None:
             # Validate custom username uniqueness
+            # (una cuenta huérfana de un barbero eliminado sí se puede reutilizar)
+            from .accounts import es_huerfano
             new_username = attrs.get('new_username', '').strip()
-            if new_username and User.objects.filter(username=new_username).exists():
+            existente = User.objects.filter(username=new_username).first() if new_username else None
+            if existente is not None and not es_huerfano(existente):
                 raise serializers.ValidationError({"new_username": "Ese nombre de usuario ya está en uso."})
         return super().validate(attrs)
 
@@ -105,10 +118,18 @@ class BarberAdminSerializer(serializers.ModelSerializer):
 
         password = custom_password if custom_password else 'area30barber'
 
-        user = User.objects.create_user(
-            username=username,
-            password=password
-        )
+        # Si ese usuario es la cuenta que dejó un barbero eliminado, se reutiliza
+        # (con la contraseña nueva) en vez de crear otra.
+        user = User.objects.filter(username=username).first() if custom_username else None
+        if user is not None:
+            user.set_password(password)
+            user.is_active = True
+            user.save()
+        else:
+            user = User.objects.create_user(
+                username=username,
+                password=password
+            )
 
         # Guardar credenciales en el objeto para retornarlas en la view
         user._plain_password = password
@@ -151,11 +172,19 @@ class BarberAdminSerializer(serializers.ModelSerializer):
         if is_superadmin:
             if new_username and new_username != instance.user.username:
                 from django.contrib.auth.models import User
-                if User.objects.exclude(pk=instance.user.pk).filter(username=new_username).exists():
+                from .accounts import enlazar_login, es_huerfano
+                otro = User.objects.exclude(pk=instance.user.pk).filter(username=new_username).first()
+                if otro is not None and es_huerfano(otro) and es_huerfano_reemplazable(instance.user):
+                    # Es la cuenta que quedó de un perfil eliminado (el barbero sigue
+                    # entrando con ella): se le enlaza y la actual se da de baja.
+                    enlazar_login(instance, otro, password=new_password or None)
+                    new_password = ''
+                elif otro is not None:
                     raise serializers.ValidationError({"new_username": "Ese nombre de usuario ya está en uso."})
-                instance.user.username = new_username
-                user_modified = True
-                
+                else:
+                    instance.user.username = new_username
+                    user_modified = True
+
             if new_password:
                 instance.user.set_password(new_password)
                 user_modified = True

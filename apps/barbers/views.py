@@ -263,6 +263,16 @@ class BarberAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAdminOrAboveWithWriteBatman]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    def perform_destroy(self, instance):
+        # Borrar el perfil no borra su usuario: sin esto la cuenta seguía entrando
+        # al panel sin agenda y dejaba ocupado el nombre de usuario.
+        from django.db import transaction
+        from .accounts import retirar_login
+        user = instance.user
+        with transaction.atomic():
+            instance.delete()
+            retirar_login(user)
+
 
 @api_view(['GET'])
 @permission_classes([IsAdminOrAbove])

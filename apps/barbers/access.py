@@ -52,5 +52,7 @@ def resolve_target_barber(request):
         if is_admin and barbers:
             barber = Barber.objects.get(pk=barbers[0]['id'])
         else:
-            raise BarberAccessError('Tu usuario no tiene un perfil de barbero asociado.', 400)
+            raise BarberAccessError(
+                'Tu usuario no tiene un perfil de barbero asociado. Pídele a un administrador '
+                'que lo enlace: en Barberos, editar tu perfil y escribir este usuario.', 400)
     return barber, is_admin, barbers

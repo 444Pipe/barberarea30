@@ -127,3 +127,105 @@ class BlockBarberRangeTests(TestCase):
         self.assertIn('Previa', out)
         # Ya no hay ninguna franja libre para reservar en el rango.
         self.assertIsNotNone(Booking.objects.get(client_name='Previa'))
+
+
+class CuentasDeBarberoTests(TestCase):
+    """La cuenta de acceso de un barbero no puede quedar suelta de su perfil.
+
+    Dic-2026 (producción): se eliminó y se volvió a crear a un barbero; él siguió
+    entrando con la cuenta del perfil borrado y no veía su agenda."""
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.admin = User.objects.create_user('socio_c', password='x')
+        UserProfile.objects.create(user=self.admin, role='superadmin', barbershop=self.shop)
+        self.client.force_login(self.admin)
+
+    def _crear(self, **datos):
+        datos.setdefault('is_available', 'true')
+        return self.client.post('/api/admin/barbers/', datos)
+
+    def test_eliminar_el_barbero_da_de_baja_su_cuenta(self):
+        r = self._crear(display_name='Saban', new_username='saban30', new_password='clave-1')
+        self.assertEqual(r.status_code, 201, r.content)
+        barber = Barber.objects.get(display_name='Saban')
+        user_id = barber.user_id
+        self.assertEqual(self.client.delete(f'/api/admin/barbers/{barber.id}/').status_code, 204)
+        user = User.objects.get(pk=user_id)
+        self.assertFalse(user.is_active)
+        self.assertFalse(user.has_usable_password())
+        self.assertNotEqual(user.username, 'saban30')
+        self.assertFalse(self.client_class().login(username='saban30', password='clave-1'))
+        # El mismo usuario se puede volver a usar y queda enlazado al perfil nuevo.
+        r = self._crear(display_name='Saban', new_username='saban30', new_password='clave-2')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Barber.objects.get(display_name='Saban').user.username, 'saban30')
+
+    def test_eliminar_el_perfil_de_un_socio_no_toca_su_cuenta(self):
+        barber = Barber.objects.create(user=self.admin, barbershop=self.shop, display_name='Socio')
+        self.assertEqual(self.client.delete(f'/api/admin/barbers/{barber.id}/').status_code, 204)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_active)
+        self.assertEqual(self.admin.username, 'socio_c')
+
+    def _huerfana(self, username='saban30', password='vieja'):
+        user = User.objects.create_user(username, password=password)
+        UserProfile.objects.create(user=user, role='barber', barbershop=self.shop)
+        return user
+
+    def test_crear_con_el_usuario_de_una_cuenta_huerfana_la_reutiliza(self):
+        huerfana = self._huerfana()
+        r = self._crear(display_name='Saban', new_username='saban30', new_password='nueva')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Barber.objects.get(display_name='Saban').user_id, huerfana.id)
+        self.assertTrue(self.client_class().login(username='saban30', password='nueva'))
+        # Un usuario que SÍ está en uso se sigue rechazando.
+        r = self._crear(display_name='Otro', new_username='saban30')
+        self.assertEqual(r.status_code, 400, r.content)
+        r = self._crear(display_name='Otro', new_username='socio_c')
+        self.assertEqual(r.status_code, 400, r.content)
+
+    def test_editar_con_el_usuario_huerfano_enlaza_la_cuenta(self):
+        huerfana = self._huerfana()
+        self._crear(display_name='Saban', new_username='saban_nuevo', new_password='x1')
+        barber = Barber.objects.get(display_name='Saban')
+        nueva_id = barber.user_id
+        r = self.client.patch(f'/api/admin/barbers/{barber.id}/', {'new_username': 'saban30'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        barber.refresh_from_db()
+        self.assertEqual(barber.user_id, huerfana.id)
+        self.assertFalse(User.objects.get(pk=nueva_id).is_active)
+        # Entra con su cuenta de siempre (misma contraseña) y ya ve su agenda.
+        c = self.client_class()
+        self.assertTrue(c.login(username='saban30', password='vieja'))
+        self.assertEqual(c.get('/api/admin/my-agenda/').status_code, 200)
+
+    def test_reparacion_de_la_cuenta_de_saban(self):
+        from apps.barbers.accounts import reconectar_login
+        huerfana = self._huerfana()
+        self._crear(display_name='Saban', new_username='saban', new_password='x1')
+        barber = Barber.objects.get(display_name='Saban')
+        cita = Booking.objects.create(
+            client_name='Cliente', client_phone='3001234567', barber=barber,
+            service=Service.objects.create(name='Corte', slug='corte-cu', price=Decimal('30000')),
+            date=_next_working_wednesday(), time=time(11, 0), price=Decimal('30000'),
+            status='confirmed', duration_minutes=60,
+        )
+        c = self.client_class()
+        c.login(username='saban30', password='vieja')
+        self.assertEqual(c.get('/api/admin/bookings/').json(), [])          # el problema
+        self.assertIn('enlazada', reconectar_login('saban30', 'saban'))
+        barber.refresh_from_db()
+        self.assertEqual(barber.user_id, huerfana.id)
+        self.assertEqual([b['id'] for b in c.get('/api/admin/bookings/').json()], [cita.id])
+        self.assertIsNone(reconectar_login('saban30', 'saban'))               # idempotente
+
+    def test_la_reparacion_no_actua_si_el_caso_no_es_claro(self):
+        from apps.barbers.accounts import reconectar_login
+        self._huerfana()
+        self.assertIsNone(reconectar_login('saban30', 'saban'))               # no hay barbero
+        self._crear(display_name='Saban A', new_username='sa', new_password='x1')
+        self._crear(display_name='Saban B', new_username='sb', new_password='x1')
+        self.assertIsNone(reconectar_login('saban30', 'saban'))               # hay dos
+        self.assertEqual(Barber.objects.get(display_name='Saban A').user.username, 'sa')

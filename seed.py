@@ -758,6 +758,19 @@ try:
 except Exception as e:
     print("Error actualizando email de Cristian:", e)
 
+# --- Cuenta de Saban (dic-2026) ---
+# Su perfil se eliminó y se volvió a crear el 1-dic; él siguió entrando con la
+# cuenta del perfil borrado ("saban30") y no veía su agenda. Se enlaza esa cuenta
+# al perfil actual. Solo actúa si la cuenta sigue huérfana y hay un único barbero
+# "Saban": después de la primera vez no hace nada.
+try:
+    from apps.barbers.accounts import reconectar_login as _reconectar_login
+    _hecho = _reconectar_login('saban30', 'saban')
+    if _hecho:
+        print(_hecho)
+except Exception as e:
+    print("No se pudo reconectar la cuenta de Saban:", e)
+
 # --- Reclasificación defensiva de expense_type (materials / barber_payment) ---
 # La migración cashflow.0017 ya hace este backfill. Se repite aquí porque el
 # historial de migraciones en Railway ha fallado antes: una migración marcada
