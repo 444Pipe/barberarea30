@@ -64,6 +64,7 @@
       <p class="text-xs text-smoke/40 mt-1 tracking-wider uppercase">{% if only_my_bookings %}Tus citas asignadas{% else %}Gestión de citas{% endif %}</p>
     </div>
     <div class="flex flex-wrap justify-end gap-2">
+      {% if not walkin_solo_propio or walkin_barbero %}
       <button onclick="openWalkinModal()"
         class="px-4 py-2 rounded-md bg-gold/20 border border-gold/40 text-gold text-xs tracking-wider uppercase hover:bg-gold hover:text-jet transition-all flex items-center gap-2 font-bold">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -71,6 +72,7 @@
         </svg>
         Walk-in
       </button>
+      {% endif %}
       <button onclick="exportCSV()"
         class="px-4 py-2 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase hover:text-gold hover:border-gold/30 transition-all flex items-center gap-2">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -179,10 +181,19 @@
       </div>
       <div>
         <label class="block text-[0.65rem] text-smoke/60 uppercase tracking-widest mb-1">Barbero</label>
+        {% if walkin_solo_propio %}
+        {# Un barbero solo registra walk-in a su nombre; el servidor lo exige igual. #}
+        <select id="walkin-barber" data-solo="1" disabled
+          class="w-full bg-jet border border-white/10 rounded px-3 py-2 text-sm text-white/70 outline-none cursor-not-allowed">
+          <option value="{{ walkin_barbero.id }}">{{ walkin_barbero.display_name }}</option>
+        </select>
+        <p class="text-[0.65rem] text-smoke/40 mt-1">El walk-in queda a tu nombre. Para asignarlo a otro barbero, pídeselo a un administrador.</p>
+        {% else %}
         <select id="walkin-barber"
           class="w-full bg-jet border border-white/10 rounded px-3 py-2 text-sm text-white focus:border-gold outline-none">
           <option value="any">Cualquier Barbero Disponible</option>
         </select>
+        {% endif %}
       </div>
       <div class="grid grid-cols-2 gap-4">
         <div>
@@ -956,7 +967,9 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
         });
     }
 
-    if (document.getElementById('walkin-barber').options.length <= 1) {
+    // data-solo: barbero sin rol de admin → solo su nombre, no se carga la lista.
+    const walkinBarber = document.getElementById('walkin-barber');
+    if (!walkinBarber.dataset.solo && walkinBarber.options.length <= 1) {
       fetch('/api/barbers/')
         .then(r => r.json())
         .then(barbers => {

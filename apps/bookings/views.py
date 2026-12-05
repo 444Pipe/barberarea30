@@ -328,8 +328,30 @@ def admin_walkin_booking_view(request):
     Requiere sesión (y CSRF). Si el barbero elegido está bloqueado, responde
     409 con `requires_override`; reenviando con force=true se agenda encima
     (queda nota en la reserva con quién lo hizo).
+
+    Un barbero solo registra walk-in A SU NOMBRE: Juan no le puede asignar un
+    corte a Felipe (decisión del dueño, dic-2026). Asignarle el cliente a otro
+    barbero, o dejar "Cualquier barbero", es de los administradores (admin,
+    operativo y socios).
     """
     data = request.data.copy()
+    profile = request.user.profile
+    if not profile.is_admin:
+        own = getattr(request.user, 'barber_profile', None)
+        if own is None:
+            return Response({
+                'ok': False,
+                'error': 'Tu usuario no tiene perfil de barbero. Pídele a un '
+                         'administrador que registre el walk-in.',
+            }, status=403)
+        pedido = str(data.get('barber_id') or '').strip().lower()
+        if pedido not in ('', 'any', str(own.id)):
+            return Response({
+                'ok': False,
+                'error': 'Solo puedes registrar walk-in a tu nombre. Para asignarle '
+                         'el cliente a otro barbero, pídeselo a un administrador.',
+            }, status=403)
+        data['barber_id'] = own.id
     force = str(data.get('force', '')).lower() == 'true'
     return _create_booking(request, data, is_walk_in=True, force=force)
 

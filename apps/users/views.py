@@ -169,6 +169,24 @@ def admin_calendar_view(request):
 
 from apps.cashflow.models import PaymentMethod
 
+
+def _walkin_context(request):
+    """Qué barbero puede elegir el usuario en el modal de walk-in.
+
+    Los administradores (admin, operativo y socios) eligen cualquiera. Un
+    barbero solo se lo registra a sí mismo (dic-2026): el modal le muestra solo
+    su nombre, y sin perfil de barbero no ve el botón. El servidor
+    (`admin_walkin_booking_view`) aplica la misma regla.
+    """
+    profile = getattr(request.user, 'profile', None)
+    if profile and profile.is_admin:
+        return {'walkin_solo_propio': False, 'walkin_barbero': None}
+    return {
+        'walkin_solo_propio': True,
+        'walkin_barbero': getattr(request.user, 'barber_profile', None),
+    }
+
+
 @staff_required
 def admin_bookings_view(request):
     payment_methods = PaymentMethod.objects.filter(is_active=True)
@@ -179,6 +197,7 @@ def admin_bookings_view(request):
         'active_section': 'bookings',
         'payment_methods': payment_methods,
         'sedes': _sedes_en_uso(),
+        **_walkin_context(request),
     }
     return render(request, 'admin/bookings.html', context)
 
@@ -200,6 +219,7 @@ def admin_mis_reservas_view(request):
         'payment_methods': payment_methods,
         'only_my_bookings': True,
         'my_barber_id': my_barber_id,
+        **_walkin_context(request),
     }
     return render(request, 'admin/bookings.html', context)
 

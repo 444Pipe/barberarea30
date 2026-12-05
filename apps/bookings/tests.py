@@ -116,11 +116,12 @@ class BookingBlockTests(TestCase):
         self.assertFalse(Booking.objects.exists())
 
     def test_walkin_del_personal_puede_forzar_con_confirmacion(self, _thread):
-        self._block(self.frank)
+        # El barbero puede forzar sobre SU propio bloqueo (con confirmación).
+        self._block(self.carlos)
         self.client.force_login(self.carlos_user)
         body = {
             'client_name': 'Walk', 'service_id': self.service.id,
-            'barber_id': self.frank.id, 'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00',
+            'barber_id': self.carlos.id, 'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00',
         }
         r = self.client.post('/api/admin/bookings/walk-in/', body, content_type='application/json')
         self.assertEqual(r.status_code, 409)
@@ -131,6 +132,72 @@ class BookingBlockTests(TestCase):
         bk = Booking.objects.get()
         self.assertTrue(bk.is_walk_in)
         self.assertIn('bloqueo de inactividad', bk.notes)
+
+    # ── Walk-in: el barbero solo para sí mismo (dic-2026) ─────────
+    def _walkin(self, user, barber_id):
+        self.client.force_login(user)
+        return self.client.post('/api/admin/bookings/walk-in/', {
+            'client_name': 'Walk', 'service_id': self.service.id, 'barber_id': barber_id,
+            'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00',
+        }, content_type='application/json')
+
+    def test_barbero_no_le_asigna_walkin_a_otro_barbero(self, _thread):
+        # Juan no le puede asignar un corte a Felipe.
+        r = self._walkin(self.carlos_user, self.frank.id)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertIn('a tu nombre', r.json()['error'])
+        self.assertFalse(Booking.objects.exists())
+
+    def test_barbero_walkin_para_si_mismo(self, _thread):
+        r = self._walkin(self.carlos_user, self.carlos.id)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Booking.objects.get().barber, self.carlos)
+
+    def test_barbero_con_cualquiera_queda_a_su_nombre(self, _thread):
+        # "Cualquier barbero" no reparte: el walk-in de un barbero es suyo.
+        for valor in ('any', ''):
+            Booking.objects.all().delete()
+            r = self._walkin(self.carlos_user, valor)
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(Booking.objects.get().barber, self.carlos)
+
+    def test_barbero_sin_perfil_de_barbero_no_registra_walkin(self, _thread):
+        sin_perfil = User.objects.create_user('sin_perfil_t', password='x')
+        UserProfile.objects.create(user=sin_perfil, role='barber', barbershop=self.shop)
+        r = self._walkin(sin_perfil, self.carlos.id)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_administradores_asignan_walkin_a_cualquier_barbero(self, _thread):
+        socio = User.objects.create_user('socio_t', password='x')
+        UserProfile.objects.create(user=socio, role='superadmin', barbershop=self.shop)
+        admin = User.objects.create_user('admin_t', password='x')
+        UserProfile.objects.create(user=admin, role='admin', barbershop=self.shop)
+        for user in (socio, admin, self.frank_user):   # socio, admin y operativo
+            Booking.objects.all().delete()
+            r = self._walkin(user, self.carlos.id)
+            self.assertEqual(r.status_code, 201, (user.username, r.content))
+            self.assertEqual(Booking.objects.get().barber, self.carlos)
+
+    @override_settings(STORAGES={
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    })
+    def test_modal_walkin_del_barbero_solo_muestra_su_nombre(self, _thread):
+        self.client.force_login(self.carlos_user)
+        r = self.client.get('/admin-panel/bookings/')
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.context['walkin_solo_propio'])
+        self.assertEqual(r.context['walkin_barbero'], self.carlos)
+        opcion_cualquiera = '<option value="any">Cualquier Barbero Disponible</option>'
+        self.assertContains(r, 'data-solo="1"')
+        self.assertNotContains(r, opcion_cualquiera, html=False)
+
+        self.client.force_login(self.frank_user)   # operativo: elige cualquiera
+        r = self.client.get('/admin-panel/bookings/')
+        self.assertFalse(r.context['walkin_solo_propio'])
+        self.assertNotContains(r, 'data-solo="1"')
+        self.assertContains(r, opcion_cualquiera)
 
     # ── Reactivar una cita cancelada ───────────────────────────────
     def test_reactivar_cancelada_sobre_bloqueo_se_rechaza(self, _thread):
