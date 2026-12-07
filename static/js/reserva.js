@@ -684,7 +684,9 @@
     // "Agregar a mi calendario": Google Calendar con la cita ya escrita (hora de Bogotá)
     var x = hm(time), ini = parseYmd(day);
     ini.setHours(x.h, x.m, 0, 0);
-    var fin = new Date(ini.getTime() + (Number(svc.duration_minutes) || 60) * 60000);
+    // Duración real que devuelve el servidor (Frank = 2 h); si no llega, la del servicio.
+    var mins = Number(data.duration_minutes) || Number(svc.duration_minutes) || 60;
+    var fin = new Date(ini.getTime() + mins * 60000);
     var cf = function (d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00'; };
     var lugar = 'Área 30 Barber Club, ' + DIRECCION;
     var calUrl = 'https://calendar.google.com/calendar/render?action=TEMPLATE' +

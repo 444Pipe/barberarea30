@@ -265,6 +265,9 @@ def _create_booking(request, data, *, is_walk_in, force=False):
         'id': booking.id,
         'barber_assigned': barber.id,
         'barber_name': barber.display_name,
+        # Duración REAL con ese barbero (Frank = 2 h): la usa "Agregar a mi
+        # calendario" de /reservar/, que antes tomaba la del servicio.
+        'duration_minutes': booking.duration_minutes,
         'message': 'Reserva creada exitosamente'
     }, status=201)
 

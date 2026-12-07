@@ -440,6 +440,16 @@ class PrimeroLibreTests(TestCase):
             f'/api/barbers/{barber.id}/availability/?date={self.day:%Y-%m-%d}&service_id={self.service.id}'
         ).json()
 
+    def test_la_respuesta_trae_la_duracion_real_para_el_calendario(self, _thread):
+        # "Agregar a mi calendario" usa esta duración: con Frank son 2 h aunque
+        # el servicio diga 60 min (antes el calendario anotaba 1 h).
+        r = self._any(t='10:00', barber_id=self.franko.id)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['duration_minutes'], 120)
+        r = self._any(t='15:00', barber_id=self.jesus.id)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['duration_minutes'], 60)
+
     def test_asigna_al_que_tiene_menos_citas_ese_dia(self, _thread):
         self._book(self.franko, time(15, 0))
         self._book(self.franko, time(18, 0))
