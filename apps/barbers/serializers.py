@@ -10,9 +10,7 @@ class BarberListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Barber
         fields = ['id', 'display_name', 'avatar', 'bio', 'specialties',
-                  'is_available', 'color_tag', 'total_cuts', 'rating',
-                  'sede', 'sede_label', 'uses_cashflow', 'sede_today', 'sede_today_label']
-        read_only_fields = ['sede', 'sede_label', 'uses_cashflow', 'sede_today', 'sede_today_label']
+                  'is_available', 'color_tag', 'total_cuts', 'rating']
 
 
 def es_huerfano_reemplazable(user):
@@ -35,37 +33,21 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Write-only: credenciales personalizadas al crear
     new_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
     new_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    sedes_vigentes = serializers.SerializerMethodField()
-    citas_fuera_de_sede = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
         fields = ['id', 'display_name', 'username', 'email', 'avatar', 'phone',
                   'bio', 'specialties', 'specialty_ids', 'is_available',
                   'schedule', 'color_tag', 'total_cuts', 'rating', 'commission_percentage', 'created_at',
-                  'only_custom_hours', 'sede', 'sede_label', 'uses_cashflow',
-                  'sede_today', 'sede_today_label', 'sedes_vigentes', 'citas_fuera_de_sede',
+                  'only_custom_hours',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
-        read_only_fields = ['only_custom_hours', 'sede_label', 'uses_cashflow',
-                            'sede_today', 'sede_today_label']
-
-    def get_sedes_vigentes(self, obj):
-        return obj.sedes_vigentes()
-
-    def get_citas_fuera_de_sede(self, obj):
-        # Citas activas que quedaron en una sede donde el barbero ya no atiende
-        # ese día (traslado o cambio de sede base): alguien debe llamar al cliente.
-        from .views_sedes import citas_fuera_de_sede
-        return len(citas_fuera_de_sede(obj))
+        read_only_fields = ['only_custom_hours']
 
     def validate(self, attrs):
         from django.contrib.auth.models import User
 
-        # La sede BASE se puede cambiar libremente (dic-2026): cada cita guarda su
-        # propia sede, así que mover al barbero no reescribe su historia ni saca
-        # ventas de la caja. Tampoco hay tope de barberos (dueño, 1-dic-2026).
-        # Para ir unos días a otra sede sin cambiar la base están los traslados.
+        # Sin tope de barberos (dueño, 1-dic-2026).
         if self.instance is None:
             # Validate custom username uniqueness
             # (una cuenta huérfana de un barbero eliminado sí se puede reutilizar)

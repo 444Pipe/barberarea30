@@ -224,7 +224,6 @@
 .in-barber-mono { font-family: var(--a30-display); font-weight: 400; font-size: clamp(3.4rem, 9vw, 4.6rem); line-height: 1; color: var(--a30-gold); }
 .in-barber-txt { display: grid; gap: 4px; }
 .in-barber-name { font-family: var(--a30-display); font-weight: 600; font-size: 1.25rem; line-height: 1.2; }
-.in-barber-sede { font-size: 12px; color: rgba(239, 231, 214, 0.6); }
 .in-barber-go { font-size: 10.5px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--a30-gold); }
 .in-barber:hover .in-barber-photo { border-color: var(--a30-gold); }
 .in-barber:hover .in-barber-go { color: var(--a30-gold-soft); }

@@ -5,10 +5,7 @@
 
    - /services/      #pg-svcs  → catálogo con filtro por nivel (Silver, Gold,
                      Diamond…), color por nombre y botón directo a /reservar/.
-                     Cada sede tiene su carta: con más de una sede en uso
-                     aparece el selector de sede (?sede=cumaral llega elegida).
    - /profesionales/ #pg-team  → equipo; cada tarjeta reserva con ese barbero.
-                     Con más de una sede aparece el filtro por sede.
    - /gallery/       #pg-gal   → fotos con filtro por barbero y visor
                      (flechas, teclado y deslizar en celular).
 
@@ -41,7 +38,6 @@
     box.innerHTML = items.map(function (it) {
       return '<button type="button" class="pg-chip" data-key="' + esc(it.key) + '" aria-pressed="' + (it.key === current) + '"' +
         (it.dot ? ' style="--dot:' + it.dot + '"' : '') + '>' + (it.dot ? '<i aria-hidden="true"></i>' : '') +
-        (it.img ? '<img src="' + esc(it.img) + '" alt="" width="28" height="28" loading="lazy" data-sede-logo="' + esc(it.key) + '">' : '') +
         esc(it.label) + (it.n != null ? ' <small>' + it.n + '</small>' : '') + '</button>';
     }).join('');
     box.onclick = function (e) {
@@ -99,11 +95,9 @@
       '</div></article>';
   }
   function initServices() {
-    var grid = $('pg-svcs'), bar = $('pg-svc-chips'), count = $('pg-svc-count'), sedeBar = $('pg-svc-sedes');
+    var grid = $('pg-svcs'), bar = $('pg-svc-chips'), count = $('pg-svc-count');
     if (!grid) return;
-    // Cada sede tiene su carta. `sede` es la que se está mostrando; con una sola
-    // sede en uso (sin barberos activos en la otra) no hay nada que elegir.
-    var every = [], all = [], current = 'todos', sede = 'restrepo', hashBound = false;
+    var all = [], current = 'todos', hashBound = false;
     function tierItems() {
       return [{ key: 'todos', label: 'Todos', n: all.length }].concat(TIERS.map(function (t) {
         return { key: t.key, label: t.label, dot: t.dot, n: all.filter(function (s) { return tierOf(s) === t.key; }).length };
@@ -117,12 +111,9 @@
       reveal(grid);
     }
     function draw() {
-      // Tema por sede (tema_sede.css): Cumaral = urbano. Solo si hay selector de sede.
-      if (sedeBar && !sedeBar.hidden) document.documentElement.dataset.sede = sede;
-      all = every.filter(function (s) { return !s.sede || s.sede === sede; });
       var items = tierItems();
       if (!items.some(function (t) { return t.key === current; })) current = 'todos';
-      // Con un solo nivel (la carta de Cumaral no tiene Silver/Gold/Diamond) sobran los filtros.
+      // Con un solo nivel sobran los filtros.
       if (bar) {
         bar.hidden = items.length <= 2;
         chips(bar, items, current, function (key) {
@@ -135,27 +126,10 @@
     }
     function load() {
       grid.innerHTML = '<div class="in-spin" role="status" aria-label="Cargando servicios"></div>';
-      Promise.all([
-        getJSON('/api/servicios-nativos/?sede=todas'),
-        getJSON('/api/barberos-nativos/?sede=todas').catch(function () { return {}; })
-      ]).then(function (res) {
-        every = (res[0].servicios || []).slice().sort(function (a, b) {
+      getJSON('/api/servicios-nativos/').then(function (res) {
+        all = (res.servicios || []).slice().sort(function (a, b) {
           return (!!a.requires_consultation - !!b.requires_consultation) || (Number(a.price) - Number(b.price));
         });
-        // Sedes con barberos activos: solo esas se ofrecen al público.
-        var sedes = res[1].sedes || [];
-        sede = res[1].sede_principal || 'restrepo';
-        var want = (new URLSearchParams(location.search).get('sede') || '').toLowerCase();
-        if (sedes.some(function (x) { return x.slug === want; })) sede = want;
-        else if (sedes.length === 1) sede = sedes[0].slug;
-        if (sedeBar && sedes.length > 1) {
-          sedeBar.hidden = false;
-          chips(sedeBar, sedes.map(function (x) { return { key: x.slug, label: 'Sede ' + x.nombre, img: x.logo }; }), sede, function (key) {
-            sede = key; current = 'todos';
-            history.replaceState(null, '', location.pathname + '?sede=' + key);
-            draw();
-          });
-        }
         // Enlace directo: /services/#gold abre ese nivel.
         current = location.hash.slice(1).toLowerCase() || 'todos';
         draw();
@@ -176,7 +150,7 @@
   }
 
   // ─── Profesionales ──────────────────────────────────────────────
-  function proCard(b, showSede) {
+  function proCard(b) {
     var name = b.display_name || 'Barbero';
     var first = name.trim().split(/\s+/)[0];
     var role = Array.isArray(b.specialties) && b.specialties.length
@@ -192,20 +166,18 @@
         '<div class="pg-pro-meta">' +
           (rating > 0 ? '<span class="pg-pro-rate" aria-label="Calificación ' + rating.toFixed(1) + ' de 5">' + rating.toFixed(1) + '</span>' : '') +
           (b.total_cuts > 0 ? '<span>' + Number(b.total_cuts).toLocaleString('es-CO') + ' cortes</span>' : '') +
-          (showSede && b.sede_label ? '<span>Sede ' + esc(b.sede_label) + '</span>' : '') +
         '</div>' +
         (b.bio ? '<p>' + esc(b.bio) + '</p>' : '') +
         '<a class="in-more" href="/reservar/?barbero=' + b.id + '">Reservar con ' + esc(first) + '</a>' +
       '</div></article>';
   }
   function initTeam() {
-    var grid = $('pg-team'), bar = $('pg-team-chips');
+    var grid = $('pg-team');
     if (!grid) return;
-    var all = [], current = 'todas', multi = false;
+    var all = [];
     function paint() {
-      var list = all.filter(function (b) { return current === 'todas' || b.sede === current; });
-      grid.classList.toggle('is-many', list.length > 3);
-      grid.innerHTML = list.map(function (b) { return proCard(b, multi && current === 'todas'); }).join('');
+      grid.classList.toggle('is-many', all.length > 3);
+      grid.innerHTML = all.map(proCard).join('');
       reveal(grid);
     }
     function load() {
@@ -213,17 +185,6 @@
       getJSON('/api/barbers/').then(function (list) {
         all = Array.isArray(list) ? list : [];
         if (!all.length) { grid.innerHTML = '<p class="pg-note">No hay profesionales disponibles en este momento.</p>'; return; }
-        var sedes = [];
-        all.forEach(function (b) {
-          if (b.sede && !sedes.some(function (s) { return s.key === b.sede; })) sedes.push({ key: b.sede, label: b.sede_label || b.sede });
-        });
-        multi = sedes.length > 1;
-        if (bar && multi) {
-          bar.hidden = false;
-          chips(bar, [{ key: 'todas', label: 'Todas las sedes', n: all.length }].concat(sedes.map(function (s) {
-            s.n = all.filter(function (b) { return b.sede === s.key; }).length; return s;
-          })), current, function (key) { current = key; paint(); });
-        }
         paint();
       }).catch(function () {
         failNote(grid, 'No pudimos cargar el equipo.');

@@ -107,24 +107,6 @@ def barber_availability_view(request, barber_id):
     # Cuántos bloques de 60 min ocupa este servicio (mínimo 1)
     slots_needed = max(1, -(-service_duration // SLOT_SIZE))  # ceil division
 
-    # ── Sede del día (traslados) ────────────────────────────────────────────
-    # Cada sede tiene su carta: si ese día el barbero atiende en OTRA sede que
-    # la del servicio (o la pedida con ?sede=), para esta consulta no tiene horas.
-    from .sedes import sede_nombre as _sede_nombre, sede_valida as _sede_valida
-    sede_pedida = svc.sede if svc is not None else _sede_valida(request.query_params.get('sede'))
-    sede_del_dia = barber.sede_on(target_date)
-    if sede_pedida and sede_del_dia != sede_pedida:
-        return Response({
-            'barber_id': barber.id,
-            'barber_name': barber.display_name,
-            'date': date_str,
-            'day_off': True,
-            'away': True,
-            'away_sede': sede_del_dia,
-            'away_sede_label': _sede_nombre(sede_del_dia),
-            'slots': [],
-        })
-
     # ── Ventana de atención del día ─────────────────────────────────────────
     # El horario del barbero (festivo → dominical, horario de trabajo, "a
     # elección") recortado por el horario especial del local si lo hay
@@ -249,7 +231,7 @@ def barber_availability_view(request, barber_id):
 
 class BarberAdminListCreateView(generics.ListCreateAPIView):
     """GET/POST /api/admin/barbers/ — lista con stats y crear barbero."""
-    queryset = Barber.objects.all().prefetch_related('specialties', 'transfers')
+    queryset = Barber.objects.all().prefetch_related('specialties')
     serializer_class = BarberAdminSerializer
     permission_classes = [IsAdminOrAboveWithWriteBatman]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -336,48 +318,21 @@ from django.http import JsonResponse
 import json
 
 def obtener_barberos_nativos(request):
-    """Endpoint nativo de barberos para JS Vanilla.
-
-    GET /api/barberos-nativos/[?sede=restrepo|cumaral|todas]
-
-    Sin `sede` devuelve solo los de la sede principal (Restrepo): es lo que
-    esperan el inicio y cualquier página vieja en caché, que no saben de sedes.
-    `/reservar/` pide `?sede=todas` y filtra en el navegador según la sede que
-    elija el cliente. `sedes` trae solo las sedes que tienen barberos activos:
-    mientras Cumaral no tenga ninguno, el sitio público no muestra el selector.
-    """
-    from .sedes import SEDE_PRINCIPAL, sede_valida, sedes_json
-
-    activos = list(
+    """Endpoint nativo de barberos para JS Vanilla. GET /api/barberos-nativos/"""
+    activos = (
         Barber.objects.filter(is_available=True)
-        .prefetch_related('specialties', 'transfers').order_by('display_order', 'id')
+        .prefetch_related('specialties').order_by('display_order', 'id')
     )
-    pedido = (request.GET.get('sede') or '').strip().lower()
-    solo = None if pedido == 'todas' else (sede_valida(pedido) or SEDE_PRINCIPAL)
-
-    sedes_activas = set()
     barberos = []
     for b in activos:
-        # Sedes donde atiende de hoy en adelante: su base + traslados vigentes.
-        # Un barbero de Cumaral con un traslado a Restrepo sale en las dos.
-        donde = b.sedes_vigentes()
-        sedes_activas.update(donde)
-        if solo and solo not in donde:
-            continue
         especialidades = ', '.join([s.name for s in b.specialties.all()])
         barberos.append({
             'id': b.id,
             'nombre': b.display_name,
             'especialidad': especialidades,
             'avatar': b.avatar.url if b.avatar else None,
-            'sede': b.sede,
-            'sedes': donde,
         })
-    return JsonResponse({
-        'barberos': barberos,
-        'sedes': sedes_json(sedes_activas),
-        'sede_principal': SEDE_PRINCIPAL,
-    }, safe=False)
+    return JsonResponse({'barberos': barberos}, safe=False)
 
 
 # ─── Barber Unavailability ────────────────────────────────
@@ -1029,8 +984,7 @@ def finalizar_cita(request):
     # No marcar 'completed': process_checkout (cashflow) rechaza reservas ya
     # 'completed' y la cita nunca podría facturarse (sin Sale, sin comisión).
     # Dejarla 'confirmed' la mantiene cobrable; completed_at registra la atención.
-    # Las de una sede sin caja (Cumaral) no se cobran aquí: quedan cerradas.
-    cita.status = 'confirmed' if cita.uses_cashflow else 'completed'
+    cita.status = 'confirmed'
     cita.notes = observaciones
 
     # Fijar el timestamp de finalización para dejar constancia de que fue atendida

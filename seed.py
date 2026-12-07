@@ -10,66 +10,26 @@ from apps.users.models import Barbershop, UserProfile
 from apps.services.models import Service
 from apps.barbers.models import Barber
 
-# --- Autocuración para las columnas `sede` (segunda sede, nov-2026) ---
-# Va ARRIBA DE TODO: el resto del archivo consulta barberos y servicios, y sin
-# estas columnas falla en la primera consulta. Si una migración no corrió, se
-# crean con todo en Restrepo (la sede principal): nadie pasa a Cumaral —ni sale
-# de la caja— sin que lo asignen, y la carta de Cumaral la pone la lista de abajo.
-from django.db import connection as _conn_sede, models as _dj_models_sede
-for _Modelo in (Barber, Service):
+# --- Sin sede Cumaral (dic-2026: la sede no se abrió) ---
+# Las migraciones bookings 0013 / services 0008 / barbers 0019 borran los datos
+# de Cumaral y quitan las columnas `sede` y la tabla de traslados. Si en Railway
+# alguna quedó marcada como aplicada sin correr, se quitan aquí: una columna
+# NOT NULL sin default que el modelo ya no conoce rompería cada INSERT.
+# Va ARRIBA DE TODO porque lo de abajo crea barberos y servicios.
+from django.db import connection as _conn_sede
+if _conn_sede.vendor == 'postgresql':
     try:
-        _Modelo.objects.filter(sede='restrepo').exists()
-    except Exception:
-        _tabla = _Modelo._meta.db_table
-        print(f"⚠ Columna 'sede' no encontrada en {_tabla}. Intentando crearla...")
-        try:
-            with _conn_sede.schema_editor() as schema_editor:
-                _f = _dj_models_sede.CharField(max_length=20, default='restrepo')
-                _f.set_attributes_from_name('sede')
-                schema_editor.add_field(_Modelo, _f)
-            print(f"✓ Columna 'sede' creada en {_tabla}.")
-        except Exception as _e:
-            print("⚠ No se pudo crear la columna manualmente:", _e)
-
-# --- Autocuración de los traslados entre sedes (dic-2026) ---
-# 1) Tabla de traslados. 2) Columna `sede` de las citas. 3) Citas sin sede.
-# Mismo motivo de siempre: en Railway una migración puede quedar marcada como
-# aplicada sin haber corrido. Sin la columna, TODA consulta de citas falla.
-try:
-    from apps.barbers.models import BarberTransfer as _BarberTransfer
-    try:
-        _BarberTransfer.objects.exists()
-    except Exception:
-        print("⚠ Tabla de traslados no encontrada. Intentando crearla...")
-        with _conn_sede.schema_editor() as schema_editor:
-            schema_editor.create_model(_BarberTransfer)
-        print("✓ Tabla de traslados creada.")
-except Exception as _e:
-    print("⚠ No se pudo revisar la tabla de traslados:", _e)
-
-try:
-    from apps.bookings.models import Booking as _BookingSede
-    try:
-        _BookingSede.objects.filter(sede='restrepo').exists()
-    except Exception:
-        print("⚠ Columna 'sede' no encontrada en las citas. Intentando crearla...")
-        with _conn_sede.schema_editor() as schema_editor:
-            _f = _dj_models_sede.CharField(max_length=20, blank=True, default='')
-            _f.set_attributes_from_name('sede')
-            schema_editor.add_field(_BookingSede, _f)
-        print("✓ Columna 'sede' creada en las citas.")
-    # Citas sin sede guardada: la de su servicio (cada sede tiene su carta); sin
-    # servicio, la base de su barbero; si no, Restrepo. Idempotente.
-    _vacias = _BookingSede.objects.filter(sede='')
-    if _vacias.exists():
-        for _s in Service.objects.exclude(sede='restrepo').values_list('sede', flat=True).distinct():
-            _vacias.filter(service__sede=_s).update(sede=_s)
-        for _s in Barber.objects.exclude(sede='restrepo').values_list('sede', flat=True).distinct():
-            _BookingSede.objects.filter(sede='', service__isnull=True, barber__sede=_s).update(sede=_s)
-        _n = _BookingSede.objects.filter(sede='').update(sede='restrepo')
-        print(f"✓ Sede guardada en las citas que no la tenían ({_n} quedaron en Restrepo).")
-except Exception as _e:
-    print("⚠ No se pudo revisar la sede de las citas:", _e)
+        with _conn_sede.cursor() as _cur:
+            for _tabla in ('bookings_booking', 'services_service', 'barbers_barber'):
+                _cur.execute(
+                    "SELECT 1 FROM information_schema.columns "
+                    "WHERE table_name = %s AND column_name = 'sede'", [_tabla])
+                if _cur.fetchone():
+                    _cur.execute(f'ALTER TABLE {_tabla} DROP COLUMN IF EXISTS sede')
+                    print(f"✓ Columna 'sede' quitada de {_tabla} (la migración no había corrido).")
+            _cur.execute('DROP TABLE IF EXISTS barbers_barbertransfer')
+    except Exception as _e:
+        print("⚠ No se pudo revisar la limpieza de sedes:", _e)
 
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
@@ -175,11 +135,6 @@ services_data = [
     {'name': 'Diamond VIP', 'slug': 'diamond-vip', 'price': 115000,
      'duration_minutes': 120, 'features': ['Gold Exclusive', 'Beneficios Diamond']},
 ]
-
-# Carta de la sede Cumaral (apps/services/catalogo_cumaral.py). Va en la misma
-# lista oficial: lo que no esté aquí se desactiva unas líneas más abajo.
-from apps.services.catalogo_cumaral import SERVICIOS_CUMARAL
-services_data = services_data + SERVICIOS_CUMARAL
 
 # Desactivar servicios que no están en la lista oficial
 Service.objects.update(is_active=False)

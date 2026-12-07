@@ -54,14 +54,8 @@ def get_unclosed_bookings(now=None):
     # Incluir también las citas de AYER: una cita de la noche (p.ej. 21:30) cuya
     # ventana de gracia (fin + 3h) cae pasada la medianoche solo se detecta ya
     # entrado el día siguiente; sin ayer quedaría en una ventana muerta.
-    # Solo las sedes con caja: una cita de Cumaral no se "cierra" con un cobro,
-    # así que no puede quedar como servicio sin cerrar. Sin barbero = principal.
-    from django.db.models import Q
-    from apps.barbers.sedes import q_citas_con_caja
     candidates = Booking.objects.filter(
         date__in=[today, yesterday], status__in=['pending', 'confirmed']
-    ).filter(
-        q_citas_con_caja()
     ).select_related('barber', 'service')
 
     unclosed = []

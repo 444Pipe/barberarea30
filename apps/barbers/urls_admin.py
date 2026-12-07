@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views, views_sedes
+from . import views
 
 urlpatterns = [
     path('barbers/', views.BarberAdminListCreateView.as_view(), name='admin_barber_list'),
@@ -13,8 +13,6 @@ urlpatterns = [
     path('barbers/<int:barber_id>/work-hours/', views.barber_work_hours_list, name='admin_barber_work_hours'),
     path('barbers/<int:barber_id>/work-hours/mode/', views.barber_work_hours_mode, name='admin_barber_work_hours_mode'),
     path('barbers/<int:barber_id>/work-hours/<int:wh_id>/', views.barber_work_hours_delete, name='admin_barber_work_hours_delete'),
-    path('barbers/<int:barber_id>/transfers/', views_sedes.barber_transfers, name='admin_barber_transfers'),
-    path('barbers/<int:barber_id>/transfers/<int:transfer_id>/', views_sedes.barber_transfer_delete, name='admin_barber_transfer_delete'),
     path('gallery/', views.GalleryAdminListCreateView.as_view(), name='admin_gallery_list'),
     path('gallery/<int:pk>/', views.GalleryAdminDetailView.as_view(), name='admin_gallery_detail'),
     path('reels/', views.ReelAdminListCreateView.as_view(), name='admin_reel_list'),

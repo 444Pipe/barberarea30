@@ -14,7 +14,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -38,8 +38,6 @@
   <link rel="stylesheet" href="{% static 'css/animations.css' %}">
   <link rel="stylesheet" href="{% static 'css/letrero.css' %}">
   <link rel="stylesheet" href="{% static 'css/reserva.css' %}">
-  <!-- Tema por sede: Restrepo elegante (base) / Cumaral urbano. Lo activa reserva.js con <html data-sede> -->
-  <link rel="stylesheet" href="{% static 'css/tema_sede.css' %}">
 </head>
 <body class="rsv-page-body bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet">
 
@@ -67,13 +65,6 @@
     <div class="rsv-layout" id="rsv-layout">
 
       <div class="rsv-form">
-        <!-- Sede: solo aparece cuando hay barberos activos en más de una (Restrepo / Cumaral).
-             Con una sola sede reserva.js lo deja oculto y nada cambia para el cliente. -->
-        <section class="rsv-sede" id="rsv-sede" aria-labelledby="rsv-sede-t" hidden>
-          <h2 class="rsv-sede-t" id="rsv-sede-t">¿En qué sede te atendemos?</h2>
-          <div id="rsv-sede-box"></div>
-        </section>
-
         <div class="rsv-again" id="rsv-again" hidden>
           <p>Hola, <span id="rsv-again-name"></span>. ¿Lo de siempre?<strong id="rsv-again-what"></strong></p>
           <div class="rsv-again-btns">
@@ -86,7 +77,6 @@
              resumen en el título) y .is-locked al que aún no toca (plegado, con su aviso). -->
         <section class="rsv-step is-active" id="rsv-blk-svc" aria-labelledby="rsv-t-svc">
           <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">1</span><span id="rsv-t-svc">Servicio</span></h2>
-          <p class="rsv-lock">Primero elige la sede.</p>
           <div class="rsv-body"><div class="rsv-body-in">
             <div id="rsv-svc-box"><p class="rsv-empty">Cargando servicios…</p></div>
           </div></div>

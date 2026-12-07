@@ -49,17 +49,15 @@
             <dl class="pg-ticket-rows">
               <div><dt>Servicio</dt><dd>{{ booking.service.name|default:"Por confirmar" }}<small>{{ booking.duration_minutes }} min</small></dd></div>
               <div><dt>Te atiende</dt><dd>{{ booking.barber.display_name|default:"Por asignar" }}</dd></div>
-              <div><dt>Dónde</dt><dd>Sede {{ booking.sede_label }}{% if booking.sede_direccion %}<small>{{ booking.sede_direccion }}</small>{% endif %}</dd></div>
+              <div><dt>Dónde</dt><dd>C.C. Sunrise, Local 114 · Piso 1, Restrepo</dd></div>
               <div class="is-total"><dt>Valor</dt><dd>${{ booking.price|floatformat:"0g" }}</dd></div>
             </dl>
 
             {% if booking.status == 'pending' or booking.status == 'confirmed' %}
             <div class="pg-actions">
               <a class="in-solid" id="pg-cal" href="#" target="_blank" rel="noopener">Agregar al calendario</a>
-              {% if booking.sede_direccion %}
               <a class="in-ghost" target="_blank" rel="noopener"
-                href="https://www.google.com/maps/dir/?api=1&destination={{ booking.sede_direccion|add:', Meta, Colombia'|urlencode }}">Cómo llegar</a>
-              {% endif %}
+                href="https://www.google.com/maps/dir/?api=1&destination={{ 'C.C. Sunrise, Local 114 · Piso 1, Restrepo, Meta, Colombia'|urlencode }}">Cómo llegar</a>
               <a class="in-ghost" target="_blank" rel="noopener"
                 href="https://wa.me/573112651032?text={{ 'Hola Área 30, tengo una cita a nombre de '|add:booking.client_name|urlencode }}">WhatsApp</a>
             </div>

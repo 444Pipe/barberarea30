@@ -118,7 +118,7 @@ nav#navbar::before {
 }
 
 /* ═══ Acabados generales del sitio público (nov-2026) ═══
-   Usan las variables --a30-*, así que siguen el tema de cada sede. */
+   Usan las variables --a30-*. */
 /* Los enlaces del menú a una sección (#servicios, #visitanos) bajan suave */
 html { scroll-behavior: smooth; }
 /* Barra de desplazamiento fina, en los tonos del sitio (computador) */

@@ -99,10 +99,6 @@ class Command(BaseCommand):
              'duration_minutes': 120, 'features': ['Gold Exclusive', 'Beneficios Diamond']},
         ]
 
-        # Carta de la sede Cumaral: misma lista oficial (lo que no esté, se desactiva).
-        from apps.services.catalogo_cumaral import SERVICIOS_CUMARAL
-        services_data = services_data + SERVICIOS_CUMARAL
-
         # Deactivate all existing services first
         Service.objects.update(is_active=False)
 

@@ -101,14 +101,9 @@ def send_admin_new_booking_notification(booking):
     # Enviar solo al correo del local para evitar que Hostinger lo reenvíe a todos
     admin_email = 'localarea30barberclub@gmail.com'
         
-    # La sede va en el asunto solo cuando NO es la principal, para que el correo
-    # del local distinga de un vistazo las reservas de Cumaral.
-    from apps.barbers.sedes import SEDE_PRINCIPAL
-    sede_tag = f" [{booking.sede_label}]" if booking.sede != SEDE_PRINCIPAL else ""
-    subject = f"Nueva Reserva{sede_tag}: {booking.client_name} - {booking.date}"
+    subject = f"Nueva Reserva: {booking.client_name} - {booking.date}"
     message = (
         f"Se ha creado una nueva reserva en el sistema.\n\n"
-        f"Sede: {booking.sede_label}\n"
         f"Cliente: {booking.client_name}\n"
         f"Teléfono: {booking.client_phone or 'No especificado'}\n"
         f"Fecha: {booking.date}\n"

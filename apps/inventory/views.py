@@ -316,14 +316,6 @@ def register_consumables_view(request, booking_id):
                 status=403
             )
 
-    # El inventario es de la sede con caja (Restrepo): una cita de Cumaral no
-    # descuenta insumos de aquí.
-    if not booking.uses_cashflow:
-        return Response({
-            'error': f'La reserva es de la sede {booking.sede_label}, que no maneja '
-                     'inventario en este sistema.'
-        }, status=400)
-
     items_data = request.data.get('items', [])
     if not items_data:
         return Response({'error': 'No se enviaron consumibles.'}, status=400)

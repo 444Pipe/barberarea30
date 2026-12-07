@@ -101,25 +101,6 @@
       Mi agenda
     </a>
   </div>
-  {% elif solo_agenda %}
-  <!-- Barbero de una sede sin caja (Cumaral): solo su agenda del día, sin cifras de plata -->
-  <div class="grid grid-cols-2 gap-3 sm:gap-4" id="kpi-cards">
-    <div class="kpi-card">
-      <div class="text-[0.65rem] tracking-widest uppercase text-smoke/45 font-semibold">Citas {% if is_today %}hoy{% else %}este día{% endif %}</div>
-      <div class="text-xl font-bold text-white mt-2 tabular-nums">{{ today_completed|add:today_pending }}</div>
-      <div class="text-[0.65rem] text-smoke/45 mt-1">{{ today_completed }} atendida(s)</div>
-    </div>
-    <div class="kpi-card">
-      <div class="text-[0.65rem] tracking-widest uppercase text-smoke/45 font-semibold">Por atender</div>
-      <div class="text-xl font-bold text-white mt-2 tabular-nums">{{ today_pending }}</div>
-      <div class="text-[0.65rem] text-smoke/45 mt-1">{% if today_pending %}pendientes{% else %}todo al día{% endif %}</div>
-    </div>
-  </div>
-  <div class="flex flex-wrap gap-2">
-    <a href="/admin-panel/barbers/my-agenda/?date={{ today_str }}" class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-gold/10 border border-gold/30 text-gold text-xs font-semibold uppercase tracking-widest hover:bg-gold hover:text-jet transition-colors">
-      Mi agenda
-    </a>
-  </div>
   {% else %}
   <div class="kpi-card text-sm text-smoke/60">Tu usuario no tiene un perfil de barbero asociado.</div>
   {% endif %}

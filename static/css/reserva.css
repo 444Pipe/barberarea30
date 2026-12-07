@@ -103,24 +103,6 @@
 .rsv-again-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 @media (min-width: 640px) { .rsv-again { padding: 22px 24px; } }
 
-/* Sede (solo con más de una en uso): dos tarjetas; al elegir se recoge como el servicio */
-.rsv-sede { display: grid; gap: 12px; }
-.rsv-sede-t { margin: 0; font-family: var(--a30-display); font-weight: 600; font-size: 20px; color: #fff; }
-.rsv-sedes { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* Cada tarjeta lleva el logo de su sede: arriba en celular, a la izquierda en pantallas anchas */
-.rsv-sede-logo { flex: none; width: 60px; height: 60px; object-fit: contain; }
-.rsv-sede-logo[data-sede-logo="cumaral"] { border-radius: 50%; }
-.rsv-sede-txt { display: grid; gap: 3px; min-width: 0; }
-.rsv-picked-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.rsv-picked-main .rsv-sede-logo { width: 44px; height: 44px; }
-.rsv-sede-opt { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; text-align: left; min-width: 0; min-height: 68px; border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 12px 15px; transition: border-color 0.2s ease, background-color 0.2s ease; }
-@media (min-width: 640px) { .rsv-sede-opt { flex-direction: row; align-items: center; gap: 16px; } .rsv-sede-logo { width: 68px; height: 68px; } }
-.rsv-sede-opt b { font-family: var(--a30-display); font-weight: 600; font-size: 19px; line-height: 1.2; color: #fff; }
-.rsv-sede-opt small { font-size: 12px; line-height: 1.35; color: var(--rsv-muted); }
-.rsv-sede-opt:hover { border-color: var(--a30-gold); }
-.rsv-sede-opt[aria-pressed="true"] { border-color: var(--a30-gold); background: var(--a30-panel); }
-@media (min-width: 640px) { .rsv-sede-t { font-size: 22px; } .rsv-sede-opt { padding: 14px 18px; } }
-
 /* Servicios: carta de precios; al elegir uno se recoge */
 .rsv-svcs { display: grid; gap: 8px; }
 @media (min-width: 640px) { .rsv-svcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -294,9 +276,9 @@ body.rsv-is-done .rsv-prog { visibility: hidden; }
 
 /* ═══ Interacción (nov-2026): respuesta al toque, sin brillos ni 3D ═══ */
 /* Todo lo que se toca se hunde un poco al presionarlo */
-.rsv-svc, .rsv-chip, .rsv-slot, .rsv-sede-opt { transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.12s ease; }
+.rsv-svc, .rsv-chip, .rsv-slot { transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.12s ease; }
 .rsv-book, .rsv-solid, .rsv-ghost { transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.12s ease; }
-:is(.rsv-svc, .rsv-chip, .rsv-slot, .rsv-sede-opt, .rsv-book, .rsv-solid, .rsv-ghost):active:not(:disabled) { transform: scale(0.97); }
+:is(.rsv-svc, .rsv-chip, .rsv-slot, .rsv-book, .rsv-solid, .rsv-ghost):active:not(:disabled) { transform: scale(0.97); }
 /* Lo recién elegido (día, hora, barbero) da un pequeño salto. reserva.js pone .is-pop */
 .rsv .is-pop { animation: rsv-pop 0.3s ease; }
 @keyframes rsv-pop { 0% { transform: scale(0.92); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }

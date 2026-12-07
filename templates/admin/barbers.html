@@ -17,10 +17,6 @@
     </div>
   </div>
 
-  <!-- Sedes: cada barbero pertenece a una. Cumaral es solo agenda (sin caja ni comisiones). -->
-  <div class="flex flex-wrap items-center gap-2" id="sede-tabs" role="group" aria-label="Filtrar por sede"></div>
-  <p id="sede-note" class="hidden text-xs text-sky-300/80 bg-sky-500/10 border border-sky-500/20 rounded-lg px-4 py-3"></p>
-
   <!-- Barber Cards -->
   <div id="barber-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
     <div class="text-center text-smoke/30 text-sm py-12 col-span-full">Cargando barberos...</div>
@@ -66,13 +62,6 @@
           <label class="admin-label">Comisión (%)</label>
           <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input" placeholder="40" value="40">
         </div>
-      </div>
-      <div>
-        <label class="admin-label" for="barber-sede">Sede base</label>
-        <select name="sede" id="barber-sede" class="admin-input" onchange="onSedeChange()">
-          {% for s in sedes %}<option value="{{ s.slug }}">{{ s.nombre }}</option>{% endfor %}
-        </select>
-        <p id="sede-help" class="text-[0.6rem] text-smoke/40 mt-1"></p>
       </div>
       <div>
         <label class="admin-label">Bio / Especialidades</label>
@@ -144,61 +133,17 @@
   </div>
 </div>
 
-{{ sedes|json_script:"sedes-data" }}
 <script>
 const userRole = "{{ user_role }}";
-const SEDES = JSON.parse(document.getElementById('sedes-data').textContent);
 let allBarbers = [];
-let sedeFilter = new URLSearchParams(location.search).get('sede') || '';   // '' = todas
-if (sedeFilter && !SEDES.some(s => s.slug === sedeFilter)) sedeFilter = '';
 document.addEventListener('DOMContentLoaded', loadBarbers);
-
-function sedeInfo(slug) { return SEDES.find(s => s.slug === slug) || SEDES[0]; }
-
-// Pestañas de sede (sede BASE del barbero) + aviso de la sede elegida.
-function renderSedeUI() {
-  const tabs = document.getElementById('sede-tabs');
-  const count = slug => allBarbers.filter(b => !slug || b.sede === slug).length;
-  const tab = (slug, label) => `
-    <button type="button" onclick="setSedeFilter('${slug}')" aria-pressed="${sedeFilter === slug}"
-      class="px-4 py-2 rounded-md border text-[0.65rem] tracking-widest uppercase font-semibold transition-all ${sedeFilter === slug
-        ? 'bg-gold/15 border-gold/50 text-gold' : 'bg-jet border-white/10 text-smoke/50 hover:text-gold hover:border-gold/30'}">
-      ${label} <span class="opacity-60">(${count(slug)})</span>
-    </button>`;
-  tabs.innerHTML = tab('', 'Todas las sedes') + SEDES.map(s => tab(s.slug, s.nombre)).join('');
-
-  const note = document.getElementById('sede-note');
-  const info = sedeFilter ? sedeInfo(sedeFilter) : null;
-  if (info && !info.caja) {
-    note.textContent = `Sede ${info.nombre}: solo agenda. Las citas de esta sede no entran a caja, comisiones, sellos ni ROI. Un barbero de aquí puede ir a trabajar a otra sede con el botón de traslado de su tarjeta.`;
-    note.classList.remove('hidden');
-  } else {
-    note.classList.add('hidden');
-  }
-
-}
-
-function setSedeFilter(slug) {
-  sedeFilter = slug;
-  renderSedeUI();
-  renderBarberCards(allBarbers.filter(b => !sedeFilter || b.sede === sedeFilter));
-}
-
-// En el formulario: qué significa la sede base elegida. La comisión se deja
-// siempre a la vista: un barbero de Cumaral la usa los días que va a Restrepo.
-function onSedeChange() {
-  const info = sedeInfo(document.getElementById('barber-sede').value);
-  document.getElementById('sede-help').textContent = info.caja
-    ? 'Donde trabaja normalmente. Sus citas aquí se cobran en caja y generan comisión.'
-    : 'Donde trabaja normalmente. Las citas de esta sede son solo agenda; la comisión aplica los días que vaya a trabajar a Restrepo.';
-}
 
 function loadBarbers() {
   fetch('/api/admin/barbers/')
     .then(r => r.json())
     .then(barbers => {
       allBarbers = barbers;
-      setSedeFilter(sedeFilter);
+      renderBarberCards(barbers);
       const wantHours = new URLSearchParams(location.search).get('horario');
       const target = wantHours && barbers.find(x => String(x.id) === wantHours);
       if (target && !window.__hoursAutoOpened && typeof openUnavailability === 'function') {
@@ -215,10 +160,7 @@ function loadBarbers() {
 function renderBarberCards(barbers) {
   const container = document.getElementById('barber-cards');
   if (!barbers.length) {
-    const canAdd = ['admin', 'superadmin'].includes(userRole);
-    container.innerHTML = `<div class="text-center text-smoke/30 text-sm py-12 col-span-full">${sedeFilter
-      ? `Aún no hay barberos en la sede ${esc(sedeInfo(sedeFilter).nombre)}.${canAdd ? ' Agrégalos con el botón “+ Agregar Barbero”.' : ''}`
-      : 'No hay barberos registrados'}</div>`;
+    container.innerHTML = '<div class="text-center text-smoke/30 text-sm py-12 col-span-full">No hay barberos registrados</div>';
     return;
   }
   container.innerHTML = barbers.map(b => `
@@ -235,9 +177,6 @@ function renderBarberCards(barbers) {
             <span class="text-[0.6rem] ${b.is_available ? 'text-emerald-400' : 'text-red-400'}">${b.is_available ? 'Activo' : 'Inactivo'}</span>
             ${b.only_custom_hours ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 uppercase tracking-wider">Horario a elección</span>' : ''}
           </div>
-          <span class="inline-block mt-1.5 text-[0.55rem] px-1.5 py-0.5 rounded uppercase tracking-wider ${b.uses_cashflow ? 'bg-gold/10 text-gold/80' : 'bg-violet-500/15 text-violet-300'}">Sede ${esc(b.sede_label || '')}${b.uses_cashflow ? '' : ' · solo agenda'}</span>
-          ${b.sede_today && b.sede_today !== b.sede ? `<span class="inline-block mt-1.5 text-[0.55rem] px-1.5 py-0.5 rounded uppercase tracking-wider bg-sky-500/15 text-sky-300">Hoy en ${esc(b.sede_today_label || '')}</span>` : ''}
-          ${b.citas_fuera_de_sede ? `<button type="button" onclick="openSedeModal(${b.id})" class="block mt-1.5 text-[0.55rem] px-1.5 py-0.5 rounded uppercase tracking-wider bg-red-500/15 text-red-300 hover:bg-red-500/25">${b.citas_fuera_de_sede} cita${b.citas_fuera_de_sede === 1 ? '' : 's'} por revisar</button>` : ''}
         </div>
       </div>
       <div class="flex items-center justify-between text-[0.65rem] text-smoke/40 mb-4 border-t border-white/5 pt-3">
@@ -246,15 +185,10 @@ function renderBarberCards(barbers) {
       </div>
       <div class="flex gap-2">
         <a href="/admin-panel/barbers/my-agenda/?barber=${b.id}" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Agenda</a>
-        ${b.uses_cashflow ? `<a href="/admin-panel/mis-estadisticas/?barber=${b.id}" title="Estadísticas de ventas" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Ventas</a>` : ''}
+        <a href="/admin-panel/mis-estadisticas/?barber=${b.id}" title="Estadísticas de ventas" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Ventas</a>
         ${['operational_admin', 'admin', 'superadmin'].includes(userRole) ? `
         <button onclick="openUnavailability(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" title="Bloqueos y horario de trabajo" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-amber-400 hover:border-amber-400/30 transition-all">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        </button>
-        ` : ''}
-        ${['operational_admin', 'admin', 'superadmin'].includes(userRole) ? `
-        <button onclick="openSedeModal(${b.id})" title="Trasladar de sede" aria-label="Trasladar de sede" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-sky-300 hover:border-sky-300/30 transition-all">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
         </button>
         ` : ''}
         ${['admin', 'superadmin'].includes(userRole) ? `
@@ -302,9 +236,6 @@ function openAddBarber() {
   document.getElementById('barber-form').dataset.mode = 'create';
   document.getElementById('credentials-section').classList.remove('hidden');
   resetAvatarPreview();
-  // Sede: la de la pestaña abierta (o la primera, Restrepo).
-  document.getElementById('barber-sede').value = sedeFilter || SEDES[0].slug;
-  onSedeChange();
   document.getElementById('barber-modal').classList.remove('hidden');
 }
 
@@ -323,8 +254,6 @@ function editBarber(id) {
       if (form.commission_percentage) { form.commission_percentage.value = b.commission_percentage || 40; }
       form.bio.value = b.bio || '';
       form.is_available.checked = b.is_available;
-      document.getElementById('barber-sede').value = b.sede || SEDES[0].slug;
-      onSedeChange();
       form.dataset.mode = 'edit';
       form.dataset.barberId = id;
       // Credenciales en modo edición (solo superadmin)
@@ -362,7 +291,6 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
   if (form.commission_percentage) formData.append('commission_percentage', form.commission_percentage.value);
   formData.append('bio', form.bio.value);
   formData.append('is_available', form.is_available.checked);
-  formData.append('sede', document.getElementById('barber-sede').value);
 
   const isEdit = form.dataset.mode === 'edit';
 
@@ -390,7 +318,7 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
   .then(r => r.json().then(data => ({ ok: r.ok, status: r.status, data })))
   .then(({ ok, data }) => {
     if (!ok) {
-      const msg = data.detail || data.sede || data.new_username || data.non_field_errors || JSON.stringify(data);
+      const msg = data.detail || data.new_username || data.non_field_errors || JSON.stringify(data);
       alert('Error: ' + msg);
       return;
     }
@@ -443,206 +371,6 @@ function deleteBarber() {
     }
   }).catch(() => alert('Error de conexión'));
 }
-</script>
-
-<!-- ══ Traslados entre sedes (dic-2026) ══
-     Un barbero va a trabajar unos días a otra sede sin crearle otro perfil.
-     API: /api/admin/barbers/<id>/transfers/ (apps/barbers/views_sedes.py). -->
-<div id="sede-modal" class="fixed inset-0 bg-black/80 flex items-end sm:items-center justify-center z-50 hidden">
-  <div class="bg-jet-card border border-white/10 sm:rounded-xl rounded-t-xl w-full sm:max-w-lg max-h-[92vh] overflow-y-auto">
-    <div class="flex items-start justify-between gap-3 px-5 py-4 border-b border-white/5 sticky top-0 bg-jet-card z-10">
-      <div class="min-w-0">
-        <h3 class="text-white font-serif font-bold text-lg truncate" id="sede-modal-title">Sede</h3>
-        <p class="text-[0.7rem] text-smoke/50 mt-0.5" id="sede-modal-sub"></p>
-      </div>
-      <button type="button" onclick="closeSedeModal()" aria-label="Cerrar" class="text-smoke/40 hover:text-white text-2xl leading-none px-1">&times;</button>
-    </div>
-
-    <div class="px-5 py-4 space-y-5">
-      <div id="sede-conflicts" class="hidden rounded-md border border-red-400/30 bg-red-500/10 px-3 py-3"></div>
-
-      <div>
-        <p class="admin-label">Dónde atiende los próximos días</p>
-        <div id="sede-next" class="grid grid-cols-7 gap-1.5 mt-1.5"></div>
-      </div>
-
-      <form id="sede-form" class="space-y-3 border-t border-white/5 pt-4">
-        <p class="text-[0.65rem] text-sky-300 uppercase tracking-widest font-semibold">Programar un traslado</p>
-        <div>
-          <label class="admin-label" for="sede-dest">Va a trabajar a</label>
-          <select id="sede-dest" class="admin-input"></select>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="admin-label" for="sede-from">Desde</label><input type="date" id="sede-from" class="admin-input" required></div>
-          <div><label class="admin-label" for="sede-to">Hasta</label><input type="date" id="sede-to" class="admin-input" required></div>
-        </div>
-        <div>
-          <span class="admin-label">Qué días <span class="normal-case tracking-normal text-smoke/40">(sin marcar = todos)</span></span>
-          <div class="grid grid-cols-7 gap-1.5 mt-1.5" id="sede-weekdays"></div>
-        </div>
-        <div>
-          <label class="admin-label" for="sede-every">Rotación</label>
-          <select id="sede-every" class="admin-input">
-            <option value="1">Todas las semanas</option>
-            <option value="2">Una semana sí y otra no</option>
-          </select>
-        </div>
-        <div id="sede-preview" class="bg-sky-400/5 border border-sky-400/20 rounded-md px-3 py-2.5 text-sm text-sky-200 leading-snug"></div>
-        <button type="submit" id="sede-submit" class="w-full py-2.5 rounded-md bg-sky-500 hover:bg-sky-400 text-jet text-xs tracking-widest uppercase font-bold transition-colors">Guardar traslado</button>
-      </form>
-
-      <div class="border-t border-white/5 pt-4">
-        <p class="admin-label">Traslados programados</p>
-        <div id="sede-list" class="space-y-2 mt-1.5"></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<script>
-(function () {
-  const DIAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-  const DIAS_LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
-  let sedeBarberId = null, sedeState = null;
-  const $ = id => document.getElementById(id);
-  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const parse = v => { const p = v.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
-  const corta = v => parse(v).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' });
-
-  $('sede-weekdays').innerHTML = DIAS.map((d, i) => `
-    <label class="cursor-pointer">
-      <input type="checkbox" value="${i}" class="sr-only peer">
-      <span class="block text-center py-2 rounded-md border border-white/10 text-xs text-smoke/60 peer-checked:bg-sky-500/20 peer-checked:border-sky-400/60 peer-checked:text-sky-200">${d}</span>
-    </label>`).join('');
-
-  function diasMarcados() {
-    return [...document.querySelectorAll('#sede-weekdays input:checked')].map(x => Number(x.value));
-  }
-
-  // Mismas reglas que BarberTransfer.applies_to (servidor): rango, días y rotación.
-  function fechasDelTraslado() {
-    const desde = $('sede-from').value, hasta = $('sede-to').value;
-    if (!desde || !hasta) return null;
-    const a = parse(desde), b = parse(hasta);
-    if (b < a) return [];
-    const dias = diasMarcados(), cada = Number($('sede-every').value);
-    const lunes = d => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
-    const ini = lunes(a), out = [];
-    for (let d = new Date(a); d <= b && out.length < 400; d.setDate(d.getDate() + 1)) {
-      const wd = (d.getDay() + 6) % 7;
-      if (dias.length && dias.length < 7 && !dias.includes(wd)) continue;
-      const semanas = Math.round((lunes(d) - ini) / 604800000);
-      if (cada > 1 && semanas % cada !== 0) continue;
-      out.push(new Date(d));
-    }
-    return out;
-  }
-
-  function pintarVistaPrevia() {
-    const box = $('sede-preview'), fechas = fechasDelTraslado();
-    const dest = $('sede-dest').selectedOptions[0];
-    if (fechas === null) { box.textContent = 'Elige las fechas para ver qué días quedan.'; return; }
-    if (!fechas.length) { box.textContent = 'Con esas fechas y esos días no cae en ningún día. Revisa el rango.'; return; }
-    const muestra = fechas.slice(0, 6).map(d => d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' })).join(' · ');
-    box.innerHTML = `Atenderá en <b>${esc(dest ? dest.textContent : '')}</b> ${fechas.length} día${fechas.length === 1 ? '' : 's'}: ${esc(muestra)}${fechas.length > 6 ? ' …' : ''}. El resto de días sigue en su sede base.`;
-  }
-  ['sede-from', 'sede-to', 'sede-every', 'sede-dest'].forEach(id => $(id).addEventListener('change', pintarVistaPrevia));
-  $('sede-weekdays').addEventListener('change', pintarVistaPrevia);
-
-  function pintar(st) {
-    sedeState = st;
-    const b = st.barber;
-    $('sede-modal-title').textContent = 'Sede de ' + b.name;
-    $('sede-modal-sub').textContent = `Sede base: ${b.sede_label}. Hoy atiende en ${b.sede_today_label}.`;
-
-    const c = $('sede-conflicts');
-    c.classList.toggle('hidden', !st.conflicts.length);
-    if (st.conflicts.length) {
-      c.innerHTML = `<p class="text-xs text-red-200 font-semibold">${st.conflicts.length} cita${st.conflicts.length === 1 ? '' : 's'} quedaron en una sede donde ${esc(b.name)} no va a estar ese día.</p>
-        <p class="text-[0.7rem] text-red-200/70 mt-1 mb-2">No se cancelaron ni se movieron: llama al cliente o pásalas a otro barbero desde Reservas.</p>` +
-        st.conflicts.map(x => `<div class="flex items-center justify-between gap-2 text-xs text-smoke/80 py-1 border-t border-red-400/15">
-          <span class="min-w-0 truncate">${esc(corta(x.date))} ${esc(x.time)} · ${esc(x.client_name)} · ${esc(x.service_name)} <span class="text-red-300">(cita en ${esc(x.sede_label)}, él en ${esc(x.barber_sede_label)})</span></span>
-          <span class="flex-none">${window.phoneLinks ? window.phoneLinks(x.client_phone) : esc(x.client_phone || '')}</span></div>`).join('');
-    }
-
-    $('sede-next').innerHTML = st.next_days.map(d => {
-      const f = parse(d.date);
-      return `<div class="text-center rounded-md border px-1 py-1.5 ${d.away ? 'border-sky-400/50 bg-sky-500/15' : 'border-white/10'}" title="${esc(d.sede_label)}">
-        <div class="text-[0.55rem] uppercase text-smoke/40">${DIAS[(f.getDay() + 6) % 7]} ${f.getDate()}</div>
-        <div class="text-[0.6rem] font-semibold ${d.away ? 'text-sky-200' : 'text-smoke/70'} truncate">${esc(d.sede_label.slice(0, 4))}</div></div>`;
-    }).join('');
-
-    const dest = $('sede-dest'), previo = dest.value;
-    dest.innerHTML = st.sedes.map(x => `<option value="${esc(x.slug)}">${esc(x.nombre)}${x.slug === b.sede ? ' (su sede base: se queda)' : ''}</option>`).join('');
-    const otra = st.sedes.find(x => x.slug !== b.sede);
-    dest.value = st.sedes.some(x => x.slug === previo) ? previo : (otra ? otra.slug : b.sede);
-
-    $('sede-list').innerHTML = st.transfers.length ? st.transfers.map(t => {
-      const dias = t.weekdays.length ? t.weekdays.map(i => DIAS_LARGO[i]).join(', ') : 'todos los días';
-      return `<div class="flex items-start justify-between gap-3 rounded-md border border-white/10 px-3 py-2.5">
-        <div class="min-w-0 text-xs text-smoke/80">
-          <p class="text-white font-semibold">En ${esc(t.sede_label)}</p>
-          <p class="mt-0.5">${esc(corta(t.date_from))} → ${esc(corta(t.date_to))} · ${esc(dias)}${t.every_weeks === 2 ? ' · una semana sí y otra no' : ''}</p>
-          <p class="text-smoke/40 mt-0.5">${t.days_count} día${t.days_count === 1 ? '' : 's'}${t.next_dates.length ? ' · próximo: ' + esc(corta(t.next_dates[0])) : ''}</p>
-        </div>
-        <button type="button" onclick="deleteTransfer(${t.id})" class="flex-none text-[0.65rem] uppercase tracking-wider text-red-300 hover:text-red-200 py-1">Quitar</button></div>`;
-    }).join('') : '<p class="text-xs text-smoke/40">Sin traslados: atiende siempre en su sede base.</p>';
-    pintarVistaPrevia();
-  }
-
-  window.openSedeModal = function (id) {
-    sedeBarberId = id;
-    const hoy = new Date(), fin = new Date(); fin.setDate(fin.getDate() + 6);
-    $('sede-form').reset();
-    $('sede-from').value = iso(hoy); $('sede-to').value = iso(fin);
-    $('sede-from').min = iso(hoy); $('sede-to').min = iso(hoy);
-    $('sede-list').innerHTML = '<p class="text-xs text-smoke/40">Cargando…</p>';
-    $('sede-modal').classList.remove('hidden');
-    fetch(`/api/admin/barbers/${id}/transfers/`).then(r => r.json()).then(pintar)
-      .catch(() => { $('sede-list').innerHTML = '<p class="text-xs text-red-300">No se pudo cargar. Cierra y vuelve a abrir.</p>'; });
-  };
-  window.closeSedeModal = function () {
-    $('sede-modal').classList.add('hidden');
-    sedeBarberId = null;
-    if (typeof loadBarbers === 'function') loadBarbers();
-  };
-  $('sede-modal').addEventListener('click', e => { if (e.target.id === 'sede-modal') closeSedeModal(); });
-
-  $('sede-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    if (!sedeBarberId) return;
-    const btn = $('sede-submit');
-    btn.disabled = true; btn.textContent = 'Guardando…';
-    fetch(`/api/admin/barbers/${sedeBarberId}/transfers/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRF() },
-      body: JSON.stringify({
-        sede: $('sede-dest').value, date_from: $('sede-from').value, date_to: $('sede-to').value,
-        weekdays: diasMarcados(), every_weeks: Number($('sede-every').value),
-      }),
-    }).then(r => r.json().then(d => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => {
-        const box = $('sede-preview');
-        if (!ok) { box.textContent = d.error || 'No se pudo guardar el traslado.'; return; }
-        pintar(d);
-        if (window.showToast) window.showToast(d.conflicts.length ? 'Traslado guardado. Hay citas por revisar.' : 'Traslado guardado', d.conflicts.length ? 'warning' : 'success');
-        $('sede-modal').firstElementChild.scrollTo({ top: 0, behavior: 'smooth' });
-      })
-      .catch(() => { $('sede-preview').textContent = 'Error de conexión. Intenta de nuevo.'; })
-      .finally(() => { btn.disabled = false; btn.textContent = 'Guardar traslado'; });
-  });
-
-  window.deleteTransfer = function (tid) {
-    if (!sedeBarberId) return;
-    fetch(`/api/admin/barbers/${sedeBarberId}/transfers/${tid}/`, { method: 'DELETE', headers: { 'X-CSRFToken': getCSRF() } })
-      .then(r => r.json().then(d => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => {
-        if (!ok) { if (window.showToast) window.showToast(d.error || 'No se pudo quitar', 'error'); return; }
-        pintar(d);
-        if (window.showToast) window.showToast('Traslado quitado: vuelve a su sede base esos días', 'success');
-      });
-  };
-})();
 </script>
 
 <!-- Delete Confirmation Modal -->

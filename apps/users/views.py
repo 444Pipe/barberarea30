@@ -101,9 +101,7 @@ def admin_dashboard_view(request):
     # tablero sumaba las ventas por fecha de cobro y una cita cobrada al día
     # siguiente desaparecía de su día.
     barber_day = None
-    # Barbero de una sede sin caja (Cumaral): no tiene ventas ni comisiones
-    # aquí, así que no se le pinta la tarjeta de "lo que ganaste".
-    if is_barber_only and barber_profile and barber_profile.uses_cashflow:
+    if is_barber_only and barber_profile:
         from apps.analytics.barber_stats import compute_barber_stats
         same_day_last_week = today - datetime.timedelta(days=7)
         # Solo lo que gana el barbero: lo vendido no se le muestra.
@@ -151,8 +149,6 @@ def admin_dashboard_view(request):
         'top_barber_today': top_today['barber__display_name'] if top_today else '—',
         'pending_approvals_count': pending_approvals_count,
         'barber_day': barber_day,
-        # Barbero de sede sin caja: el tablero le muestra solo su agenda del día.
-        'solo_agenda': bool(is_barber_only and barber_profile and not barber_profile.uses_cashflow),
     }
     return render(request, 'admin/dashboard.html', context)
 
@@ -196,7 +192,6 @@ def admin_bookings_view(request):
         'user_name': request.user.get_full_name() or request.user.username,
         'active_section': 'bookings',
         'payment_methods': payment_methods,
-        'sedes': _sedes_en_uso(),
         **_walkin_context(request),
     }
     return render(request, 'admin/bookings.html', context)
@@ -224,29 +219,12 @@ def admin_mis_reservas_view(request):
     return render(request, 'admin/bookings.html', context)
 
 
-def _sedes_en_uso():
-    """Sedes que ya tienen al menos un barbero (para los filtros del panel).
-
-    Con una sola sede en uso el panel no muestra filtros ni etiquetas de sede.
-    """
-    from apps.barbers.models import Barber
-    from apps.barbers.sedes import sedes_json
-    en_uso = set()
-    for b in Barber.objects.prefetch_related('transfers'):
-        en_uso.update(b.sedes_vigentes())
-    return sedes_json(en_uso)
-
-
 @admin_required
 def admin_barbers_view(request):
-    from apps.barbers.sedes import sedes_json
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
         'active_section': 'barbers',
-        # Aquí van TODAS las sedes (no solo las que ya tienen barberos): es
-        # donde se agrega el primero de una sede nueva.
-        'sedes': sedes_json(),
     }
     return render(request, 'admin/barbers.html', context)
 
@@ -701,35 +679,16 @@ def admin_manual_service_view(request):
                             f'Refresca la página y vuelve a seleccionarlo en la lista.'
                         )
                     }, status=400)
-                # El servicio manual es una venta con costos: solo sedes con caja.
-                if not barber.uses_cashflow:
-                    return JsonResponse({
-                        'error': (
-                            f'{barber.display_name} es de la sede {barber.sede_label}, que no '
-                            f'maneja caja en este sistema. Si está trabajando en Restrepo, '
-                            f'programa su traslado en Barberos → Sede.'
-                        )
-                    }, status=400)
             else:
                 # Default histórico: Servicio Manual es de Frank.
-                from apps.barbers.sedes import SEDES_CON_CAJA
-                con_caja = Barber.objects.filter(sede__in=SEDES_CON_CAJA)
-                barber = con_caja.filter(user__first_name__icontains='frank').first()
+                barber = Barber.objects.filter(user__first_name__icontains='frank').first()
                 if not barber:
-                    barber = con_caja.filter(display_name__icontains='frank').first()
+                    barber = Barber.objects.filter(display_name__icontains='frank').first()
                 if not barber:
                     barber = getattr(request.user, 'barber_profile', None)
-                    if barber and not barber.uses_cashflow:
-                        barber = None
 
             # Buscamos o creamos el servicio personalizado
-            # Solo entre los servicios de la sede del barbero: un nombre que también
-            # exista en la carta de otra sede (p. ej. "Cejas" en Cumaral) no se reutiliza.
-            from apps.barbers.sedes import SEDE_PRINCIPAL
-            service = Service.objects.filter(
-                name__iexact=custom_service_name,
-                sede=SEDE_PRINCIPAL,     # el servicio manual es una venta de la sede con caja
-            ).first()
+            service = Service.objects.filter(name__iexact=custom_service_name).first()
             if not service:
                 base_slug = slugify(custom_service_name) or 'servicio-manual'
                 unique_slug = f"{base_slug}-{uuid.uuid4().hex[:6]}"
@@ -814,10 +773,7 @@ def admin_manual_service_view(request):
             traceback.print_exc()
             return JsonResponse({'error': str(e)}, status=400)
 
-    from apps.barbers.sedes import SEDES_CON_CAJA
-    # Los de una sede con caja y los trasladados a una (por base o por traslado).
-    barbers = [b for b in Barber.objects.filter(is_available=True).prefetch_related('transfers')
-               if b.uses_cashflow]
+    barbers = Barber.objects.filter(is_available=True)
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,

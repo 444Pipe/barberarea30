@@ -8,10 +8,6 @@
    El paso que aún no toca queda plegado; al resolver uno la página baja al
    siguiente. Los días sin cupo se marcan "Lleno" (consulta en segundo plano).
 
-   - SEDES (Restrepo / Cumaral): cuando hay barberos activos en más de una,
-     arriba aparece "¿En qué sede te atendemos?" y el paso 1 espera esa
-     respuesta. Barberos, horas y "El primero libre" son solo de esa sede.
-     Con una sola sede en uso no se muestra nada. ?sede=cumaral llega elegida.
    - ?servicio=<id|slug> y ?barbero=<id|nombre> llegan ya elegidos (enlace
      directo de Google / Instagram). El #ancla de los enlaces viejos
      (/booking/#gold-exclusive) también elige el servicio.
@@ -27,6 +23,7 @@
   if (!root) return;
 
   var WHATSAPP = '573112651032';
+  var DIRECCION = 'C.C. Sunrise, Local 114 · Piso 1, Restrepo';
   var STORE_KEY = 'a30.cliente';
   var DAYS_AHEAD = 14;
   var DOW = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -35,7 +32,6 @@
   function $(id) { return document.getElementById(id); }
   var el = {
     layout: $('rsv-layout'),
-    sede: $('rsv-sede'), sedeBox: $('rsv-sede-box'),
     again: $('rsv-again'), againName: $('rsv-again-name'), againWhat: $('rsv-again-what'),
     svcBox: $('rsv-svc-box'), days: $('rsv-days'), slots: $('rsv-slots'), timeNote: $('rsv-time-note'),
     barbers: $('rsv-barbers'), barbersHint: $('rsv-barbers-hint'), data: $('rsv-blk-data'),
@@ -49,7 +45,6 @@
 
   var S = {
     services: [], barbers: [], closedDays: {},
-    sedes: [], sede: null, sedeOpen: true,   // sede elegida (slug); null con varias = falta elegir
     svc: null, svcOpen: true,
     day: null, dayByUser: false, seeking: false,
     time: null, barber: 'any',
@@ -180,16 +175,12 @@
   }
   function loadData() {
     return Promise.all([
-      getJSON('/api/servicios-nativos/?sede=todas'),
-      getJSON('/api/barberos-nativos/?sede=todas').catch(function () { return { barberos: [] }; }),
+      getJSON('/api/servicios-nativos/'),
+      getJSON('/api/barberos-nativos/').catch(function () { return { barberos: [] }; }),
       getJSON('/api/blocked-dates/').catch(function () { return []; })
     ]).then(function (res) {
       S.services = (res[0].servicios || []).map(function (s) { s.price = Number(s.price); return s; });
       S.barbers = res[1].barberos || [];
-      // Sedes con barberos activos. Con una sola queda elegida y no se pregunta.
-      S.sedes = res[1].sedes || [];
-      if (!multiSede()) S.sede = S.sedes.length ? S.sedes[0].slug : (res[1].sede_principal || 'restrepo');
-      else if (S.sede && !sedeBySlug(S.sede)) S.sede = null;
       S.closedDays = {};
       (Array.isArray(res[2]) ? res[2] : []).forEach(function (b) {
         if (!b.start_time) S.closedDays[b.date] = true;   // con horario = día recortado, no cerrado
@@ -197,42 +188,11 @@
     });
   }
 
-  // ─── Sedes ────────────────────────────────────────────────────
-  function multiSede() { return S.sedes.length > 1; }
-  function needSede() { return multiSede() && !S.sede; }
-  function sedeBySlug(slug) {
-    for (var i = 0; i < S.sedes.length; i++) if (S.sedes[i].slug === slug) return S.sedes[i];
-    return null;
-  }
-  // Un barbero atiende en su sede base y en las que tenga un traslado vigente
-  // (`sedes`, lo manda el servidor): uno de Cumaral que va unos días a Restrepo
-  // sale en las dos, y cada día solo tiene horas en la sede donde está.
-  function inSede(b) {
-    if (!S.sede) return true;
-    if (b.sedes && b.sedes.length) return b.sedes.indexOf(S.sede) !== -1;
-    return !b.sede || b.sede === S.sede;
-  }
-  // Cada sede tiene SU carta (Service.sede): en Cumaral no salen Silver, Gold,
-  // Diamond ni dama, y en Restrepo no salen los de Cumaral. Además, un servicio
-  // exclusivo de un barbero de OTRA sede no se ofrece en esta.
-  function servicesForSede() {
-    return S.services.filter(function (s) {
-      if (S.sede && s.sede && s.sede !== S.sede) return false;
-      if (!s.exclusive_barber_id) return true;
-      // La sede del barbero exclusivo la dice el servidor (vale aunque él esté
-      // inactivo): p. ej. los servicios de dama son solo de Restrepo.
-      if (s.exclusive_sede) return !S.sede || s.exclusive_sede === S.sede;
-      var b = barberById(s.exclusive_barber_id);
-      return !b || inSede(b);
-    });
-  }
-
   function barbersFor(svc) {
-    var list = S.barbers.filter(inSede);
     if (svc && svc.exclusive_barber_id) {
-      return list.filter(function (b) { return b.id === svc.exclusive_barber_id; });
+      return S.barbers.filter(function (b) { return b.id === svc.exclusive_barber_id; });
     }
-    return list;
+    return S.barbers;
   }
   function barberById(id) {
     for (var i = 0; i < S.barbers.length; i++) if (S.barbers[i].id === id) return S.barbers[i];
@@ -243,7 +203,7 @@
   function loadDay(svc, date) {
     var key = availKey(svc, date);
     if (S.avail[key]) return S.avail[key].promise;
-    var entry = { status: 'loading', times: {}, listed: [], away: {} };
+    var entry = { status: 'loading', times: {}, listed: [] };
     S.avail[key] = entry;
     if (S.closedDays[date]) {
       entry.status = 'ok';
@@ -260,8 +220,6 @@
         if (res.status !== 'fulfilled') return;
         anyOk = true;
         var b = res.value.b, a = res.value.a;
-        // Ese día atiende en otra sede (traslado): aquí no tiene horas.
-        if (a.away) entry.away[b.id] = a.away_sede_label || 'otra sede';
         if (a.day_off) return;
         (a.slots || []).forEach(function (slot) {
           if (!seen[slot.time]) { seen[slot.time] = true; entry.listed.push(slot.time); }
@@ -325,53 +283,14 @@
   }
 
   // ─── Pintar ───────────────────────────────────────────────────
-  // Tema por sede (static/css/tema_sede.css): Restrepo = elegante (el estilo base),
-  // Cumaral = urbano. Solo se marca <html data-sede>; el CSS hace el resto con un fundido.
-  var ESTILO = { restrepo: 'Estilo clásico', cumaral: 'Estilo urbano' };
-  var TONO = { restrepo: '#06120e', cumaral: '#0b0b0d' };
-  function applyTheme() {
-    var root = document.documentElement, sede = S.sede || '';
-    if (root.dataset.sede === sede) return;
-    root.dataset.sede = sede;
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', TONO[sede] || TONO.restrepo);
-  }
-
   function render() {
-    applyTheme();
-    renderSede(); renderAgain(); renderServices(); renderDays(); renderSlots(); renderBarbers(); renderSummary();
-  }
-
-  // Cada sede tiene su propio logo (lo manda el servidor en `sedes[].logo`).
-  function sedeLogo(s) {
-    return s.logo ? '<img class="rsv-sede-logo" data-sede-logo="' + esc(s.slug) + '" src="' + esc(s.logo) +
-      '" alt="" width="64" height="64" loading="lazy" decoding="async">' : '';
-  }
-
-  function renderSede() {
-    if (!el.sede) return;
-    el.sede.hidden = !multiSede();
-    if (!multiSede()) return;
-    var cur = S.sede ? sedeBySlug(S.sede) : null;
-    if (cur && !S.sedeOpen) {
-      el.sedeBox.innerHTML =
-        '<div class="rsv-picked"><div class="rsv-picked-main">' + sedeLogo(cur) + '<div><b>Sede ' + esc(cur.nombre) + '</b>' +
-        (cur.direccion ? '<small>' + esc(cur.direccion) + '</small>' : '') + '</div></div>' +
-        '<button type="button" class="rsv-link" data-act="sede-change">Cambiar</button></div>';
-      return;
-    }
-    el.sedeBox.innerHTML = '<div class="rsv-sedes" role="group" aria-label="Sedes">' + S.sedes.map(function (s) {
-      return '<button type="button" class="rsv-sede-opt" data-sede="' + esc(s.slug) + '" aria-pressed="' +
-        (S.sede === s.slug) + '">' + sedeLogo(s) + '<span class="rsv-sede-txt"><b>' + esc(s.nombre) + '</b><small>' +
-        esc(s.direccion || 'Meta') + '</small>' + (ESTILO[s.slug] ? '<i>' + ESTILO[s.slug] + '</i>' : '') + '</span></button>';
-    }).join('') + '</div>';
+    renderAgain(); renderServices(); renderDays(); renderSlots(); renderBarbers(); renderSummary();
   }
 
   function againService(r) {
-    if (!r || !r.svcId || S.againDismissed || S.svc || needSede()) return null;
-    var list = servicesForSede();
-    for (var i = 0; i < list.length; i++) {
-      var s = list[i];
+    if (!r || !r.svcId || S.againDismissed || S.svc) return null;
+    for (var i = 0; i < S.services.length; i++) {
+      var s = S.services[i];
       if (s.id === r.svcId && !s.requires_consultation) return s;
     }
     return null;
@@ -381,7 +300,6 @@
     el.again.hidden = !svc;
     if (!svc) return;
     var b = r.barberId !== 'any' ? barberById(r.barberId) : null;
-    if (b && !inSede(b)) b = null;
     el.againName.textContent = firstName(r.name);
     el.againWhat.textContent = svc.name + (b ? ' con ' + b.nombre : '');
   }
@@ -396,7 +314,7 @@
       return;
     }
     var anyConsult = false;
-    var cards = servicesForSede().map(function (s) {
+    var cards = S.services.map(function (s) {
       var c = !!s.requires_consultation; if (c) anyConsult = true;
       return '<button type="button" class="rsv-svc' + (c ? ' is-consult' : tierClass(s.name)) + '" data-svc="' + s.id +
         '" aria-pressed="' + !!(S.svc && S.svc.id === s.id) + '"><span class="rsv-svc-main"><b>' + esc(s.name) +
@@ -495,8 +413,7 @@
       var busy = !!(freeAt && freeAt.indexOf(b.id) === -1);
       var off = !busy && !!(dayFree && !dayFree[b.id]);
       // Textos cortos: en celular cada barbero es una tarjeta angosta.
-      var fuera = off && entry.away && entry.away[b.id];
-      var note = busy ? 'Ocupado a esa hora' : (fuera ? 'En ' + fuera + ' ese día' : (off ? 'Sin cupo este día' : ''));
+      var note = busy ? 'Ocupado a esa hora' : (off ? 'Sin cupo este día' : '');
       var ava = b.avatar ? '<img src="' + esc(b.avatar) + '" alt="" loading="lazy">' : esc(String(b.nombre || '?').charAt(0));
       html += '<button type="button" class="rsv-chip rsv-barber' + (off ? ' is-off' : '') + '" data-barber="' + b.id +
         '" aria-pressed="' + (S.barber === b.id) + '"' + (busy ? ' disabled' : '') + '><span class="rsv-ava" aria-hidden="true">' + ava +
@@ -545,7 +462,6 @@
   window.addEventListener('resize', function () { syncRow(el.barbers); syncRow(el.days); });
 
   function missing() {
-    if (needSede()) return ['sede', 'Elige la sede'];
     if (!S.svc) return ['svc', 'Elige un servicio'];
     if (S.seeking || !S.day) return ['day', 'Buscando horas…'];
     if (!S.time) return ['time', 'Elige la hora'];
@@ -563,7 +479,7 @@
     if (S.svc) parts.push(S.svc.name);
     if (dayTxt) parts.push(dayTxt);
     if (S.time) parts.push(hourLabel(S.time));
-    setVal(el.sumWhat, parts.length ? parts.join(' · ') : (needSede() ? 'Elige la sede' : 'Elige servicio y hora'));
+    setVal(el.sumWhat, parts.length ? parts.join(' · ') : 'Elige servicio y hora');
     setPrice(el.sumPrice, S.svc ? S.svc.price : null, '');
     // Tarjeta del computador: el detalle
     setVal(el.sSvc, S.svc ? S.svc.name : '—');
@@ -587,10 +503,8 @@
     var doneSvc = !!S.svc;
     var doneWhen = !!(S.svc && S.day && !S.seeking && S.time);
     var doneData = doneWhen && !!el.name.value.trim() && phoneDigits().length >= 7;
-    // Con varias sedes, el paso 1 espera a que se elija una (queda plegado).
-    var waitSede = needSede();
-    var active = waitSede ? '' : !doneSvc ? 'svc' : !doneWhen ? 'when' : !doneData ? 'data' : '';
-    setStep('svc', doneSvc, waitSede, active);
+    var active = !doneSvc ? 'svc' : !doneWhen ? 'when' : !doneData ? 'data' : '';
+    setStep('svc', doneSvc, false, active);
     setStep('when', doneWhen, !doneSvc, active);
     setStep('data', doneData, !doneWhen, active);
     setVal(el.vWhen, doneWhen ? dayTxt + ' · ' + hourLabel(S.time) + (b ? ' · ' + b.nombre : '') : '');
@@ -640,24 +554,6 @@
   // ─── Acciones ─────────────────────────────────────────────────
   function openWhatsApp(text) {
     window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
-  }
-
-  // Cambiar de sede cambia barberos y horas: se empieza de nuevo desde el servicio.
-  function selectSede(slug, fromUser) {
-    if (!sedeBySlug(slug)) return;
-    var changed = S.sede !== slug;
-    S.sede = slug; S.sedeOpen = false;
-    if (changed) {
-      seekToken++; prefetchToken++;
-      S.avail = {}; S.barber = 'any'; S.time = null; S.day = null; S.dayByUser = false; S.seeking = false;
-      var svc = S.svc;
-      S.svc = null; S.svcOpen = true;
-      hideErr();
-      // Si el servicio que ya estaba elegido también se ofrece en esta sede, se conserva.
-      if (svc && servicesForSede().indexOf(svc) !== -1) { selectService(svc); return; }
-    }
-    render();
-    if (fromUser && !S.svc) goToStep('svc');
   }
 
   function selectService(svc, fromUser) {
@@ -711,7 +607,7 @@
   }
 
   function focusMissing(key) {
-    var map = { sede: el.sede, svc: el.svcBox, day: el.days, time: el.slots, name: el.name, phone: el.phone, email: el.email };
+    var map = { svc: el.svcBox, day: el.days, time: el.slots, name: el.name, phone: el.phone, email: el.email };
     var target = map[key];
     if (!target) return;
     if (key === 'email') { el.extra.hidden = false; el.more.setAttribute('aria-expanded', 'true'); }
@@ -748,7 +644,6 @@
       notes: el.notes.value.trim(),
       service_id: svc.id,
       barber_id: S.barber === 'any' ? 'any' : S.barber,
-      sede: S.sede || '',              // "El primero libre" reparte solo en esta sede
       date: day,
       time: time,
       privacy_accepted: true,          // tocar Reservar = aceptar (texto bajo el botón)
@@ -766,7 +661,7 @@
         if (res.ok && (res.data.ok || res.data.id)) {
           remember({
             name: payload.client_name, phone: payload.client_phone, email: payload.client_email,
-            svcId: svc.id, barberId: S.barber, sede: res.data.sede || S.sede || ''
+            svcId: svc.id, barberId: S.barber
           });
           showDone(res.data, payload, svc, day, time);
           return;
@@ -785,15 +680,13 @@
   function showDone(data, p, svc, day, time) {
     var who = data.barber_name ? esc(data.barber_name) : '';
     var waText = 'Hola Área 30, tengo una cita de ' + svc.name + ' el ' + dayLong(day).toLowerCase() +
-      ' a las ' + hourLabel(time) + (multiSede() && data.sede_nombre ? ' en la sede ' + data.sede_nombre : '') +
-      ' a nombre de ' + p.client_name + '.';
+      ' a las ' + hourLabel(time) + ' a nombre de ' + p.client_name + '.';
     // "Agregar a mi calendario": Google Calendar con la cita ya escrita (hora de Bogotá)
     var x = hm(time), ini = parseYmd(day);
     ini.setHours(x.h, x.m, 0, 0);
     var fin = new Date(ini.getTime() + (Number(svc.duration_minutes) || 60) * 60000);
     var cf = function (d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00'; };
-    var sedeInfo = sedeBySlug(data.sede || S.sede || '');
-    var lugar = 'Área 30 Barber Club' + (sedeInfo ? ', ' + (sedeInfo.direccion || sedeInfo.nombre) : '');
+    var lugar = 'Área 30 Barber Club, ' + DIRECCION;
     var calUrl = 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
       '&text=' + encodeURIComponent('Área 30 Barber Club · ' + svc.name) +
       '&dates=' + cf(ini) + '/' + cf(fin) + '&ctz=America/Bogota' +
@@ -808,7 +701,6 @@
         '<div><dt>Día</dt><dd>' + esc(dayLong(day)) + '</dd></div>' +
         '<div><dt>Hora</dt><dd>' + hourLabel(time) + '</dd></div>' +
         (who ? '<div><dt>Te atiende</dt><dd>' + who + '</dd></div>' : '') +
-        (multiSede() && data.sede_nombre ? '<div><dt>Sede</dt><dd>' + esc(data.sede_nombre) + '</dd></div>' : '') +
         '<div><dt>Precio</dt><dd>' + money(svc.price) + '</dd></div>' +
       '</dl>' +
       '<p>' + (p.client_email
@@ -862,36 +754,21 @@
   function applyUrl() {
     var params = new URLSearchParams(location.search);
     var hash = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : '';
-    // Sede: la del enlace (?sede=cumaral) o, si no viene, la de la última reserva
-    // de este cliente en este navegador. El barbero del enlace manda sobre ambas.
-    if (multiSede()) {
-      var r = recall();
-      var want = (params.get('sede') || '').toLowerCase() || (r && r.sede) || '';
-      if (sedeBySlug(want)) { S.sede = want; S.sedeOpen = false; }
-    }
     var barbero = params.get('barbero');
     if (barbero) {
       var v = barbero.toLowerCase();
       var b = S.barbers.filter(function (x) { return String(x.id) === v || niceSlug(x.nombre) === v; })[0];
-      if (b) {
-        S.barber = b.id;
-        // La sede del enlace manda si él atiende ahí (base o traslado); si no, su sede base.
-        if (multiSede() && !(S.sede && inSede(b)) && b.sede && sedeBySlug(b.sede)) { S.sede = b.sede; S.sedeOpen = false; }
-      }
+      if (b) S.barber = b.id;
     }
     var svc = findService(params.get('servicio') || hash);
-    // El servicio del enlace ya dice la sede (cada sede tiene su carta), salvo
-    // que el enlace traiga otra sede o un barbero: esos mandan.
-    if (svc && multiSede() && !S.sede && svc.sede && sedeBySlug(svc.sede)) { S.sede = svc.sede; S.sedeOpen = false; }
     // Los servicios a consulta no se abren solos en WhatsApp: el cliente los elige.
-    if (svc && !svc.requires_consultation && !needSede() && servicesForSede().indexOf(svc) !== -1) selectService(svc);
+    if (svc && !svc.requires_consultation) selectService(svc);
   }
 
   // ─── Eventos ──────────────────────────────────────────────────
   root.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-sede],[data-svc],[data-day],[data-time],[data-barber],[data-act]');
+    var t = e.target.closest('[data-svc],[data-day],[data-time],[data-barber],[data-act]');
     if (!t || t.disabled) return;
-    if (t.dataset.sede) { selectSede(t.dataset.sede, true); picked('[data-act="sede-change"]', e); return; }
     if (t.dataset.svc) {
       var id = Number(t.dataset.svc);
       var svc = S.services.filter(function (s) { return s.id === id; })[0];
@@ -903,7 +780,6 @@
     if (t.dataset.barber) { selectBarber(t.dataset.barber); picked('[data-barber="' + t.dataset.barber + '"]', e); return; }
     switch (t.dataset.act) {
       case 'svc-change': S.svcOpen = true; render(); break;
-      case 'sede-change': S.sedeOpen = true; render(); break;
       case 'next-day': seekFirstFreeDay(Math.max(0, dayIndex(S.day)) + 1); break;
       case 'retry': start(); break;
       case 'again': newBooking(); break;
@@ -914,9 +790,9 @@
   root.addEventListener('keydown', function (e) {
     var step = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' }[e.key];
     if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
-    var t = e.target.closest ? e.target.closest('.rsv-slot,.rsv-day,.rsv-barber,.rsv-svc,.rsv-sede-opt') : null;
+    var t = e.target.closest ? e.target.closest('.rsv-slot,.rsv-day,.rsv-barber,.rsv-svc') : null;
     if (!t) return;
-    var cls = ['rsv-slot', 'rsv-day', 'rsv-barber', 'rsv-svc', 'rsv-sede-opt'].filter(function (c) { return t.classList.contains(c); })[0];
+    var cls = ['rsv-slot', 'rsv-day', 'rsv-barber', 'rsv-svc'].filter(function (c) { return t.classList.contains(c); })[0];
     var list = Array.prototype.slice.call(t.parentNode.querySelectorAll('button.' + cls + ':not(:disabled)'));
     var i = list.indexOf(t);
     var next = step === 'first' ? list[0] : step === 'last' ? list[list.length - 1] : list[i + step];

@@ -37,15 +37,7 @@ class HomeView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         # Obtenemos los barberos disponibles y los ordenamos
-        from apps.barbers.sedes import SEDES
-        orden = list(SEDES)
-        barbers = sorted(
-            Barber.objects.filter(is_available=True).order_by('display_order', 'display_name'),
-            key=lambda b: orden.index(b.sede) if b.sede in orden else len(orden),
-        )
-        context['barbers'] = barbers
-        # Con barberos activos en más de una sede, el equipo muestra de dónde es cada uno.
-        context['multi_sede'] = len({b.sede for b in barbers}) > 1
+        context['barbers'] = Barber.objects.filter(is_available=True).order_by('display_order', 'display_name')
         return context
 
 def reservar_redirect_view(request):
@@ -172,25 +164,11 @@ def _create_booking(request, data, *, is_walk_in, force=False):
     any_barber = not barber_id or str(barber_id).lower() == 'any'
 
     if any_barber:
-        # "El primero libre" reparte SOLO entre los barberos de la sede del
-        # servicio: cada sede tiene su carta, así que el servicio elegido ya dice
-        # dónde es la cita. Un cliente de Restrepo nunca termina con un barbero
-        # de Cumaral. Si además llega `sede` y no coincide, se rechaza.
-        from apps.barbers.sedes import sede_nombre, sede_valida
-        sede = service.sede
-        pedida = sede_valida(data.get('sede'))
-        if pedida and pedida != sede:
-            return Response({
-                'error': f'"{service.name}" es de la sede {sede_nombre(sede)}, '
-                         f'no de {sede_nombre(pedida)}. Elige un servicio de esa sede.'
-            }, status=400)
         candidates = Barber.objects.filter(is_available=True).order_by('display_order', 'id')
         if service.exclusive_barber:
             candidates = candidates.filter(id=service.exclusive_barber.id)
             if not candidates.exists():
                 return Response({'error': 'El barbero asignado para este servicio exclusivo no está disponible.'}, status=400)
-        # Solo los que atienden en ESA sede ESE día (sede base o traslado).
-        candidates = [b for b in candidates.prefetch_related('transfers') if b.sede_on(req_d) == sede]
         # "El primero libre": entre los barberos SIN cruces, dentro de su
         # horario y SIN bloqueo, el que tenga MENOS citas ese día, para repartir
         # las reservas web (decisión del dueño, nov-2026; antes se llevaba todo
@@ -211,19 +189,6 @@ def _create_booking(request, data, *, is_walk_in, force=False):
             barber = Barber.objects.get(pk=barber_id, is_available=True)
         except (Barber.DoesNotExist, ValueError, TypeError):
             return Response({'error': 'Barbero no disponible'}, status=400)
-        # Cada sede tiene su carta: el barbero debe atender ese día en la sede
-        # del servicio (su base o un traslado). El walk-in del panel no se
-        # bloquea por esto: registra algo que ya está pasando en el local, y la
-        # cita queda en la sede del servicio.
-        donde = barber.sede_on(req_d)
-        if not is_walk_in and service.sede != donde:
-            from apps.barbers.sedes import sede_nombre as _sn
-            return Response({
-                'ok': False,
-                'error': f'{barber.display_name} atiende en la sede {_sn(donde)} ese día y '
-                         f'"{service.name}" es de la sede {service.sede_label}. '
-                         'Elige otro día u otro barbero.'
-            }, status=409)
         if service.exclusive_barber and service.exclusive_barber.id != barber.id:
             return Response({'error': 'Este servicio exclusivo solo puede ser realizado por otro barbero.'}, status=400)
 
@@ -261,7 +226,6 @@ def _create_booking(request, data, *, is_walk_in, force=False):
             service=service,
             price=service.price,
             duration_minutes=barber.effective_duration_minutes(service),
-            sede=service.sede,     # la sede de la cita es la de su servicio
         )
 
         # Si se agendó forzando sobre un bloqueo de inactividad, dejar constancia.
@@ -301,8 +265,6 @@ def _create_booking(request, data, *, is_walk_in, force=False):
         'id': booking.id,
         'barber_assigned': barber.id,
         'barber_name': barber.display_name,
-        'sede': booking.sede,
-        'sede_nombre': booking.sede_label,
         'message': 'Reserva creada exitosamente'
     }, status=201)
 
@@ -503,7 +465,6 @@ def admin_my_agenda_view(request):
     from datetime import datetime as _dt, timedelta as _td
     from apps.barbers.access import BarberAccessError, resolve_target_barber
     from .holidays import holiday_name
-    from apps.barbers.sedes import sede_nombre as _sede_nombre
 
     try:
         barber, is_admin, barbers = resolve_target_barber(request)
@@ -564,7 +525,6 @@ def admin_my_agenda_view(request):
     cur = start
     while cur <= end:
         window = barber.day_window(cur, work_hours)
-        day_sede = barber.sede_on(cur)
         day_blocks = sorted(blocks_by_day.get(cur, []), key=lambda u: u.start_time)
         block_ranges = [
             (_dt.combine(cur, u.start_time), _dt.combine(cur, u.end_time))
@@ -591,8 +551,7 @@ def admin_my_agenda_view(request):
             estimate = None
             if earned is not None:
                 totals['earned'] += int(earned)
-            elif active and bk.uses_cashflow:
-                # Cita de una sede sin caja (Cumaral): no hay comisión que estimar.
+            elif active:
                 estimate = int((Decimal(bk.price or 0) * pct).quantize(Decimal('1')))
                 totals['to_earn'] += estimate
             items.append({
@@ -611,12 +570,6 @@ def admin_my_agenda_view(request):
                 'notes': bk.notes,
                 'is_walk_in': bk.is_walk_in,
                 'completed_at': bk.completed_at.isoformat() if bk.completed_at else None,
-                'sede': bk.sede,
-                'sede_label': bk.sede_label,
-                'uses_cashflow': bk.uses_cashflow,
-                # Cita activa en una sede donde el barbero NO está ese día
-                # (se le programó un traslado después): hay que llamar al cliente.
-                'off_sede': active and bool(bk.sede) and bk.sede != day_sede,
                 # Cita activa que cae dentro de un bloqueo del barbero.
                 'in_block': active and any(
                     s < bk_end and e > bk_start for s, e in block_ranges
@@ -628,10 +581,6 @@ def admin_my_agenda_view(request):
             'date': cur.strftime('%Y-%m-%d'),
             'weekday': cur.weekday(),
             'is_today': cur == today,
-            # Dónde atiende ese día (su sede base o un traslado).
-            'sede': day_sede,
-            'sede_label': _sede_nombre(day_sede),
-            'away': day_sede != barber.sede,
             'holiday': holiday_name(cur),
             'window': {
                 'start': hhmm(window['start']),
@@ -672,13 +621,6 @@ def admin_my_agenda_view(request):
             'color': barber.color_tag,
             'only_custom_hours': barber.only_custom_hours,
             'is_me': barber.user_id == request.user.id,
-            'sede': barber.sede,
-            'sede_label': barber.sede_label,
-            # False = barbero que nunca ha estado en una sede con caja: la
-            # agenda no muestra "Ganaste / Ganas".
-            'uses_cashflow': barber.uses_cashflow,
-            # True si en el rango atiende algún día fuera de su sede base.
-            'has_transfers': any(d['away'] for d in days),
         },
         'can_pick_barber': is_admin,
         # Quien puede abrir/cerrar horarios ve el botón "Horario" en la agenda.
@@ -712,12 +654,6 @@ def admin_bookings_list_view(request):
     barber_id = request.query_params.get('barber')
     if barber_id:
         queryset = queryset.filter(barber_id=barber_id)
-        has_filters = True
-
-    from apps.barbers.sedes import sede_valida
-    sede = sede_valida(request.query_params.get('sede'))
-    if sede:
-        queryset = queryset.filter(sede=sede)     # la sede de la CITA
         has_filters = True
 
     status_filter = request.query_params.get('status')
@@ -847,20 +783,6 @@ def admin_booking_detail_view(request, booking_id):
         changed_slot = is_operational_or_super and any(
             k in data for k in ('date', 'time', 'barber', 'service')
         )
-        # La sede de la cita es la de su SERVICIO (cada sede tiene su carta):
-        # si cambia el servicio, se recalcula. El barbero no la cambia: puede
-        # estar trasladado. Una cita ya cobrada no se pasa a otra sede.
-        if is_operational_or_super and 'service' in data and booking.service_id:
-            new_service = Service.objects.filter(pk=booking.service_id).first()
-            if new_service and new_service.sede != booking.sede:
-                from apps.cashflow.models import Sale as _Sale
-                if _Sale.objects.filter(booking=booking).exists():
-                    return Response({
-                        'error': f'Esta cita ya tiene un cobro en la sede {booking.sede_label}: '
-                                 f'no se puede pasar a un servicio de {new_service.sede_label}.'
-                    }, status=400)
-                booking.sede = new_service.sede
-
         # Recalcular duración efectiva si cambió barbero o servicio (Frank → 2h).
         if changed_slot and booking.barber:
             new_eff = booking.barber.effective_duration_minutes(booking.service)
@@ -912,67 +834,6 @@ def admin_booking_detail_view(request, booking_id):
             return Response({'error': 'Solo los super administradores pueden eliminar reservas permanentemente.'}, status=403)
         booking.delete()
         return Response({'ok': True}, status=204)
-
-@api_view(['POST'])
-@permission_classes([IsBarberOrAbove])
-def admin_attend_booking_view(request, booking_id):
-    """POST /api/admin/bookings/{id}/attend/ — cerrar una cita SIN pasar por caja.
-
-    Solo para citas de una sede sin caja (Cumaral): es solo agenda, así que la
-    cita queda 'completed' sin crear venta, comisión, sello ni movimiento de
-    caja. Las de Restrepo se siguen cerrando con el cobro (/api/admin/checkout/).
-    Puede hacerlo el barbero dueño de la cita o cualquier admin.
-    """
-    try:
-        booking = Booking.objects.select_related('barber', 'service').get(pk=booking_id)
-    except Booking.DoesNotExist:
-        return Response({'error': 'Reserva no encontrada'}, status=404)
-
-    profile = getattr(request.user, 'profile', None)
-    if not (profile and profile.is_admin):
-        own = getattr(request.user, 'barber_profile', None)
-        if own is None or booking.barber_id != own.id:
-            return Response({'error': 'Sin permisos'}, status=403)
-
-    if booking.uses_cashflow:
-        return Response({
-            'error': f'Las citas de la sede {booking.sede_label} se cierran cobrándolas en caja.'
-        }, status=400)
-    if booking.status not in ('pending', 'confirmed'):
-        return Response({
-            'error': f'La reserva ya está en estado "{booking.get_status_display()}".'
-        }, status=400)
-
-    booking.status = 'completed'
-    booking.completed_at = timezone.now()
-    if 'notes' in request.data:
-        booking.notes = request.data.get('notes') or ''
-    booking.save()
-    if booking.barber:
-        booking.barber.total_cuts += 1
-        booking.barber.save(update_fields=['total_cuts'])
-
-    try:
-        from apps.analytics.models import log_audit
-        log_audit(
-            user=request.user, action='update', obj=booking,
-            changes={'status': ['activa', 'completed']}, request=request,
-            extra_data={'msg': f'Marcó como atendida la cita de {booking.client_name} '
-                               f'(sede {booking.sede_label}, sin cobro en caja)'},
-        )
-    except Exception:
-        logger.exception('No se pudo registrar la auditoría de la cita atendida')
-
-    # Encuesta de satisfacción: igual que tras un cobro.
-    try:
-        from .emails import send_post_sale_survey_email
-        send_post_sale_survey_email(booking)
-    except Exception:
-        logger.exception('No se pudo enviar la encuesta de la cita atendida')
-
-    serializer = BookingAdminSerializer(booking, context={'request': request})
-    return Response({'ok': True, 'booking': serializer.data})
-
 
 @api_view(['POST'])
 @permission_classes([IsBarberOrAbove])
@@ -1145,10 +1006,6 @@ def admin_bookings_export_csv(request):
     barber_id = request.query_params.get('barber')
     if barber_id:
         bookings = bookings.filter(barber_id=barber_id)
-    from apps.barbers.sedes import sede_valida
-    sede = sede_valida(request.query_params.get('sede'))
-    if sede:
-        bookings = bookings.filter(sede=sede)
     status_filter = request.query_params.get('status')
     if status_filter:
         bookings = bookings.filter(status=status_filter)
@@ -1163,7 +1020,7 @@ def admin_bookings_export_csv(request):
     response['Content-Disposition'] = 'attachment; filename="reservas_area30.csv"'
 
     writer = csv.writer(response)
-    writer.writerow(['ID', 'Cliente', 'Teléfono', 'Email', 'Servicio', 'Barbero', 'Sede',
+    writer.writerow(['ID', 'Cliente', 'Teléfono', 'Email', 'Servicio', 'Barbero',
                      'Fecha', 'Hora', 'Precio', 'Estado', 'Creado'])
 
     for b in bookings:
@@ -1174,7 +1031,6 @@ def admin_bookings_export_csv(request):
             b.client_email,
             b.service.name if b.service else '',
             b.barber.display_name if b.barber else '',
-            b.sede_label,
             b.date.strftime('%Y-%m-%d'),
             b.time.strftime('%I:%M %p'),
             b.price,

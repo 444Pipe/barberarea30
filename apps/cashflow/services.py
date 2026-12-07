@@ -366,11 +366,7 @@ def compute_live_net_income(*, service_revenue, inventory_revenue,
 def get_frank_barber():
     """Único punto de identificación de Frank como barbero."""
     from apps.barbers.models import Barber
-    from apps.barbers.sedes import SEDES_CON_CAJA
-    # Solo en sedes con caja: un "Franklin" de Cumaral jamás recibe el pago diario.
-    return Barber.objects.filter(
-        display_name__icontains='frank', sede__in=SEDES_CON_CAJA
-    ).order_by('id').first()
+    return Barber.objects.filter(display_name__icontains='frank').order_by('id').first()
 
 
 def compute_frank_ledger():
@@ -1268,16 +1264,6 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
         raise ValueError(
             f'La reserva #{booking.id} ya está en estado "{booking.status}" '
             'y no puede procesarse de nuevo.'
-        )
-
-    # CANDADO DE SEDE: la caja, las comisiones y el ROI son solo de las sedes
-    # con caja (hoy Restrepo). Una cita de Cumaral es solo agenda: jamás crea
-    # Sale ni Commission, la llame quien la llame. Se cierra con "Atendida"
-    # (/api/admin/bookings/<id>/attend/).
-    if not booking.uses_cashflow:
-        raise ValueError(
-            f'La reserva #{booking.id} es de la sede {booking.sede_label}, que no '
-            'maneja caja en este sistema. Márcala como atendida en vez de cobrarla.'
         )
 
     with transaction.atomic():

@@ -39,15 +39,10 @@
 .pg-chips::-webkit-scrollbar { display: none; }
 .pg-chip { flex: none; display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 18px; border: 1px solid var(--in-edge); background: transparent; color: rgba(239, 231, 214, 0.72); font: inherit; font-size: 11.5px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; cursor: pointer; white-space: nowrap; transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease; }
 .pg-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--a30-gold)); }
-.pg-chip img { width: 28px; height: 28px; object-fit: contain; }
-.pg-chip img[data-sede-logo="cumaral"] { border-radius: 50%; }
 .pg-chip small { font-size: 10.5px; font-weight: 500; letter-spacing: 0.04em; color: rgba(239, 231, 214, 0.45); font-variant-numeric: tabular-nums; }
 .pg-chip:hover { border-color: rgba(239, 231, 214, 0.4); color: #fff; }
 .pg-chip[aria-pressed="true"] { border-color: var(--a30-gold); background: var(--a30-panel); color: #fff; }
 .pg-chip:focus-visible { outline: 2px solid var(--a30-gold-soft); outline-offset: 2px; }
-/* Selector de sede del catálogo: va encima de los filtros de nivel */
-.pg-sedes { margin-bottom: 14px; }
-@media (min-width: 900px) { .pg-sedes { margin-bottom: 18px; } }
 .pg-count { font-size: 12.5px; color: rgba(239, 231, 214, 0.5); }
 @media (min-width: 900px) {
   .pg-bar { grid-template-columns: 1fr auto; align-items: center; margin-bottom: 36px; }
@@ -108,7 +103,7 @@
 .pg-pro .in-more { margin-top: auto; align-self: flex-start; min-height: 44px; }
 /* En celular la tarjeta es angosta: sin la raya, "Reservar con …" cabe en una línea */
 @media (max-width: 639px) { .pg-pro .in-more { letter-spacing: 0.16em; } .pg-pro .in-more::after { content: none; } }
-/* Barra de filtros vacía (una sola sede, un solo barbero con fotos): no deja hueco */
+/* Barra de filtros vacía (un solo barbero con fotos, un solo nivel): no deja hueco */
 .pg-bar:has(> [hidden]:only-child) { display: none; }
 @media (min-width: 640px) {
   .pg-team { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }

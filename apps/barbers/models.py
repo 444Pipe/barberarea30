@@ -3,7 +3,6 @@ from django.contrib.auth.models import User
 
 from apps.users.models import Barbershop
 from apps.services.models import Service
-from .sedes import SEDE_CHOICES, SEDE_PRINCIPAL, sede_nombre, sede_usa_caja
 
 # Use RawMediaCloudinaryStorage for video uploads to bypass Pillow image validation.
 # Wrapped in try/except so local dev (no cloudinary) falls back gracefully.
@@ -40,14 +39,6 @@ class Barber(models.Model):
         Barbershop, on_delete=models.CASCADE, related_name='barbers'
     )
     display_name = models.CharField(max_length=100)
-    # Sede BASE: donde trabaja normalmente (nov-2026: Restrepo + Cumaral). Los
-    # días que tiene un traslado (`BarberTransfer`) atiende en otra: la sede de
-    # un día concreto la da `sede_on(fecha)`. La sede de una RESERVA se guarda en
-    # la reserva (`Booking.sede`), no se deduce de aquí.
-    sede = models.CharField(
-        max_length=20, choices=SEDE_CHOICES, default=SEDE_PRINCIPAL, db_index=True,
-        help_text='Sede base del barbero (donde trabaja normalmente)',
-    )
     specialties =models.ManyToManyField(Service, blank=True, related_name='specialist_barbers')
     avatar = models.ImageField(upload_to='barbers/', null=True, blank=True)
     phone = models.CharField(max_length=20, blank=True)
@@ -86,65 +77,6 @@ class Barber(models.Model):
 
     def __str__(self):
         return self.display_name
-
-    @property
-    def sede_label(self):
-        return sede_nombre(self.sede)
-
-    # ─── Sede por día (traslados) ────────────────────────────────
-    def _traslados(self):
-        """Traslados del barbero, del más reciente al más viejo (en caché por instancia)."""
-        cache = getattr(self, '_traslados_cache', None)
-        if cache is None:
-            cache = list(self.transfers.all()) if self.pk else []
-            cache.sort(key=lambda t: (t.created_at, t.id), reverse=True)
-            self._traslados_cache = cache
-        return cache
-
-    def transfer_on(self, target_date):
-        """El traslado que manda ese día (el más reciente que lo cubre), o None."""
-        for t in self._traslados():
-            if t.applies_to(target_date):
-                return t
-        return None
-
-    def sede_on(self, target_date):
-        """Sede donde atiende ese día: la del traslado vigente o su sede base."""
-        t = self.transfer_on(target_date)
-        return t.sede if t else self.sede
-
-    def sedes_vigentes(self, desde=None):
-        """Sedes donde atiende de `desde` (hoy) en adelante: la base + los
-        destinos de traslados que aún no terminan. La base va primero."""
-        from django.utils import timezone as _tz
-        desde = desde or _tz.localdate()
-        out = [self.sede]
-        for t in self._traslados():
-            if t.date_to >= desde and t.sede not in out:
-                out.append(t.sede)
-        return out
-
-    @property
-    def sede_today(self):
-        from django.utils import timezone as _tz
-        return self.sede_on(_tz.localdate())
-
-    @property
-    def sede_today_label(self):
-        return sede_nombre(self.sede_today)
-
-    @property
-    def uses_cashflow(self):
-        """¿Este barbero puede tener ventas y comisiones en el sistema?
-
-        Sí si su sede base lleva caja (hoy Restrepo) o si alguna vez se le ha
-        programado un traslado a una sede con caja. Un barbero que solo ha
-        estado en Cumaral es solo agenda. OJO: qué cita se cobra lo decide la
-        sede de la CITA (`Booking.uses_cashflow`), no esto.
-        """
-        if sede_usa_caja(self.sede):
-            return True
-        return any(sede_usa_caja(t.sede) for t in self._traslados())
 
     def get_default_schedule(self):
         """Devuelve horario por defecto (L-V 10–20, Sáb 09–21, Dom 14–19)."""
@@ -339,12 +271,8 @@ class Barber(models.Model):
 
     @property
     def is_frank(self):
-        """Frank tiene comportamiento especial (slots de 2h en cualquier servicio).
-
-        Frank es de la sede con caja (Restrepo): un barbero de Cumaral que se
-        llame parecido (Franklin, Frank…) NO hereda su agenda ni su pago diario.
-        """
-        return 'frank' in (self.display_name or '').lower() and sede_usa_caja(self.sede)
+        """Frank tiene comportamiento especial (slots de 2h en cualquier servicio)."""
+        return 'frank' in (self.display_name or '').lower()
 
     def effective_duration_minutes(self, service):
         """Duración real de una reserva para ESTE barbero ofreciendo `service`.
@@ -408,65 +336,6 @@ class BarberWorkHours(models.Model):
         if not (self.date_from <= target_date <= self.date_to):
             return False
         return not self.weekdays or target_date.weekday() in self.weekdays
-
-
-class BarberTransfer(models.Model):
-    """Traslado: periodo en que un barbero atiende en OTRA sede (dic-2026).
-
-    "Fulano trabaja en Restrepo los sábados y domingos, un finde sí y otro no,
-    del X al Y". No se crea otro perfil: es el mismo barbero, con su agenda, su
-    usuario y su historial; solo cambia dónde atiende esos días.
-
-    - `weekdays`: 0=lunes … 6=domingo. Vacío = todos los días del rango.
-    - `every_weeks`: 1 = todas las semanas; 2 = una sí y otra no, contando
-      desde la semana de `date_from`.
-    - Si dos traslados cubren el mismo día manda el más reciente, así que un
-      traslado a su propia sede base sirve para decir "este finde se queda".
-    """
-    barber = models.ForeignKey(Barber, on_delete=models.CASCADE, related_name='transfers')
-    sede = models.CharField(max_length=20, choices=SEDE_CHOICES, help_text='Sede donde atiende esos días')
-    date_from = models.DateField()
-    date_to = models.DateField()
-    weekdays = models.JSONField(default=list, blank=True)
-    every_weeks = models.PositiveSmallIntegerField(default=1)
-    note = models.CharField(max_length=255, blank=True)
-    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        verbose_name = 'Traslado de sede'
-        verbose_name_plural = 'Traslados de sede'
-        ordering = ['date_from', 'id']
-
-    def __str__(self):
-        return f'{self.barber.display_name} → {self.sede} ({self.date_from} a {self.date_to})'
-
-    @property
-    def sede_label(self):
-        return sede_nombre(self.sede)
-
-    def applies_to(self, target_date):
-        if not (self.date_from <= target_date <= self.date_to):
-            return False
-        if self.weekdays and target_date.weekday() not in self.weekdays:
-            return False
-        if self.every_weeks and self.every_weeks > 1:
-            from datetime import timedelta as _td
-            lunes_ini = self.date_from - _td(days=self.date_from.weekday())
-            lunes = target_date - _td(days=target_date.weekday())
-            if ((lunes - lunes_ini).days // 7) % self.every_weeks != 0:
-                return False
-        return True
-
-    def dates(self):
-        """Fechas concretas a las que aplica (máx. un año)."""
-        from datetime import timedelta as _td
-        out, d = [], self.date_from
-        while d <= self.date_to and len(out) < 366:
-            if self.applies_to(d):
-                out.append(d)
-            d += _td(days=1)
-        return out
 
 
 class BarberUnavailability(models.Model):

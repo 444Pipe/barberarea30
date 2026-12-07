@@ -21,18 +21,13 @@ def clients_list_view(request):
             Q(client_name__icontains=search) | Q(client_phone__icontains=search)
         )
 
-    # Agrupar SOLAMENTE por teléfono.
-    # Las visitas cuentan en cualquier sede, pero "gastado" suma solo las citas
-    # de sedes con caja: los precios de Cumaral no entran en cifras de dinero.
-    from django.db.models import Q
-    from apps.barbers.sedes import q_citas_con_caja
-    con_caja = q_citas_con_caja()
+    # Agrupar SOLAMENTE por teléfono
     clients = (
         queryset
         .values('client_phone')
         .annotate(
             total_visits=Count('id'),
-            total_spent=Sum('price', filter=con_caja),
+            total_spent=Sum('price'),
             last_visit=Max('date'),
         )
         .order_by('-last_visit')
