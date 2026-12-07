@@ -927,8 +927,11 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
       fetch('/api/barbers/')
         .then(r => r.json())
         .then(barbers => {
-          // La opción "Cualquier Barbero Disponible" ya viene del servidor.
+          // La opción "Cualquier Barbero Disponible" ya viene del servidor: se
+          // conserva y se quita lo demás, por si el modal se abrió dos veces
+          // antes de que llegara la respuesta (si no, los barberos se repiten).
           const sel = document.getElementById('walkin-barber');
+          while (sel.options.length > 1) sel.remove(1);
           barbers.forEach(b => {
             sel.innerHTML += `<option value="${b.id}">${esc(b.display_name || b.nombre)}</option>`;
           });

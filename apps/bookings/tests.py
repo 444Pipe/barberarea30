@@ -490,3 +490,81 @@ class PrimeroLibreTests(TestCase):
         self.assertEqual(slots[-1], '13:00')
         self.assertEqual(self._any(t='09:00').status_code, 400)
 
+
+
+@mock.patch('threading.Thread')
+@override_settings(SECURE_SSL_REDIRECT=False)
+class UnaSolaSedeTests(TestCase):
+    """Cumaral no se abrió (dic-2026) y se quitó todo lo de sedes. Lo que no era
+    de sedes y se probaba junto con ellas sigue aquí: sin tope de barberos, Frank,
+    servicios sin cerrar y clientes. Y nada viejo que mande `sede` rompe."""
+
+    def setUp(self):
+        shop = Barbershop.objects.create(name='Área 30 Test')
+
+        def barber(username, name, order):
+            user = User.objects.create_user(username, password='x')
+            UserProfile.objects.create(user=user, role='barber', barbershop=shop)
+            return Barber.objects.create(user=user, barbershop=shop, display_name=name, display_order=order)
+
+        self.frank = barber('frank_u', 'Franko', 0)
+        self.santi = barber('santi_u', 'Santiago', 1)
+        self.admin = User.objects.create_user('socio_u', password='x')
+        UserProfile.objects.create(user=self.admin, role='superadmin', barbershop=shop)
+        self.service = Service.objects.create(
+            name='Silver', slug='silver-us', price=Decimal('30000'), duration_minutes=60,
+        )
+        self.day = _next_working_wednesday()
+
+    def _cita(self, barber, day, t=time(10, 0), phone='3000000000'):
+        return Booking.objects.create(
+            client_name='Ana', client_phone=phone, barber=barber, service=self.service,
+            date=day, time=t, price=self.service.price, status='confirmed', duration_minutes=60,
+        )
+
+    def test_sin_tope_de_barberos(self, _thread):
+        self.client.force_login(self.admin)
+        for n in range(10):
+            r = self.client.post('/api/admin/barbers/', {'display_name': f'Extra {n}'})
+            self.assertEqual(r.status_code, 201, r.content)
+
+    def test_frank_se_reconoce_por_el_nombre(self, _thread):
+        from apps.cashflow.services import get_frank_barber
+        self.assertTrue(self.frank.is_frank)
+        self.assertFalse(self.santi.is_frank)
+        self.assertEqual(get_frank_barber(), self.frank)
+        self.assertEqual(self.frank.effective_duration_minutes(self.service), 120)
+
+    def test_servicios_sin_cerrar_incluye_las_citas_de_ayer(self, _thread):
+        from apps.cashflow.alerts import get_unclosed_bookings
+        ayer = timezone.localdate() - timedelta(days=1)
+        cita = self._cita(self.santi, ayer)
+        self.assertIn(cita.id, [b.id for b in get_unclosed_bookings()])
+
+    def test_clientes_cuenta_visitas_y_gastado(self, _thread):
+        self._cita(self.santi, self.day, time(10, 0), phone='3001112233')
+        self._cita(self.frank, self.day, time(15, 0), phone='3001112233')
+        self.client.force_login(self.admin)
+        fila = self.client.get('/api/admin/clients/').json()[0]
+        self.assertEqual(fila['total_visits'], 2)
+        self.assertEqual(Decimal(str(fila['total_spent'])), Decimal('60000'))
+
+    def test_una_pagina_vieja_que_manda_sede_no_rompe(self, _thread):
+        # Navegador con la página en caché: sigue mandando ?sede= y `sede`.
+        self.assertEqual(set(self.client.get('/api/barberos-nativos/?sede=cumaral').json()), {'barberos'})
+        servicios = self.client.get('/api/servicios-nativos/?sede=cumaral').json()['servicios']
+        self.assertIn(self.service.id, [s['id'] for s in servicios])
+        r = self.client.post('/api/bookings/', {
+            'client_name': 'Carlos', 'client_phone': '300 123 4567', 'service_id': self.service.id,
+            'barber_id': 'any', 'sede': 'cumaral', 'date': self.day.strftime('%Y-%m-%d'),
+            'time': '11:00', 'privacy_accepted': True,
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get('/api/admin/bookings/?sede=cumaral').status_code, 200)
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Pipe', 'sede': 'cumaral'})
+        self.assertEqual(r.status_code, 201, r.content)
+        # Lo de Cumaral ya no existe.
+        bk = Booking.objects.get(client_name='Carlos')
+        self.assertEqual(self.client.post(f'/api/admin/bookings/{bk.id}/attend/').status_code, 404)
+        self.assertEqual(self.client.get(f'/api/admin/barbers/{self.santi.id}/transfers/').status_code, 404)

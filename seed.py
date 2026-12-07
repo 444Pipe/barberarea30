@@ -11,25 +11,57 @@ from apps.services.models import Service
 from apps.barbers.models import Barber
 
 # --- Sin sede Cumaral (dic-2026: la sede no se abrió) ---
-# Las migraciones bookings 0013 / services 0008 / barbers 0019 borran los datos
-# de Cumaral y quitan las columnas `sede` y la tabla de traslados. Si en Railway
-# alguna quedó marcada como aplicada sin correr, se quitan aquí: una columna
-# NOT NULL sin default que el modelo ya no conoce rompería cada INSERT.
-# Va ARRIBA DE TODO porque lo de abajo crea barberos y servicios.
+# bookings 0013 borra los datos de Cumaral; bookings 0014 / services 0008 /
+# barbers 0019 quitan las columnas `sede` y la tabla de traslados. Si en Railway
+# una de esas quedó MARCADA como aplicada sin haber corrido, aquí se termina el
+# trabajo: una columna NOT NULL sin default que el modelo ya no conoce rompería
+# cada INSERT. Solo actúa con la migración registrada (así nunca borra una
+# columna `sede` que alguien vuelva a agregar) y va ARRIBA DE TODO porque lo de
+# abajo crea barberos y servicios. Solo PostgreSQL (producción).
 from django.db import connection as _conn_sede
+
+def _sede_pendiente(cur, tabla, app, migracion):
+    cur.execute("SELECT 1 FROM django_migrations WHERE app = %s AND name = %s", [app, migracion])
+    if cur.fetchone() is None:
+        return False
+    cur.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+        "AND table_name = %s AND column_name = 'sede'", [tabla])
+    return cur.fetchone() is not None
+
 if _conn_sede.vendor == 'postgresql':
+    _pasos = [
+        # Antes de perder la columna: los barberos de Cumaral quedan inactivos
+        # (salvo el trasladado a Restrepo) y sus servicios también.
+        ('barbers_barber', 'barbers', '0019_quitar_sedes',
+         "UPDATE barbers_barber SET is_available = false WHERE sede = 'cumaral' AND id NOT IN ("
+         "SELECT barber_id FROM barbers_barbertransfer WHERE sede = 'restrepo')"),
+        ('services_service', 'services', '0008_remove_service_sede',
+         "UPDATE services_service SET is_active = false WHERE sede = 'cumaral'"),
+        ('bookings_booking', 'bookings', '0014_remove_booking_sede', None),
+    ]
+    for _tabla, _app, _mig, _antes in _pasos:
+        try:
+            with _conn_sede.cursor() as _cur:
+                if not _sede_pendiente(_cur, _tabla, _app, _mig):
+                    continue
+                if _tabla == 'barbers_barber':
+                    _cur.execute("SELECT to_regclass('barbers_barbertransfer')")
+                    if _cur.fetchone()[0] is None:   # sin tabla de traslados: todos
+                        _antes = "UPDATE barbers_barber SET is_available = false WHERE sede = 'cumaral'"
+                if _antes:
+                    _cur.execute(_antes)
+                _cur.execute(f'ALTER TABLE {_tabla} DROP COLUMN sede')
+                print(f"✓ Columna 'sede' quitada de {_tabla} (la migración {_app} {_mig} no había corrido).")
+        except Exception as _e:
+            print(f"⚠ No se pudo terminar la limpieza de sedes en {_tabla}:", _e)
     try:
         with _conn_sede.cursor() as _cur:
-            for _tabla in ('bookings_booking', 'services_service', 'barbers_barber'):
-                _cur.execute(
-                    "SELECT 1 FROM information_schema.columns "
-                    "WHERE table_name = %s AND column_name = 'sede'", [_tabla])
-                if _cur.fetchone():
-                    _cur.execute(f'ALTER TABLE {_tabla} DROP COLUMN IF EXISTS sede')
-                    print(f"✓ Columna 'sede' quitada de {_tabla} (la migración no había corrido).")
-            _cur.execute('DROP TABLE IF EXISTS barbers_barbertransfer')
+            _cur.execute("SELECT 1 FROM django_migrations WHERE app = 'barbers' AND name = '0019_quitar_sedes'")
+            if _cur.fetchone():
+                _cur.execute('DROP TABLE IF EXISTS barbers_barbertransfer')
     except Exception as _e:
-        print("⚠ No se pudo revisar la limpieza de sedes:", _e)
+        print("⚠ No se pudo quitar la tabla de traslados:", _e)
 
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)

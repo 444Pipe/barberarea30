@@ -135,14 +135,12 @@
 
 <script>
 const userRole = "{{ user_role }}";
-let allBarbers = [];
 document.addEventListener('DOMContentLoaded', loadBarbers);
 
 function loadBarbers() {
   fetch('/api/admin/barbers/')
     .then(r => r.json())
     .then(barbers => {
-      allBarbers = barbers;
       renderBarberCards(barbers);
       const wantHours = new URLSearchParams(location.search).get('horario');
       const target = wantHours && barbers.find(x => String(x.id) === wantHours);
