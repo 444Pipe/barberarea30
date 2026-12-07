@@ -67,6 +67,8 @@ collectstatic → migrate → python seed.py → gunicorn
 
 The URL [/init-soporte/](config/urls.py) is a one-shot web endpoint that runs `createsoporte` + `seed_services` from the browser — used to recover access if a deploy goes sideways.
 
+**WhiteNoise ≥ 6.8 (no bajarla).** Con 6.7, cada vez que el video del inicio se servía por partes (`Range` → 206), el recolector de basura de Python disparaba más tarde `request_finished` en medio de otra petición, y con `CONN_MAX_AGE=0` Django le cerraba la conexión: `OperationalError: the connection is closed` en `/api/barbers/<id>/availability/`, `/api/barberos-nativos/` y el panel (abr–dic 2026). Prueba: `VideoPorPartesNoCierraLaConexionTests`. En psycopg 3, "the connection is closed" = la cerró el propio proceso; un corte del servidor dice "the connection is lost".
+
 ## Architecture
 
 ### Apps and their responsibilities

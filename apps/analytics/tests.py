@@ -8,7 +8,7 @@ from datetime import date, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from apps.analytics.barber_stats import compute_barber_stats
@@ -123,3 +123,65 @@ class BarberStatsTests(TestCase):
         self.assertEqual(r.context['barber_day']['earned'], '18.000')
         self.assertNotIn('sold', r.context['barber_day'])
         self.assertEqual(self.client.get('/admin-panel/mis-estadisticas/').status_code, 200)
+
+
+class VideoPorPartesNoCierraLaConexionTests(SimpleTestCase):
+    """Error "the connection is closed" en producción (nov–dic 2026).
+
+    El video del inicio se sirve por partes (Range → 206). WhiteNoise lo envuelve
+    en un `SlicedFile` y Django le cambia el `close` por `response.close` para
+    que gunicorn cierre la respuesta. Con WhiteNoise 6.7 ese `SlicedFile` nunca
+    quedaba marcado como cerrado: el recolector de basura de Python lo limpiaba
+    MÁS TARDE, en medio de otra petición, volvía a llamar `response.close()` y
+    eso disparaba `request_finished` → `close_old_connections()` → con
+    CONN_MAX_AGE=0 Django cerraba la conexión de la petición en curso.
+    """
+
+    def test_el_206_del_video_no_dispara_request_finished_tarde(self):
+        import gc
+        from wsgiref.util import FileWrapper, setup_testing_defaults
+
+        from django.core.handlers.wsgi import WSGIHandler
+        from django.core.signals import request_finished, request_started
+        from django.db import close_old_connections
+
+        avisos = []
+
+        def contar(**kwargs):
+            avisos.append(1)
+
+        # Aislar la prueba: no tocar la conexión real de la base de pruebas.
+        request_started.disconnect(close_old_connections)
+        request_finished.disconnect(close_old_connections)
+        request_finished.connect(contar)
+        gc.disable()
+        try:
+            environ = {}
+            setup_testing_defaults(environ)
+            environ.update({
+                'REQUEST_METHOD': 'GET',
+                'PATH_INFO': '/static/images/videoarea30.mp4',
+                'HTTP_HOST': 'testserver',
+                'HTTP_RANGE': 'bytes=0-99',
+                'wsgi.file_wrapper': FileWrapper,   # como gunicorn
+            })
+            estado = []
+            cuerpo = WSGIHandler()(environ, lambda s, h, *a: estado.append(s))
+            datos = b''.join(cuerpo)
+            cuerpo.close()                           # gunicorn lo cierra una vez
+            del cuerpo
+            self.assertTrue(estado[0].startswith('206'), estado)
+            self.assertEqual(len(datos), 100)
+            self.assertEqual(len(avisos), 1)         # el cierre normal
+
+            gc.collect()                             # "más tarde", en otra petición
+            self.assertEqual(
+                len(avisos), 1,
+                'request_finished se disparó otra vez desde el recolector de '
+                'basura: cerraría la conexión de otra petición a la mitad.',
+            )
+        finally:
+            gc.enable()
+            request_finished.disconnect(contar)
+            request_started.connect(close_old_connections)
+            request_finished.connect(close_old_connections)
