@@ -360,6 +360,28 @@ class ReglasDeComisionTests(TestCase):
                           content_type='application/json')
         self.assertEqual(AuditLog.objects.filter(model_name='Barber').count(), 1)
 
+    def test_solo_los_socios_cambian_el_porcentaje_del_perfil(self):
+        """Tarea 6.3 (Juan, 11-dic-2026): el admin guarda la ficha, pero el %
+        base no cambia; el socio sí lo cambia."""
+        url = f'/api/admin/barbers/{self.frank.id}/'
+        self.client.force_login(self.admin)
+        r = self.client.patch(url, {'commission_percentage': '70', 'phone': '311'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.frank.refresh_from_db()
+        self.assertEqual(self.frank.commission_percentage, Decimal('50.00'))
+        self.assertEqual(self.frank.phone, '311')
+        page = self.client.get('/admin-panel/barbers/').content.decode()
+        self.assertIn('Solo los socios la cambian.', page)
+
+        self.client.force_login(self.socio)
+        r = self.client.patch(url, {'commission_percentage': '55'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.frank.refresh_from_db()
+        self.assertEqual(self.frank.commission_percentage, Decimal('55.00'))
+        page = self.client.get('/admin-panel/barbers/').content.decode()
+        self.assertNotIn('Solo los socios la cambian.', page)
+
     def test_migracion_crea_las_excepciones_de_frank(self):
         from apps.barbers.models import BarberServiceCommission
         mig = import_module('apps.barbers.migrations.0021_frank_60_color_keratina')

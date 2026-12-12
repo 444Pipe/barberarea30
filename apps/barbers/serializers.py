@@ -68,6 +68,17 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         from django.contrib.auth.models import User
 
+        # Solo los socios cambian el % base del perfil (spec 006, tarea 6.3;
+        # Juan, 11-dic-2026). Si escribe otro rol del panel, el valor se
+        # ignora y el resto de la ficha se guarda igual: el modal siempre
+        # manda el campo, aunque el admin no lo pueda tocar.
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if 'commission_percentage' in attrs and user is not None and user.is_authenticated:
+            profile = getattr(user, 'profile', None)
+            if not (profile and profile.is_superadmin):
+                attrs.pop('commission_percentage')
+
         # Sin tope de barberos (dueño, 1-dic-2026).
         if self.instance is None:
             # Validate custom username uniqueness
