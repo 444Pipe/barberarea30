@@ -237,7 +237,17 @@ Reglas globales en [admin.css](static/css/admin.css) (bloque "Estructura respons
 
 ### Sale / Commission auto-calculation
 
-[Sale.save()](apps/cashflow/models.py) recomputes `final_price = base_price + added_value_amount - discount_amount` and `total_paid = final_price + tip_amount` on every save. [Commission.save()](apps/cashflow/models.py) recomputes `basis_amount` from the parent `Sale` based on `discount_assumed_by` (`company` / `barber` / `shared` / `none`) and applies `percentage` from the barber's profile. **Do not set these computed fields manually** — set the inputs, then save.
+[Sale.save()](apps/cashflow/models.py) recomputes `final_price = base_price + added_value_amount - discount_amount` and `total_paid = final_price + tip_amount` on every save. [Commission.save()](apps/cashflow/models.py) recomputes `basis_amount` from the parent `Sale` based on `discount_assumed_by` (`company` / `barber` / `shared` / `none`) and applies `percentage`, which is frozen at checkout (the barber's profile % or a per-service exception, see below). **Do not set these computed fields manually** — set the inputs, then save.
+
+### Comisión por servicio (dic-2026, spec 006)
+
+Un barbero puede ganar otro % en servicios puntuales: Frank gana **60 % en Color y Keratina** (pedido de Cristian, 11-dic-2026); en lo demás, el % de su perfil. Las excepciones viven en `BarberServiceCommission` (barbero + servicio + %, una por pareja) y se configuran en Barberos → modal del barbero → "Comisión por servicio": **solo los socios** las cambian; admin y operativo solo las ven (API `/api/admin/barbers/<id>/commission-rules/`). Todo cambio queda en la bitácora, también el del % del perfil.
+
+- [`resolve_commission_rate()`](apps/cashflow/services.py) es el **único** punto que decide el %: con excepción, `Commission.rate_source='service'`; si no, el del perfil (`'profile'`). La usan el cobro, el "Ganas" de la agenda y los textos de Mis estadísticas, panel del barbero, cobro y servicio manual (`commission_label()` → "50% (60% en Color y Keratina)").
+- Con excepción la comisión va **sobre el total cobrado**: los materiales separados no bajan la base (el egreso de materiales se registra igual). Con el % del perfil sigue la regla de siempre (base = mano de obra).
+- El % se **congela en el cobro**: crear, cambiar o borrar una excepción no toca lo ya cobrado. Cuenta la fecha del cobro, no la de la reserva.
+- El detector de comisiones mal calculadas y "Recalcular pendientes" (`recalculate_unpaid_commissions`, también el comando `fix_unpaid_commissions`) **ignoran** `rate_source='service'`: nunca las bajan al % del perfil.
+- Las de Frank las crea **una sola vez** la migración `barbers 0021` (slugs `color-cabello`/`color` y `keratina`, las que existan), **no** `seed.py`: si un socio borra una, no vuelve. Keratina (spec 002) todavía no existe: cuando exista, un socio agrega "Keratina 60 %" en el modal. `seed.py` solo autocura la tabla y la columna `rate_source`. Pruebas: `ComisionPorServicioTests`, `ReglasDeComisionTests`.
 
 ### Email + background jobs
 

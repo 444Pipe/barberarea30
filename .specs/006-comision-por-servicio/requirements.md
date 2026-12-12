@@ -1,9 +1,9 @@
 # 006 · Comisión por servicio: Frank 60 % en Color y Keratina — Requisitos
 
-- **Estado:** Borrador
+- **Estado:** Implementada en la rama `feat/comision-por-servicio` (11-dic-2026, falta merge). Ver `tasks.md`.
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp de Cristian (socio) del 11-dic-2026, 8:15 p. m., confirmado por Juan. Respuestas de Juan a las preguntas de esta spec, 11-dic-2026.
-- **Preguntas respondidas:** P-1, P-2 y P-3 (Juan, 11-dic-2026). Queda abierta P-4, que tiene un valor por defecto.
+- **Preguntas respondidas:** P-1, P-2 y P-3 (Juan, 11-dic-2026). P-4 sigue abierta: se implementó su propuesta base y falta que Juan la confirme.
 
 ## Contexto
 
@@ -89,4 +89,5 @@ Pantallas y números
 - ~~**P-2 · ¿Desde qué fecha?**~~ **RESPONDIDA** (Juan, 11-dic-2026): "Desde ahorita que se hace el cambio", es decir, desde los cobros posteriores al despliegue.
 - ~~**P-3 · ¿Se suben al 60 % los Color ya cobrados y sin pagar?**~~ **RESPONDIDA** (Juan, 11-dic-2026): "Los ya pagados ya quedan atrás." No se recalcula nada anterior al cambio. *Nota:* si algún día quieren subir al 60 % lo cobrado antes y aún sin pagar, es un comando aparte, de una sola vez.
 - **P-4 · Si una cita de Color o Keratina la atiende otro barbero por excepción, ¿qué porcentaje cobra?** Propuesta por defecto: el de su perfil (la excepción es solo de Frank). Con la spec 002 el sistema ya no deja asignarle esos servicios a otro, así que solo pasaría con citas viejas.
+  - **Propuesta base aplicada** (11-dic-2026, falta confirmación de Juan): la excepción es de cada barbero. Si otro barbero cobra un Color o una Keratina, gana el % de su perfil (prueba `ComisionPorServicioTests.test_otro_barbero_no_cambia`). Si Juan decide otra cosa, basta con agregarle a ese barbero su excepción desde el modal de Barberos.
 - **Para que lo vean los socios (no es pregunta, es la consecuencia de P-1):** en un Color de $200.000 con $60.000 de materiales, al local le quedan $20.000 (hoy, $70.000). Si los materiales pasan del 40 % del total, el local pierde plata en ese servicio (`design.md` §2.E).

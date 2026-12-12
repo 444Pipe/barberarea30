@@ -1,6 +1,6 @@
 # 006 · Comisión por servicio — Diseño
 
-- **Estado:** Borrador
+- **Estado:** Implementada en la rama `feat/comision-por-servicio` (11-dic-2026, falta merge). Lo que cambió al implementar está marcado como **Implementado** en §2.C.
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp de Cristian del 11-dic-2026 (8:15 p. m.) y respuestas de Juan del mismo día. Requisitos en `requirements.md`.
 
@@ -105,6 +105,7 @@ def resolve_commission_rate(barber, service):
 ### C. Cómo nacen las excepciones de Frank
 
 - **Migración de datos única** `barbers 0021_frank_60_color_keratina`: si existe Frank (`display_name` con "frank", el mismo criterio que `get_frank_barber`) y existen servicios con slug `color` o `keratina`, crea sus excepciones al 60 % con `get_or_create`. Corre una sola vez.
+  - **Implementado:** el Color canónico tiene slug **`color-cabello`** (`services 0006` y `seed.py`), no `color`. La migración busca `color-cabello`, `color` y `keratina`, crea solo las que existan y no falla si falta Frank o algún servicio (`ReglasDeComisionTests`).
 - **No va en `seed.py`.** Si fuera ahí, una excepción que un socio borre desde el panel volvería en el siguiente arranque.
 - Keratina la crea `seed.py` (spec 002), que corre **después** de `migrate`. Por eso, si 002 no ha salido o sale en el mismo despliegue, la migración no la encuentra: **un socio agrega "Keratina 60 %" desde el modal** apenas Keratina exista (paso de la lista de despliegue). Si 002 hace su migración opcional `services 0010_create_keratina`, `0021` puede depender de ella y crear las dos.
 - `seed.py` sigue poniendo el perfil de Frank en 50: es compatible, porque la excepción vive en otra tabla.
