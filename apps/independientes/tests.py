@@ -612,5 +612,139 @@ class SoporteIndependientesPaginaTests(EscenarioIndependiente, TestCase):
         self.login(self.camilo)
         self.assertNotIn(self.URL, self.client.get('/admin-panel/').content.decode())
 
+class CrearPerfilIndependienteTests(TestCase):
+    """CA-28: el comando crea el perfil, lo enlaza, oculta al del local, copia
+    solo la ficha pública, no copia franjas, bloqueos ni citas, es idempotente
+    y `--mover-portafolio` pasa galería y reels."""
+
+    def setUp(self):
+        from datetime import time, timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from apps.barbers.models import BarberUnavailability, BarberWorkHours, GalleryImage, Reel
+        from apps.roi.models import Partner
+        from apps.services.models import Service
+        from apps.users.models import Barbershop, UserProfile
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.cristian_admin = User.objects.create_user(
+            'cristian.admin', password='x', is_staff=True, is_superuser=True, email='c@x.co')
+        UserProfile.objects.create(user=self.cristian_admin, role='superadmin', barbershop=self.shop)
+        Partner.objects.create(user=self.cristian_admin, display_name='Cristian', share_percentage=50)
+        self.servicio = Service.objects.create(name='Corte', slug='corte-t', price=Decimal('30000'),
+                                               duration_minutes=60)
+        self.local = Barber.objects.create(
+            user=self.cristian_admin, barbershop=self.shop, display_name='Cristian', bio='Bio pública',
+            color_tag='#123456', display_order=3, commission_percentage=Decimal('50'),
+            schedule={'monday': {'start': '11:00', 'end': '19:00'}}, avatar='barbers/cristian.jpg')
+        self.local.specialties.add(self.servicio)
+        hoy = timezone.localdate()
+        BarberWorkHours.objects.create(barber=self.local, date_from=hoy, date_to=hoy + timedelta(days=7),
+                                       start_time=time(10, 0), end_time=time(12, 0))
+        BarberUnavailability.objects.create(barber=self.local, date=hoy + timedelta(days=2),
+                                            start_time=time(10, 0), end_time=time(11, 0))
+        self.cita = Booking.objects.create(
+            client_name='Cliente viejo', client_phone='3001112222', barber=self.local,
+            service=self.servicio, date=hoy + timedelta(days=3), time=time(10, 0),
+            duration_minutes=60, price=Decimal('30000'), status='confirmed')
+        self.foto = GalleryImage.objects.create(image='gallery/x.jpg', barber=self.local)
+        self.reel = Reel.objects.create(video='reels/x.mp4', barber=self.local)
+
+    def _correr(self, *extra):
+        import io
+        from django.core.management import call_command
+        out = io.StringIO()
+        call_command('crear_perfil_independiente', '--username', 'cristian.barber',
+                     '--nombre-publico', 'cristian.barber', '--misma-persona-que', 'cristian.admin',
+                     *extra, stdout=out)
+        return out.getvalue()
+
+    def test_crea_enlaza_oculta_y_copia_solo_la_ficha(self):
+        from apps.analytics.models import AuditLog
+        from apps.independientes.models import EventoIndependiente
+        salida = self._correr()
+        self.assertIn('Contraseña temporal', salida)
+        user = User.objects.get(username='cristian.barber')
+        self.assertFalse(user.is_staff or user.is_superuser)
+        self.assertEqual(user.email, '')            # P-5: sin correo
+        self.assertEqual(user.profile.role, 'barber')
+        indep = user.barber_profile
+        self.local.refresh_from_db()
+        self.assertTrue(indep.es_independiente)
+        self.assertEqual(indep.misma_persona_id, self.local.pk)
+        self.assertTrue(indep.is_available)
+        self.assertFalse(self.local.is_available)
+        self.assertTrue(indep.only_custom_hours)
+        self.assertEqual((indep.bio, indep.color_tag, indep.display_order, indep.schedule, indep.avatar.name),
+                         ('Bio pública', '#123456', 3, self.local.schedule, 'barbers/cristian.jpg'))
+        self.assertEqual(list(indep.specialties.all()), [self.servicio])
+        # De cero: sin franjas, bloqueos ni citas; las del local siguen con él.
+        self.assertFalse(indep.work_hours.exists())
+        self.assertFalse(indep.unavailabilities.exists())
+        self.assertFalse(Booking.objects.filter(barber=indep).exists())
+        self.cita.refresh_from_db()
+        self.assertEqual(self.cita.barber_id, self.local.pk)
+        # Sin --mover-portafolio el portafolio se queda.
+        self.foto.refresh_from_db()
+        self.assertEqual(self.foto.barber_id, self.local.pk)
+        self.assertEqual(EventoIndependiente.objects.filter(barber=indep, accion='creacion').count(), 1)
+        aviso = AuditLog.objects.filter(model_name='Barber', object_id=self.local.pk).last()
+        self.assertIsNotNone(aviso)
+        self.assertNotIn('cristian.barber', f'{aviso.object_repr} {aviso.extra_data}')
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(salida.split('Contraseña temporal: ')[1].split()[0]))
+
+    def test_idempotente(self):
+        from apps.independientes.models import EventoIndependiente
+        self._correr()
+        indep = Barber.objects.get(user__username='cristian.barber')
+        indep.bio = 'La cambió él'
+        indep.save()
+        Barber.objects.filter(pk=self.local.pk).update(is_available=True)   # alguien lo reactivó
+        salida = self._correr()
+        self.assertNotIn('Contraseña temporal', salida)
+        self.assertEqual(Barber.objects.filter(es_independiente=True).count(), 1)
+        self.assertEqual(User.objects.filter(username='cristian.barber').count(), 1)
+        indep.refresh_from_db()
+        self.local.refresh_from_db()
+        self.assertEqual(indep.bio, 'La cambió él')
+        self.assertFalse(self.local.is_available)
+        self.assertEqual(EventoIndependiente.objects.filter(accion='creacion').count(), 1)
+
+    def test_mover_portafolio(self):
+        salida = self._correr('--mover-portafolio')
+        indep = Barber.objects.get(user__username='cristian.barber')
+        self.foto.refresh_from_db()
+        self.reel.refresh_from_db()
+        self.assertEqual((self.foto.barber_id, self.reel.barber_id), (indep.pk, indep.pk))
+        self.assertIn('1 foto(s) y 1 reel(s)', salida)
+
+    def test_con_correo_opcional(self):
+        self._correr('--email', 'cristian.barber@example.com')
+        self.assertEqual(User.objects.get(username='cristian.barber').email, 'cristian.barber@example.com')
+
+    def test_rechazos(self):
+        import io
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from apps.users.models import UserProfile
+        frank = User.objects.create_user('frank', password='x', is_staff=True)
+        UserProfile.objects.create(user=frank, role='operational_admin', barbershop=self.shop)
+        sin_barbero = User.objects.create_user('sinbarbero', password='x')
+        casos = (
+            ('soporte', 'cristian.admin'),        # nombre reservado
+            ('frank', 'cristian.admin'),          # cuenta de staff
+            ('nuevo', 'sinbarbero'),              # sin barbero del local
+            ('cristian.admin', 'cristian.admin'),  # la misma cuenta
+        )
+        for username, local in casos:
+            with self.assertRaises(CommandError, msg=username):
+                call_command('crear_perfil_independiente', '--username', username,
+                             '--nombre-publico', 'X', '--misma-persona-que', local, stdout=io.StringIO())
+        self.assertFalse(Barber.objects.filter(es_independiente=True).exists())
+        self.local.refresh_from_db()
+        self.assertTrue(self.local.is_available)
+        self.assertFalse(User.objects.filter(username='nuevo').exists())
+        self.assertIsNotNone(sin_barbero)
+
 
 from apps.independientes.escenario_pruebas import HiloEnLinea as _HiloEnLinea  # noqa: E402

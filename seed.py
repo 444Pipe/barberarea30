@@ -645,7 +645,9 @@ except Exception as _e:
 try:
     from apps.barbers.models import Barber as _SchedBarber, SUNDAY_SCHEDULE as _SUNDAY
     _sched_fixed = 0
-    for _b in _SchedBarber.objects.all():
+    # Spec 005 (P-D5c, propuesta base): solo los barberos del local; el perfil
+    # independiente maneja su propio horario.
+    for _b in _SchedBarber.objects.locales():
         _sch = _b.schedule or {}
         if _sch.get('sunday') != _SUNDAY:
             _sch['sunday'] = _SUNDAY.copy()

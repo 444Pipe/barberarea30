@@ -51,6 +51,14 @@ class Command(BaseCommand):
             raise CommandError(f'Usuario no encontrado: {exc}')
         if keep.pk == remove.pk:
             raise CommandError('--keep y --remove son la misma cuenta.')
+        # Spec 005 (CA-30): un perfil independiente nunca se une con otra cuenta:
+        # sus citas, cobros y gastos son privados y pasarían a la otra persona.
+        for cuenta in (keep, remove):
+            barber = getattr(cuenta, 'barber_profile', None)
+            if barber is not None and barber.es_independiente:
+                raise CommandError(
+                    f'{cuenta.username} es un perfil independiente: sus datos son privados '
+                    f'y no se unen con otra cuenta.')
 
         apply = opts['apply']
         self.stdout.write(f'{"APLICANDO" if apply else "SIMULACIÓN (usa --apply)"}: '

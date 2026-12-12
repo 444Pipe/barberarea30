@@ -206,12 +206,13 @@ Se sigue la tabla de `design.md` §3.5.
 
 ## Fase 8 — Seed y comando
 
-- [ ] **T8.1** En `seed.py`:
+- [x] **T8.1** En `seed.py`:
   - el horario dominical (`:612-627`) recorre `locales()` **[base de P-D5c]**;
   - revisar `:190-191` y `:658-685`;
   - no reactivar a CristianLocal.
   - **Verificación:** `SeedNoPisaIndependienteTests` (CA-29). Los socios siguen con `is_superuser=True`.
-- [ ] **T8.2** Crear el comando `crear_perfil_independiente --username --nombre-publico [--email] --misma-persona-que [--mover-portafolio]` (`design.md` §3.2):
+  - Hecho (12-dic): el horario dominical recorre `locales()` (P-D5c, propuesta base). Revisados la limpieza de barberos de prueba (solo borra 'Barbero Prueba'/'Juan Pérez'/'Carlos Estilista') y el bloque de superusuarios (no toca a `cristian.barber`; los socios siguen superusuarios): sin cambios. El seed no reactiva a CristianLocal (no toca `is_available`). Verificación: `SeedNoPisaIndependienteTests` (2 pruebas) y seed sobre una copia migrada de `bookings.db` sin las tablas nuevas: las recrea y termina con código 0.
+- [x] **T8.2** Crear el comando `crear_perfil_independiente --username --nombre-publico [--email] --misma-persona-que [--mover-portafolio]` (`design.md` §3.2):
   - `--email` es opcional: `cristian.barber` va **sin correo** (P-5), y `seed.py` no debe ponerle el de `cristian.admin`;
   - idempotente;
   - copia solo la ficha pública, el horario semanal y `only_custom_hours`;
@@ -219,8 +220,10 @@ Se sigue la tabla de `design.md` §3.5.
   - oculta a CristianLocal;
   - `--mover-portafolio` solo **[si P-D2e = sí]**.
   - **Verificación:** `CrearPerfilIndependienteTests` (CA-28).
-- [ ] **T8.3** `merge_user_accounts` se niega con independientes.
+  - Hecho (12-dic): `apps/independientes/management/commands/crear_perfil_independiente.py`. Al re-correrlo no vuelve a copiar la ficha (respeta lo que él cambió) ni imprime clave; solo revisa el enlace, oculta al del local y muestra al independiente. Rechaza nombres de soporte, cuentas staff/superusuario, otro rol, un barbero del local con historial y un segundo perfil para el mismo barbero del local. `--mover-portafolio` aplicado como propuesta base de P-D2e (es opcional en el comando). Verificación: `CrearPerfilIndependienteTests` (5 pruebas).
+- [x] **T8.3** `merge_user_accounts` se niega con independientes.
   - **Verificación:** `PerfilIndependienteTests.test_merge_rechaza_indep` (CA-30).
+  - Hecho (12-dic): `merge_user_accounts` aborta si cualquiera de las dos cuentas es de un independiente. Prueba: `PerfilIndependienteTests.test_merge_rechaza_indep`.
 
 ## Fase 9 — Riesgos actuales de `cristian.admin` (`design.md` §8)
 

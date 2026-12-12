@@ -178,6 +178,40 @@ class SeedNoPisaIndependienteTests(TestCase):
         self.assertEqual(admin.email, 'cristiangome930@gmail.com')
         self.assertEqual(otro.email, '')
 
+    def test_seed_no_toca_al_independiente_ni_reactiva_al_del_local(self):
+        """CA-29: con el escenario completo, el seed deja al independiente como
+        estaba (incluido su domingo), no reactiva a CristianLocal y los socios
+        siguen siendo superusuarios de Django (D9)."""
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        esc = EscenarioIndependiente()
+        esc.armar_escenario()
+        domingo_propio = {'start': '09:00', 'end': '12:00'}
+        esc.indep.schedule = {**(esc.indep.schedule or {}), 'sunday': domingo_propio}
+        esc.indep.only_custom_hours = True
+        esc.indep.save()
+        campos = ('display_name', 'is_available', 'display_order', 'only_custom_hours',
+                  'es_independiente', 'misma_persona_id', 'user_id', 'schedule', 'commission_percentage')
+        antes = {c: getattr(esc.indep, c) for c in campos}
+        cuenta_antes = (esc.indep_user.email, esc.indep_user.is_staff, esc.indep_user.is_superuser,
+                        esc.indep_user.is_active, esc.indep_user.profile.role)
+
+        correr_seed()
+
+        esc.indep.refresh_from_db()
+        esc.indep_user.refresh_from_db()
+        esc.cristian_local.refresh_from_db()
+        self.assertEqual({c: getattr(esc.indep, c) for c in campos}, antes)
+        self.assertEqual(esc.indep.schedule['sunday'], domingo_propio)
+        self.assertEqual((esc.indep_user.email, esc.indep_user.is_staff, esc.indep_user.is_superuser,
+                          esc.indep_user.is_active, esc.indep_user.profile.role), cuenta_antes)
+        self.assertFalse(esc.cristian_local.is_available)
+        for socio in ('camilorf', 'cristian.admin'):
+            self.assertTrue(User.objects.get(username=socio).is_superuser, socio)
+        # Y el del local sí recibe el domingo canónico.
+        from apps.barbers.models import SUNDAY_SCHEDULE
+        esc.frank.refresh_from_db()
+        self.assertEqual(esc.frank.schedule['sunday'], SUNDAY_SCHEDULE)
+
 
 from django.test import override_settings  # noqa: E402
 
@@ -242,3 +276,15 @@ class PerfilIndependienteTests(TestCase):
         u = User.objects.get(username='cristian.admin')
         self.assertTrue(u.is_superuser)
         self.assertEqual(u.profile.role, 'superadmin')
+
+    def test_merge_rechaza_indep(self):
+        """CA-30: merge_user_accounts nunca une un perfil independiente."""
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        for keep, remove in (('cristian.admin', 'cristian.barber'), ('cristian.barber', 'santiago')):
+            with self.assertRaises(CommandError):
+                call_command('merge_user_accounts', '--keep', keep, '--remove', remove, '--apply',
+                             stdout=__import__('io').StringIO())
+        self.assertTrue(User.objects.filter(username='cristian.barber').exists())
+        self.assertTrue(User.objects.filter(username='santiago').exists())
+
