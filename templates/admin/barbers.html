@@ -63,6 +63,31 @@
           <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input" placeholder="40" value="40">
         </div>
       </div>
+
+      <!-- Comisión por servicio (spec 006): solo al editar. Socios editan;
+           admin la ve. Se guarda al tocar Agregar / Quitar, no con "Guardar". -->
+      <div id="svc-commission-section" class="hidden border-t border-white/5 pt-4 space-y-3">
+        <div>
+          <p class="text-[0.65rem] text-gold/70 uppercase tracking-widest font-semibold">Comisión por servicio</p>
+          <p class="text-[0.65rem] text-smoke/45 mt-1 leading-relaxed">Va sobre el total cobrado; los materiales no bajan la base. Aplica a los cobros desde que se guarda: lo ya cobrado no cambia.</p>
+        </div>
+        <ul id="svc-commission-list" class="space-y-2" aria-live="polite"></ul>
+        <div id="svc-commission-add" class="hidden">
+          <label class="admin-label" for="svc-commission-service">Agregar o cambiar</label>
+          <div class="flex flex-wrap gap-2">
+            <select id="svc-commission-service" class="admin-input flex-1 min-w-[10rem] min-h-[44px]">
+              <option value="">Elige un servicio…</option>
+            </select>
+            <div class="relative w-24 shrink-0">
+              <input type="number" id="svc-commission-pct" min="0" max="100" step="1" inputmode="decimal" placeholder="60" aria-label="Porcentaje de comisión" class="admin-input min-h-[44px] pr-7">
+              <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-smoke/40 pointer-events-none" aria-hidden="true">%</span>
+            </div>
+            <button type="button" id="svc-commission-add-btn" onclick="addServiceCommission()" class="min-h-[44px] px-4 grow sm:grow-0 rounded-md bg-jet-lighter border border-gold/30 text-gold text-xs tracking-widest uppercase font-bold hover:bg-gold/10 transition-colors disabled:opacity-50">Agregar</button>
+          </div>
+          <p class="text-[0.6rem] text-smoke/30 mt-1">Se guarda al tocar Agregar. Si el servicio ya tiene excepción, se cambia.</p>
+        </div>
+        <p id="svc-commission-readonly" class="hidden text-[0.6rem] text-smoke/35">Solo los socios cambian estas excepciones.</p>
+      </div>
       <div>
         <label class="admin-label">Bio / Especialidades</label>
         <textarea name="bio" rows="2" class="admin-input" placeholder="Especialista en fades, degradados..."></textarea>
@@ -175,6 +200,7 @@ function renderBarberCards(barbers) {
             <span class="text-[0.6rem] ${b.is_available ? 'text-emerald-400' : 'text-red-400'}">${b.is_available ? 'Activo' : 'Inactivo'}</span>
             ${b.only_custom_hours ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 uppercase tracking-wider">Horario a elección</span>' : ''}
           </div>
+          ${_svcCommissionBadge(b)}
         </div>
       </div>
       <div class="flex items-center justify-between text-[0.65rem] text-smoke/40 mb-4 border-t border-white/5 pt-3">
@@ -233,6 +259,8 @@ function openAddBarber() {
   document.getElementById('barber-form').reset();
   document.getElementById('barber-form').dataset.mode = 'create';
   document.getElementById('credentials-section').classList.remove('hidden');
+  _svcCommissionBarberId = null;
+  document.getElementById('svc-commission-section').classList.add('hidden');
   resetAvatarPreview();
   document.getElementById('barber-modal').classList.remove('hidden');
 }
@@ -270,6 +298,7 @@ function editBarber(id) {
       } else {
         resetAvatarPreview();
       }
+      loadServiceCommissions(id);
       document.getElementById('barber-modal').classList.remove('hidden');
     });
 }
@@ -334,6 +363,129 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
     btn.disabled = false;
     btn.textContent = 'Guardar';
   });
+});
+
+// ─── Comisión por servicio (spec 006) ─────────────────────────────
+// "En ESTE servicio gana X %" (Frank: 60 % en Color y Keratina). Solo los
+// socios la cambian; el servidor lo vuelve a revisar (403 para los demás).
+const canEditSvcCommission = userRole === 'superadmin';
+let _svcCommissionBarberId = null;
+let _svcCatalog = null;
+
+function _pctTxt(v) {
+  return Number(v).toLocaleString('es-CO', { maximumFractionDigits: 2 }) + '%';
+}
+
+function _svcCommissionBadge(b) {
+  const rules = b.service_commissions || [];
+  if (!rules.length) return '';
+  const groups = {};
+  rules.forEach(r => { (groups[_pctTxt(r.percentage)] = groups[_pctTxt(r.percentage)] || []).push(r.service_name); });
+  const txt = Object.entries(groups).map(([pct, names]) => `${pct} en ${names.join(', ')}`).join(' · ');
+  const title = `Comisión por servicio: ${txt}. En lo demás, ${_pctTxt(b.commission_percentage)}.`;
+  return `<div class="mt-1.5"><span class="inline-block max-w-full break-words text-[0.55rem] leading-snug px-1.5 py-0.5 rounded bg-gold/10 text-gold uppercase tracking-wider" title="${window.esc(title)}">${window.esc(txt)}</span></div>`;
+}
+
+function loadServiceCommissions(barberId) {
+  _svcCommissionBarberId = barberId;
+  document.getElementById('svc-commission-section').classList.remove('hidden');
+  document.getElementById('svc-commission-add').classList.toggle('hidden', !canEditSvcCommission);
+  document.getElementById('svc-commission-readonly').classList.toggle('hidden', canEditSvcCommission);
+  const list = document.getElementById('svc-commission-list');
+  list.innerHTML = '<li class="text-xs text-smoke/30">Cargando…</li>';
+  fetch(`/api/admin/barbers/${barberId}/commission-rules/`)
+    .then(r => r.ok ? r.json() : Promise.reject(r))
+    .then(data => { if (_svcCommissionBarberId === barberId) renderServiceCommissions(data); })
+    .catch(() => { list.innerHTML = '<li class="text-xs text-red-400">No se pudo cargar la comisión por servicio.</li>'; });
+  if (canEditSvcCommission) loadServiceCatalog();
+}
+
+function renderServiceCommissions(data) {
+  const list = document.getElementById('svc-commission-list');
+  if (!data.rules.length) {
+    list.innerHTML = `<li class="text-xs text-smoke/40">Sin excepciones: gana el ${window.esc(_pctTxt(data.profile_percentage))} en todos los servicios.</li>`;
+    return;
+  }
+  list.innerHTML = data.rules.map(r => `
+    <li class="flex items-center gap-3 min-h-[44px] pl-3 pr-1 rounded-md bg-jet border border-white/5">
+      <span class="flex-1 min-w-0 text-sm text-white truncate" title="${window.esc(r.service_name)}">${window.esc(r.service_name)}</span>
+      <span class="shrink-0 text-sm font-bold text-gold tabular-nums">${window.esc(_pctTxt(r.percentage))}</span>
+      ${data.can_edit ? `<button type="button" onclick="deleteServiceCommission(${Number(r.id)}, this)" title="Quitar" aria-label="Quitar la excepción de ${window.esc(r.service_name)}" class="shrink-0 w-11 h-11 flex items-center justify-center rounded-md text-smoke/50 hover:text-red-400 hover:bg-red-400/10 transition-colors disabled:opacity-50">✕</button>` : ''}
+    </li>`).join('');
+  list.insertAdjacentHTML('beforeend',
+    `<li class="text-[0.6rem] text-smoke/35">En los demás servicios: ${window.esc(_pctTxt(data.profile_percentage))} (el del perfil).</li>`);
+}
+
+function loadServiceCatalog() {
+  const sel = document.getElementById('svc-commission-service');
+  const fill = services => {
+    sel.innerHTML = '<option value="">Elige un servicio…</option>' + services
+      .map(s => `<option value="${Number(s.id)}">${window.esc(s.name)}</option>`).join('');
+  };
+  if (_svcCatalog) { fill(_svcCatalog); return; }
+  fetch('/api/services/')
+    .then(r => r.ok ? r.json() : Promise.reject(r))
+    .then(services => {
+      _svcCatalog = services.slice().sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      fill(_svcCatalog);
+    })
+    .catch(() => window.showToast('No se pudo cargar la lista de servicios.', 'error'));
+}
+
+function addServiceCommission() {
+  const sel = document.getElementById('svc-commission-service');
+  const input = document.getElementById('svc-commission-pct');
+  const pct = input.value.trim();
+  if (!sel.value) { window.showToast('Elige un servicio.', 'error'); return; }
+  if (pct === '' || isNaN(Number(pct)) || Number(pct) < 0 || Number(pct) > 100) {
+    window.showToast('El porcentaje tiene que estar entre 0 y 100.', 'error');
+    return;
+  }
+  const btn = document.getElementById('svc-commission-add-btn');
+  const barberId = _svcCommissionBarberId;
+  btn.disabled = true;
+  fetch(`/api/admin/barbers/${barberId}/commission-rules/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRF() },
+    body: JSON.stringify({ service_id: Number(sel.value), percentage: pct }),
+  })
+  .then(r => r.json().then(data => ({ ok: r.ok, data })))
+  .then(({ ok, data }) => {
+    if (!ok) { window.showToast(data.error || data.detail || 'No se pudo guardar la excepción.', 'error'); return; }
+    window.showToast(`${data.service_name}: ${_pctTxt(data.percentage)} guardado.`, 'success');
+    sel.value = '';
+    input.value = '';
+    loadServiceCommissions(barberId);
+    loadBarbers();
+  })
+  .catch(() => window.showToast('Error de conexión.', 'error'))
+  .finally(() => { btn.disabled = false; });
+}
+
+function deleteServiceCommission(ruleId, btn) {
+  if (!confirm('¿Quitar esta excepción? Los cobros siguientes vuelven al porcentaje del perfil; lo ya cobrado no cambia.')) return;
+  const barberId = _svcCommissionBarberId;
+  btn.disabled = true;
+  fetch(`/api/admin/barbers/${barberId}/commission-rules/${ruleId}/`, {
+    method: 'DELETE',
+    headers: { 'X-CSRFToken': getCSRF() },
+  })
+  .then(r => {
+    if (r.status === 204) {
+      window.showToast('Excepción quitada.', 'success');
+      loadServiceCommissions(barberId);
+      loadBarbers();
+      return;
+    }
+    return r.json().then(d => window.showToast(d.error || d.detail || 'No se pudo quitar la excepción.', 'error'));
+  })
+  .catch(() => window.showToast('Error de conexión.', 'error'))
+  .finally(() => { btn.disabled = false; });
+}
+
+// Enter en el % agrega la excepción (no envía el formulario del barbero).
+document.getElementById('svc-commission-pct').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); addServiceCommission(); }
 });
 
 function closeCredentialsModal() {

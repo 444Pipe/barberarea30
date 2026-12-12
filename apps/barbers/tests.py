@@ -229,3 +229,172 @@ class CuentasDeBarberoTests(TestCase):
         self._crear(display_name='Saban B', new_username='sb', new_password='x1')
         self.assertIsNone(reconectar_login('saban30', 'saban'))               # hay dos
         self.assertEqual(Barber.objects.get(display_name='Saban A').user.username, 'sa')
+
+
+class ReglasDeComisionTests(TestCase):
+    """Comisión por servicio (spec 006): la configuran solo los socios.
+
+    Admin y operativo la ven; el barbero ni la ve. Cada cambio queda en la
+    bitácora con el porcentaje anterior y el nuevo, igual que un cambio del %
+    del perfil (antes no dejaba rastro).
+    """
+
+    def setUp(self):
+        from apps.barbers.models import BarberServiceCommission  # noqa: F401
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.socio = self._user('socio_rc', 'superadmin')
+        self.admin = self._user('admin_rc', 'admin')
+        self.operativo = self._user('frank_rc', 'operational_admin')
+        self.barbero_user = self._user('carlos_rc', 'barber')
+        self.frank = Barber.objects.create(
+            user=self.operativo, barbershop=self.shop, display_name='Franko',
+            commission_percentage=Decimal('50.00'),
+        )
+        Barber.objects.create(user=self.barbero_user, barbershop=self.shop,
+                              display_name='Carlos')
+        self.color, _ = Service.objects.update_or_create(
+            slug='color-cabello', defaults={'name': 'Color', 'price': Decimal('0')})
+        self.url = f'/api/admin/barbers/{self.frank.id}/commission-rules/'
+
+    def _user(self, username, role):
+        user = User.objects.create_user(username, password='x')
+        UserProfile.objects.create(user=user, role=role, barbershop=self.shop)
+        return user
+
+    def _post(self, user, **data):
+        self.client.force_login(user)
+        return self.client.post(self.url, data, content_type='application/json')
+
+    def test_el_socio_crea_actualiza_y_borra_con_bitacora(self):
+        from apps.analytics.models import AuditLog
+        from apps.barbers.models import BarberServiceCommission
+
+        r = self._post(self.socio, service_id=self.color.id, percentage=60)
+        self.assertEqual(r.status_code, 201, r.content)
+        rule_id = r.json()['id']
+        self.assertEqual(r.json()['service_name'], 'Color')
+
+        r = self._post(self.socio, service_id=self.color.id, percentage='65')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['id'], rule_id)
+        self.assertEqual(BarberServiceCommission.objects.count(), 1)   # no duplica
+        self.assertEqual(BarberServiceCommission.objects.get().percentage, Decimal('65.00'))
+
+        r = self.client.delete(f'{self.url}{rule_id}/')
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(BarberServiceCommission.objects.exists())
+
+        logs = list(AuditLog.objects.filter(model_name='BarberServiceCommission')
+                    .order_by('created_at', 'id'))
+        self.assertEqual([l.action for l in logs], ['create', 'update', 'delete'])
+        self.assertTrue(all(l.user_id == self.socio.id for l in logs))
+        self.assertEqual(logs[0].changes['percentage'], ['50.00', '60.00'])
+        self.assertEqual(logs[1].changes['percentage'], ['60.00', '65.00'])
+        self.assertEqual(logs[2].changes['percentage'], ['65.00', '50.00'])
+        self.assertEqual(logs[0].changes['barber'], 'Franko')
+        self.assertEqual(logs[0].changes['service'], 'Color')
+        self.assertIn('Color', logs[1].extra_data['msg'])
+
+        # La ficha del barbero trae las excepciones (insignia de la tarjeta).
+        self._post(self.socio, service_id=self.color.id, percentage=60)
+        lista = self.client.get('/api/admin/barbers/').json()
+        frank = next(b for b in lista if b['id'] == self.frank.id)
+        self.assertEqual([(x['service_name'], x['percentage']) for x in frank['service_commissions']],
+                         [('Color', '60.00')])
+
+    def test_solo_los_socios_escriben_y_admin_y_operativo_leen(self):
+        from apps.barbers.models import BarberServiceCommission
+        rule = BarberServiceCommission.objects.create(
+            barber=self.frank, service=self.color, percentage=Decimal('60'))
+        for user in (self.admin, self.operativo, self.barbero_user):
+            r = self._post(user, service_id=self.color.id, percentage=70)
+            self.assertEqual(r.status_code, 403, user.username)
+            r = self.client.delete(f'{self.url}{rule.id}/')
+            self.assertEqual(r.status_code, 403, user.username)
+        rule.refresh_from_db()
+        self.assertEqual(rule.percentage, Decimal('60.00'))
+
+        for user in (self.admin, self.operativo):
+            self.client.force_login(user)
+            r = self.client.get(self.url)
+            self.assertEqual(r.status_code, 200, user.username)
+            self.assertEqual(r.json()['profile_percentage'], 50.0)
+            self.assertEqual(r.json()['rules'][0]['service_name'], 'Color')
+            self.assertFalse(r.json()['can_edit'])
+        self.client.force_login(self.barbero_user)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.client.force_login(self.socio)
+        self.assertTrue(self.client.get(self.url).json()['can_edit'])
+
+    def test_datos_invalidos_dan_400(self):
+        from apps.barbers.models import BarberServiceCommission
+        for pct in (-1, 101, '100.5', 'abc', '', None):
+            r = self._post(self.socio, service_id=self.color.id, percentage=pct)
+            self.assertEqual(r.status_code, 400, pct)
+        r = self._post(self.socio, service_id=999999, percentage=60)
+        self.assertEqual(r.status_code, 400)
+        r = self._post(self.socio, percentage=60)
+        self.assertEqual(r.status_code, 400)
+        self.client.force_login(self.socio)
+        r = self.client.post('/api/admin/barbers/999999/commission-rules/',
+                             {'service_id': self.color.id, 'percentage': 60},
+                             content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(BarberServiceCommission.objects.exists())
+        # Los extremos sí valen.
+        self.assertEqual(self._post(self.socio, service_id=self.color.id, percentage=0).status_code, 201)
+        self.assertEqual(self._post(self.socio, service_id=self.color.id, percentage=100).status_code, 200)
+
+    def test_cambiar_el_porcentaje_del_perfil_queda_en_la_bitacora(self):
+        from apps.analytics.models import AuditLog
+        self.client.force_login(self.socio)
+        url = f'/api/admin/barbers/{self.frank.id}/'
+        r = self.client.patch(url, {'commission_percentage': '55'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        log = AuditLog.objects.get(model_name='Barber', object_id=self.frank.id)
+        self.assertEqual(log.action, 'update')
+        self.assertEqual(log.user_id, self.socio.id)
+        self.assertEqual(log.changes['commission_percentage'], ['50.00', '55.00'])
+        # Guardar la ficha sin cambiar el % no deja otra fila.
+        self.client.patch(url, {'commission_percentage': '55', 'phone': '300'},
+                          content_type='application/json')
+        self.assertEqual(AuditLog.objects.filter(model_name='Barber').count(), 1)
+
+    def test_migracion_crea_las_excepciones_de_frank(self):
+        from apps.barbers.models import BarberServiceCommission
+        mig = import_module('apps.barbers.migrations.0021_frank_60_color_keratina')
+
+        # Sin Keratina (la spec 002 aún no sale): crea solo Color.
+        mig.forwards(global_apps, None)
+        self.assertEqual(
+            list(BarberServiceCommission.objects.values_list('service__slug', 'percentage')),
+            [('color-cabello', Decimal('60.00'))])
+
+        # Con Keratina: la agrega, sin duplicar ni pisar lo que ya existe.
+        keratina = Service.objects.create(name='Keratina', slug='keratina', price=Decimal('0'))
+        BarberServiceCommission.objects.filter(service=self.color).update(percentage=Decimal('55'))
+        mig.forwards(global_apps, None)
+        reglas = dict(BarberServiceCommission.objects.values_list('service_id', 'percentage'))
+        self.assertEqual(reglas, {self.color.id: Decimal('55.00'), keratina.id: Decimal('60.00')})
+        self.assertTrue(all(r.barber_id == self.frank.id
+                            for r in BarberServiceCommission.objects.all()))
+
+    def test_migracion_no_falla_sin_frank(self):
+        from apps.barbers.models import BarberServiceCommission
+        mig = import_module('apps.barbers.migrations.0021_frank_60_color_keratina')
+        Barber.objects.filter(pk=self.frank.pk).update(display_name='Otro')
+        mig.forwards(global_apps, None)
+        self.assertFalse(BarberServiceCommission.objects.exists())
+
+    def test_texto_del_porcentaje(self):
+        from apps.barbers.models import commission_label
+        self.assertEqual(commission_label(Decimal('50.00'), []), '50%')
+        self.assertEqual(
+            commission_label(Decimal('50.00'), [{'service': 'Color', 'percentage': 60},
+                                                {'service': 'Keratina', 'percentage': 60}]),
+            '50% (60% en Color y Keratina)')
+        self.assertEqual(
+            commission_label(40, [{'service': 'A', 'percentage': 62.5},
+                                  {'service': 'B', 'percentage': 45},
+                                  {'service': 'C', 'percentage': 62.5}]),
+            '40% (62,5% en A y C; 45% en B)')

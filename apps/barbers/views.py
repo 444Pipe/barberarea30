@@ -231,7 +231,10 @@ def barber_availability_view(request, barber_id):
 
 class BarberAdminListCreateView(generics.ListCreateAPIView):
     """GET/POST /api/admin/barbers/ — lista con stats y crear barbero."""
-    queryset = Barber.objects.all().prefetch_related('specialties')
+    queryset = Barber.objects.all().prefetch_related(
+        'specialties', 'service_commissions__service',
+        'service_commissions__updated_by', 'service_commissions__created_by',
+    )
     serializer_class = BarberAdminSerializer
     permission_classes = [IsAdminOrAboveWithWriteBatman]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -262,6 +265,27 @@ class BarberAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = BarberAdminSerializer
     permission_classes = [IsAdminOrAboveWithWriteBatman]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def perform_update(self, serializer):
+        # Un cambio del % de comisión del perfil queda en la bitácora (spec 006;
+        # antes no dejaba rastro). Aplica a los cobros siguientes.
+        from apps.analytics.models import log_audit
+        from .models import format_pct
+        before = serializer.instance.commission_percentage
+        barber = serializer.save()
+        after = barber.commission_percentage
+        if before is not None and after is not None and before != after:
+            log_audit(
+                user=self.request.user,
+                action='update',
+                obj=barber,
+                changes={'commission_percentage': [str(before), str(after)]},
+                request=self.request,
+                extra_data={'msg': (
+                    f'Comisión del perfil de {barber.display_name}: '
+                    f'{format_pct(before)}% → {format_pct(after)}%'
+                )},
+            )
 
     def perform_destroy(self, instance):
         # Borrar el perfil no borra su usuario: sin esto la cuenta seguía entrando
@@ -806,6 +830,158 @@ def barber_work_hours_delete(request, barber_id, wh_id):
     """DELETE /api/admin/barbers/{id}/work-hours/{wid}/"""
     wh = get_object_or_404(BarberWorkHours, pk=wh_id, barber_id=barber_id)
     wh.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ─── Comisión por servicio (spec 006) ────────────────────
+# "En ESTE servicio el barbero gana X %" (Frank: 60 % en Color y Keratina). Va
+# sobre el total cobrado y aplica a los cobros desde que se guarda: lo ya
+# cobrado no cambia. Ven: admin, operativo y socios. Cambian: solo socios.
+
+def _commission_rules_payload(barber, request):
+    from .models import BarberServiceCommission
+    from .serializers import BarberServiceCommissionSerializer
+
+    rules = (
+        BarberServiceCommission.objects.filter(barber=barber)
+        .select_related('service', 'updated_by', 'created_by')
+    )
+    profile = getattr(request.user, 'profile', None)
+    return {
+        'barber_id': barber.id,
+        'barber_name': barber.display_name,
+        'profile_percentage': float(barber.commission_percentage),
+        'rules': BarberServiceCommissionSerializer(rules, many=True).data,
+        'can_edit': bool(profile and profile.is_superadmin),
+    }
+
+
+def _pct_txt(value):
+    from .models import format_pct
+    return f'{format_pct(value)}%'
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAdminOrAbove])
+def barber_commission_rules(request, barber_id):
+    """GET/POST /api/admin/barbers/{id}/commission-rules/
+
+    GET → `{profile_percentage, rules: [...], can_edit}`.
+    POST `{service_id, percentage}` (solo socios) → crea o actualiza la
+    excepción de ese servicio (una por barbero y servicio). 400 si el barbero
+    o el servicio no existen o si el % no está entre 0 y 100.
+    """
+    from decimal import Decimal, InvalidOperation
+    from django.db import transaction
+    from apps.analytics.models import log_audit
+    from apps.users.permissions import IsSuperAdmin
+    from .models import BarberServiceCommission
+    from .serializers import BarberServiceCommissionSerializer
+
+    barber = Barber.objects.filter(pk=barber_id).first()
+    if request.method == 'GET':
+        if barber is None:
+            return Response({'error': 'Barbero no encontrado'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(_commission_rules_payload(barber, request))
+
+    if not IsSuperAdmin().has_permission(request, None):
+        return Response({'error': 'Solo los socios pueden cambiar la comisión por servicio.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    if barber is None:
+        return Response({'error': 'El barbero no existe.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        service = Service.objects.get(pk=int(request.data.get('service_id')))
+    except (TypeError, ValueError, Service.DoesNotExist):
+        return Response({'error': 'El servicio no existe.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    raw = request.data.get('percentage')
+    try:
+        pct = Decimal(str(raw).strip().replace(',', '.'))
+    except (InvalidOperation, ValueError):
+        pct = None
+    if raw in (None, '') or pct is None or not pct.is_finite() or pct < 0 or pct > 100:
+        return Response({'error': 'El porcentaje tiene que estar entre 0 y 100.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    pct = pct.quantize(Decimal('0.01'))
+
+    with transaction.atomic():
+        # Serializa dos guardados del mismo barbero (PostgreSQL).
+        Barber.objects.select_for_update().filter(pk=barber.pk).first()
+        rule = BarberServiceCommission.objects.filter(barber=barber, service=service).first()
+        created = rule is None
+        if created:
+            before = barber.commission_percentage
+            rule = BarberServiceCommission.objects.create(
+                barber=barber, service=service, percentage=pct,
+                created_by=request.user, updated_by=request.user,
+            )
+            before_txt = f'{_pct_txt(before)} (perfil)'
+        else:
+            before = rule.percentage
+            rule.percentage = pct
+            rule.updated_by = request.user
+            rule.save(update_fields=['percentage', 'updated_by', 'updated_at'])
+            before_txt = _pct_txt(before)
+        log_audit(
+            user=request.user,
+            action='create' if created else 'update',
+            obj=rule,
+            changes={
+                'barber': barber.display_name,
+                'service': service.name,
+                'percentage': [str(before), str(pct)],
+            },
+            request=request,
+            extra_data={'msg': (
+                f'Comisión de {barber.display_name} en {service.name}: '
+                f'{before_txt} → {_pct_txt(pct)}'
+            )},
+        )
+
+    rule = BarberServiceCommission.objects.select_related(
+        'service', 'updated_by', 'created_by').get(pk=rule.pk)
+    return Response(BarberServiceCommissionSerializer(rule).data,
+                    status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAdminOrAbove])
+def barber_commission_rule_delete(request, barber_id, rule_id):
+    """DELETE /api/admin/barbers/{id}/commission-rules/{rule_id}/ (solo socios).
+
+    Los cobros siguientes vuelven al % del perfil; lo ya cobrado no cambia.
+    """
+    from django.db import transaction
+    from apps.analytics.models import log_audit
+    from apps.users.permissions import IsSuperAdmin
+    from .models import BarberServiceCommission
+
+    if not IsSuperAdmin().has_permission(request, None):
+        return Response({'error': 'Solo los socios pueden cambiar la comisión por servicio.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    rule = get_object_or_404(
+        BarberServiceCommission.objects.select_related('barber', 'service'),
+        pk=rule_id, barber_id=barber_id,
+    )
+    profile_pct = rule.barber.commission_percentage
+    with transaction.atomic():
+        log_audit(
+            user=request.user,
+            action='delete',
+            obj=rule,
+            changes={
+                'barber': rule.barber.display_name,
+                'service': rule.service.name,
+                'percentage': [str(rule.percentage), str(profile_pct)],
+            },
+            request=request,
+            extra_data={'msg': (
+                f'Comisión de {rule.barber.display_name} en {rule.service.name}: '
+                f'{_pct_txt(rule.percentage)} → {_pct_txt(profile_pct)} (vuelve al perfil)'
+            )},
+        )
+        rule.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

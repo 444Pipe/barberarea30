@@ -1,6 +1,23 @@
 from rest_framework import serializers
-from .models import Barber, GalleryImage, Reel
+from .models import Barber, BarberServiceCommission, GalleryImage, Reel
 from apps.services.serializers import ServiceSerializer
+
+
+class BarberServiceCommissionSerializer(serializers.ModelSerializer):
+    """Excepción de comisión por servicio (spec 006), solo lectura. Se cambia
+    por `commission-rules/` (solo socios), nunca desde la ficha del barbero."""
+    service_id = serializers.IntegerField(read_only=True)
+    service_name = serializers.CharField(source='service.name', read_only=True)
+    updated_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BarberServiceCommission
+        fields = ['id', 'service_id', 'service_name', 'percentage', 'updated_by', 'updated_at']
+        read_only_fields = fields
+
+    def get_updated_by(self, obj):
+        user = obj.updated_by or obj.created_by
+        return (user.get_full_name() or user.username) if user else None
 
 
 class BarberListSerializer(serializers.ModelSerializer):
@@ -33,6 +50,9 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Write-only: credenciales personalizadas al crear
     new_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
     new_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    # Excepciones de comisión por servicio (spec 006): solo lectura, para la
+    # insignia de la tarjeta y la sección del modal.
+    service_commissions = BarberServiceCommissionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Barber
@@ -40,6 +60,7 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'bio', 'specialties', 'specialty_ids', 'is_available',
                   'schedule', 'color_tag', 'total_cuts', 'rating', 'commission_percentage', 'created_at',
                   'only_custom_hours',
+                  'service_commissions',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
