@@ -3,6 +3,7 @@
 - **Estado:** Borrador
 - **Fecha:** 2026-12-11
 - **Origen:** corrección de Juan (11-dic-2026) al pedido "el plan para el perfil de Cristian". **Reemplaza por completo** la versión anterior de este spec, que proponía quitarle la contabilidad a `cristian.admin`. Palabras de Juan, resumidas: *"La idea con Cristian es crear OTRO perfil, aparte del que ya tiene, como trabajador independiente. Va a trabajar en Área 30 y recibirá agenda, pero trabaja como independiente. Tendrá su contabilidad individual con respecto a lo que maneja: sus cortes, sus trabajos. No tendrá relación con la contabilidad general de la barbería, y nadie más que él y las personas de soporte podrán ver esos datos."*
+- **Actualización 11-dic-2026:** se incorporaron las respuestas de Juan a las preguntas del spec. Lo respondido está marcado **RESPONDIDA (Juan, 11-dic-2026)** en §5 y §10. En §10 quedan abiertas solo las preguntas que siguen sin decidir.
 
 ---
 
@@ -11,177 +12,264 @@
 Verificado en el código, salvo donde se indique otra cosa:
 
 - **La cuenta de hoy.** Cristian tiene una sola cuenta, `cristian.admin`, con tres papeles:
-  - Superadmin: `UserProfile.role` (`apps/users/models.py:44`).
-  - Socio al 50 % con el puesto y los aportes heredados de Juan David (`seed.py:704-750`).
-  - Barbero con agenda en "horario a elección" (`barbers/0016`).
-  - Su historial de barbero es del **local**: según el docstring de `merge_user_accounts`, 317 comisiones y unas 300 ventas, más bloqueos.
-- **Por qué hoy se unieron dos cuentas.** En oct-2026 se unió su vieja cuenta de barbero `cristiang` a `cristian.admin` con `merge_user_accounts` (`apps/users/management/commands/merge_user_accounts.py:1-25`). Tener dos cuentas daba problemas: historial partido entre dos logins y búsquedas por nombre que agarraban la equivocada.
-- **No hay un nivel de privacidad entre el personal.** Superadmin ve todo el panel, y `camilorf` y `cristian.admin` además son **superusuarios de Django**: `seed.py:678-679` les fuerza `is_superuser=True` en cada arranque. En `/django-admin/` pueden ver todas las `Booking` (`apps/bookings/admin.py:4`) y cambiar la contraseña de cualquier usuario.
-- **"Soporte" hoy se deduce por nombre de usuario.** `SUPPORT_USERNAMES = {'soporte', 'soporte_tecnico'}` (`apps/users/context_processors.py:6`, trabajo sin commitear). Es solo para la insignia: no da ningún permiso distinto al de un socio.
-- **La contabilidad del local tiene un solo punto de entrada.** El único lugar que crea `Sale` y `Commission` es `process_checkout` (`apps/cashflow/services.py:1287,1306`). La caja solo cuenta ventas aprobadas (`services.py:516`).
+  - superadmin, por `UserProfile.role` (`apps/users/models.py:44`);
+  - socio al 50 %, con el puesto y los aportes heredados de Juan David (`seed.py:704-750`);
+  - barbero con agenda en "horario a elección" (`barbers/0016`).
+
+  Su historial de barbero es del **local**: según el docstring de `merge_user_accounts`, 317 comisiones y unas 300 ventas, más bloqueos.
+- **Por qué hoy hay una sola cuenta.** En oct-2026 se unió su vieja cuenta de barbero `cristiang` a `cristian.admin` con `merge_user_accounts` (`apps/users/management/commands/merge_user_accounts.py:1-25`). Tener dos logins del mismo papel partía el historial, y las búsquedas por nombre agarraban la cuenta equivocada.
+- **No hay un nivel de privacidad entre el personal.** El superadmin ve todo el panel. Además, `camilorf` y `cristian.admin` son **superusuarios de Django**: `seed.py:678-679` se lo fuerza en cada arranque. Juan decidió que **lo sigan siendo** (§5, D9).
+- **Hay dos cuentas de soporte en el código:**
+  - `soporte`, que crean `createsoporte` (`apps/users/management/commands/createsoporte.py:12`) y `/init-soporte/` (`config/urls.py:10-27`);
+  - `soporte_tecnico`, que crea `seed.py:663` en cada arranque.
+
+  CLAUDE.md dice que `createsoporte` asegura `soporte_tecnico`, pero el código crea `soporte`. Hoy las dos son `superadmin`, igual que los socios. La insignia que las distingue (`SUPPORT_USERNAMES`) es trabajo sin commitear y no da permisos.
+- **La plata del local tiene una sola puerta.** El único lugar que crea `Sale` y `Commission` es `process_checkout` (`apps/cashflow/services.py:1287,1306`). La caja solo cuenta ventas aprobadas (`services.py:516`).
+- **Quitar barberos de las reservas nuevas ya existe.** `Barber.is_available=False` saca al barbero de la web, de "El primero libre" y del walk-in, porque todos pasan por `bookings/views.py:167,189`. El cobro en caja **no** mira esa bandera (no aparece en `apps/cashflow`).
 
 ## 2. Objetivo
 
-Crear un **perfil nuevo de Cristian como barbero independiente** dentro de Área 30:
+Crear un **perfil nuevo de Cristian como barbero independiente** dentro de Área 30, que cumpla cuatro cosas:
 
-- **Agenda:** recibe citas por todas las vías del local (web, walk-in, horario, disponibilidad, sin doble reserva, recordatorios).
-- **Plata:** **nada** de su trabajo entra a la contabilidad del local.
+- **Agenda:** recibe citas por las vías del local (web, walk-in propio, horario, disponibilidad, sin doble reserva, recordatorios).
+- **Plata:** nada de su trabajo entra a la contabilidad del local. La barbería no recibe comisión ni arriendo.
 - **Contabilidad propia:** lleva la suya, individual.
 - **Privacidad:** esos datos los ven **solo él y soporte**.
 
-La cuenta `cristian.admin` sigue siendo socio y superadmin, con su ROI y su historial intactos.
+La cuenta `cristian.admin` sigue como socio y superadmin, con su ROI y su historial intactos. Su barbero del local termina las citas que ya tenía y no recibe nuevas.
 
 ## 3. Glosario
 
 - **Cuenta principal:** `cristian.admin`, que sigue como socio y superadmin.
-- **Perfil independiente:** la cuenta y el `Barber` nuevos de Cristian como trabajador independiente (§5, decisión D1).
-- **Barbero independiente:** un `Barber` con `es_independiente=True`.
-- **Datos privados:** todo lo que sale del perfil independiente: los cobros (precio, descuento, propina, método), sus gastos, sus resúmenes, y el detalle de sus citas (cliente, teléfono, servicio, notas).
-- **Soporte:** cuenta de soporte técnico, identificada como en el diseño §3.6. **No** equivale a superadmin.
-- **El local:** Área 30 y su personal (Camilo, Frank, admins, barberos).
+- **Perfil independiente / Indep:** la cuenta y el `Barber` nuevos de Cristian, con `es_independiente=True`.
+- **Barber local de Cristian:** el `Barber` que hoy cuelga de `cristian.admin`. Desde el despliegue queda `is_available=False`: termina sus citas ya agendadas y conserva su historial.
+- **Misma silla:** los dos `Barber` de Cristian son una sola persona. Mientras el local tenga citas pendientes, ninguna cita de uno puede cruzarse con una del otro.
+- **Datos privados:** todo lo que sale del perfil independiente:
+  - sus cobros (precio, descuento, propina, método);
+  - sus gastos y sus resúmenes;
+  - el detalle de sus citas (cliente, teléfono, servicio, notas).
+- **Soporte:** las cuentas de `settings.SOPORTE_USERNAMES`. Hoy es `soporte` (AF Web Estudio: Juan o Felipe). **No** equivale a superadmin (diseño §3.6).
+- **El local:** Área 30 y su personal: Camilo, Frank, admins, barberos y `cristian.admin`.
 
-## 4. Requisitos firmes (de Juan)
+## 4. Requisitos firmes
 
 - **RF-1.** Un perfil **nuevo** de Cristian como barbero independiente, separado de `cristian.admin`. Esa cuenta sigue siendo socio y superadmin con su ROI intacto.
-- **RF-2.** El perfil independiente recibe agenda como cualquier barbero: `/reservar/`, walk-in, horario, disponibilidad, sin doble reserva, recordatorios.
-- **RF-3.** Sus cortes y trabajos **no** entran a la contabilidad del local. Eso excluye:
+- **RF-2.** El perfil independiente recibe agenda como cualquier barbero: `/reservar/`, walk-in a su nombre, horario, disponibilidad, sin doble reserva y recordatorios.
+- **RF-3.** Sus cortes y trabajos **no** entran a la contabilidad del local, y la barbería no recibe comisión, arriendo ni porcentaje (Juan, 11-dic-2026). Quedan fuera:
   - caja, cierre diario, comisiones, vales y liquidaciones;
   - `compute_outflows` y `compute_cash_box`;
   - ROI, reportes y estadísticas del local.
 
-  El invariante `Σ compute_outflows(source=X) == compute_cash_box()[X_out]` se sigue cumpliendo para el local.
+  El invariante `Σ compute_outflows(source=X) == compute_cash_box()[X_out]` se sigue cumpliendo.
 - **RF-4.** Tiene su **propia** contabilidad individual:
-  - lo que cobra por cada corte o trabajo, con propina y método de pago;
-  - sus gastos;
+  - cobro por cita, con el precio del catálogo del local, un descuento opcional, propina y método de pago;
+  - gastos;
   - resúmenes por día y por mes;
-  - exportación (justificado en el diseño §3.4).
-- **RF-5.** Privacidad: los datos privados los ven **solo** Cristian, desde su perfil independiente, y soporte. **No** los ven Camilo, Frank, otros superadmins ni admins, por ningún camino: panel, `/api/admin/…`, estadísticas, exportaciones, bitácora, correos ni `/django-admin/`.
+  - exportación.
+- **RF-5.** Privacidad: los datos privados los ven **solo** Cristian, desde su perfil independiente, y soporte. No los ve nadie más por ningún camino: panel, `/api/admin/…`, estadísticas, exportaciones, bitácora, correos ni `/django-admin/`.
+  - "Nadie más" incluye a Camilo y a `cristian.admin`, aunque sigan siendo superusuarios de Django.
+  - "Camilo verá todo, menos el perfil independiente de Cristian y sus ingresos como barbero independiente" (Juan).
+- **RF-6.** *(Juan, 11-dic-2026)* **Empieza desde ya**, en cuanto se despliegue, y **de cero**:
+  - las citas ya agendadas se quedan en el `Barber` local de Cristian;
+  - el `Barber` local deja de recibir reservas nuevas por cualquier vía;
+  - sus citas ya agendadas se siguen cobrando en la caja del local, con comisión normal.
+- **RF-7.** **Misma silla.** Mientras convivan los dos `Barber` de Cristian, la disponibilidad y la validación de cruces de cada uno consideran las citas activas del otro. A Cristian no se le puede doblar la agenda.
+- **RF-8.** *(Juan, 11-dic-2026)* Solo pueden crear, reagendar o cancelar citas del perfil independiente:
+  - él mismo;
+  - soporte;
+  - el cliente, por la web y por su enlace "Tu reserva".
 
-## 5. Decisiones: lo que se recomienda
+  Frank, Camilo, `cristian.admin`, los admins y los demás barberos **no**.
 
-Cada decisión queda abierta en §10. El detalle y la evidencia están en `design.md`.
+## 5. Decisiones
 
-| # | Decisión | Recomendación |
-|---|---|---|
-| D1 | ¿Cuenta aparte o un segundo perfil dentro del mismo login? | **Cuenta aparte** (por ejemplo `cristian.independiente`) con su propio `Barber` marcado como independiente. Los datos de las dos cuentas no se mezclan nunca, así que no hay nada que "unir" después (§3.1 del diseño) |
-| D2 | ¿Qué pasa con su `Barber` actual y su historial? | **No se borra nunca.** Desde una fecha de corte F deja de recibir citas nuevas y su historial sigue en el local. Las citas futuras sin cobrar (fecha ≥ F) se pasan al perfil independiente con un comando que primero simula, junto con sus franjas y bloqueos futuros |
-| D3 | ¿Modelo propio o bandera en `Sale`? | **App propia `apps/independientes`.** Sus cobros nunca son `Sale` ni `Commission`. Una bandera en `Sale` obligaría a filtrar unas 53 consultas directas más los lookups relacionados, y un olvido mete su plata en la caja del local |
-| D4 | ¿Qué ve el local de su agenda? ¿Entra en "El primero libre"? | El local ve **solo "Ocupado"** con la hora de inicio y fin, sin cliente, servicio ni precio. **No entra** en "El primero libre": solo se le reserva por nombre |
-| D5 | ¿Usa el catálogo del local o sus propios servicios? ¿Le paga algo al local? | **Fase 1:** usa el catálogo del local para la reserva (duración y precio publicado), y en su cobro anota lo que cobró de verdad. Precios propios en la web son fase 2. Si le paga al local, el local lo registra con un tipo de ingreso propio (spec aparte), sin ver su contabilidad |
-| D6 | ¿Sellos, encuestas e inventario? | **Fuera** en la fase 1. Si usa productos del local, los compra como una venta normal de inventario |
-| D7 | `seed.py` | No lo crea, no lo desactiva y no lo pisa. Todo lo que hoy busca a Cristian por `display_name` pasa a buscar por usuario |
+| # | Decisión | Estado | Qué se hace |
+|---|---|---|---|
+| D1 | Cuenta aparte o segundo perfil en el mismo login | **RESPONDIDA (Juan, 11-dic-2026)**, deducida de la respuesta 7: "se entra con el login independiente" | **Cuenta aparte** con su propio `Barber` independiente. El nombre de usuario y el nombre público siguen abiertos (P-D1) |
+| D2 | Desde cuándo; qué pasa con su `Barber` actual y sus citas | **RESPONDIDA (Juan, 11-dic-2026):** "desde ya"; "déjalas donde están, que empiece de 0" | Ver RF-6 y RF-7. El `Barber` local nunca se borra. **No** se mueve ninguna cita. Se elimina el comando de transición (diseño §3.2) |
+| D3 | App propia o bandera en `Sale` | Decisión técnica, coherente con la respuesta 3 | **App propia `apps/independientes`**: sus cobros nunca son `Sale` ni `Commission` (diseño §3.3) |
+| D4a | Qué ve el local de su agenda | **ABIERTA** (P-D4a) | **Base:** bloque gris "Ocupado" con solo inicio y fin, en la columna de su perfil independiente. En la web pública esas horas no salen libres. La alternativa es que no aparezca en el panel del local (diseño §3.7) |
+| D4b | Quién maneja sus citas | **RESPONDIDA (Juan, 11-dic-2026)** | RF-8 |
+| D4c | ¿Entra en "El primero libre"? | **ABIERTA** (P-D4c) | Base: **no**; solo se le reserva por nombre |
+| D5a | Precios | **RESPONDIDA (Juan, 11-dic-2026):** "con los precios del local, aunque dejemos el espacio por si quiere hacer algún descuento" | Catálogo del local con el precio vigente del `Service` (lo cambian los socios). En su cobro puede poner un descuento |
+| D5b | ¿Le paga algo al local? | **RESPONDIDA (Juan, 11-dic-2026):** "la barbería no recibe comisión" | No paga arriendo ni porcentaje. No hace falta ningún ingreso nuevo en el local |
+| D5c | ¿Su horario está limitado al del local? | **ABIERTA** (P-D5c) | Base: los cierres del local (`BlockedDate`) le aplican; el domingo forzado por el seed, no |
+| D5d | Servicios exclusivos | **RESPONDIDA (Juan, 11-dic-2026)**, junto con D5a, salvo que diga otra cosa | Los servicios exclusivos de Frank (Color, Keratina) **no** le aplican (CA-18) |
+| D6 | Sellos, encuestas, productos | **ABIERTA** (P-D6) | Base: los tres fuera. Si usa productos del local, los compra como una venta normal |
+| D7 | `seed.py` | Decisión técnica | No crea, no desactiva y no pisa el perfil independiente. No vuelve a activar el `Barber` local de Cristian. Busca por usuario, nunca por nombre |
+| D8 | Quién es soporte | **RESPONDIDA (Juan, 11-dic-2026):** "la cuenta que se llama soporte, que es AF Web Estudio, en este caso Juan o Felipe" | `settings.SOPORTE_USERNAMES = {'soporte'}`: lista explícita, no rol. Falta decidir si `soporte_tecnico` también cuenta (P-1) |
+| D9 | Camilo y `/django-admin/` | **RESPONDIDA (Juan, 11-dic-2026):** "Camilo verá todo, menos el perfil independiente de Cristian y sus ingresos" | Camilo y `cristian.admin` **siguen** siendo superusuarios de Django; se **descarta** degradarlos. En `/django-admin/` se filtra todo lo del perfil independiente para quien no sea soporte (diseño §3.6) |
 
 ## 6. Historias de usuario
 
 ### Cristian independiente
 
 - **H-I1.** Quiero entrar con mi perfil independiente y ver solo mi agenda y mi caja.
-- **H-I2.** Quiero que los clientes me reserven por la web y que el local me registre walk-ins solo si yo lo permito (D4), sin que nadie me cruce citas.
+- **H-I2.** Quiero que los clientes me reserven por la web y registrar yo mismo mis walk-ins, sin que nadie me cruce citas, ni siquiera mis citas viejas del local.
 - **H-I3.** Quiero abrir y cerrar mis franjas y mis bloqueos yo mismo.
-- **H-I4.** Quiero registrar el cobro de cada cita (precio, descuento, propina, método, nota) y anularlo si me equivoco.
-- **H-I5.** Quiero anotar mis gastos (productos, pago al local, otros) y ver mi neto por día y por mes.
+- **H-I4.** Quiero cobrar cada cita con el precio del local, poner un descuento si quiero, anotar propina, método y nota, y anular el cobro si me equivoco.
+- **H-I5.** Quiero anotar mis gastos y ver mi neto por día y por mes.
 - **H-I6.** Quiero exportar mis cobros y gastos a CSV.
 - **H-I7.** Quiero que nadie del local, ni mi socio, vea mis clientes ni mis cobros.
 
 ### Cristian socio (cuenta principal)
 
 - **H-S1.** Quiero seguir entrando con `cristian.admin` como socio, con el ROI, los reportes y mi historial de barbero del local intactos.
-- **H-S2.** No quiero que, por ser superadmin, mi cuenta principal vea los datos privados del perfil independiente. Es la regla igual para todos, y solo los ve el perfil dueño.
+- **H-S2.** Quiero que mis citas del local ya agendadas se atiendan y se cobren en caja como siempre, con mi comisión normal.
+- **H-S3.** Desde la cuenta principal no veo los datos del perfil independiente. Para eso entro con el otro login.
 
 ### El local (Camilo, Frank, admins, barberos)
 
-- **H-L1.** Como Frank, quiero ver en la agenda que Cristian está ocupado a cierta hora, para no ofrecerle ese hueco a nadie.
+- **H-L1.** Como Frank, quiero ver en la agenda que Cristian independiente está ocupado a cierta hora, sin datos del cliente (sujeto a P-D4a).
 - **H-L2.** Como Camilo, quiero que la caja, el cierre, el ROI y los reportes no cambien en nada por el trabajo independiente de Cristian.
 - **H-L3.** Como Frank, no quiero alertas de "servicio sin cerrar" por citas que no son del local.
+- **H-L4.** Como Frank, quiero cobrar en caja las citas que Cristian ya tenía agendadas en el local.
 
 ### Soporte
 
-- **H-SP1.** Como soporte, quiero ver los datos del perfil independiente para resolver problemas.
-- **H-SP2.** Como soporte, quiero que mi identificación no dependa de un nombre de usuario que cualquiera pueda cambiar.
+- **H-SP1.** Como soporte, quiero ver la contabilidad del perfil independiente y manejar su agenda (crear, reagendar, cancelar) para resolver problemas.
+- **H-SP2.** Como soporte, quiero que mi identificación no dependa de algo que un superusuario pueda cambiarse a sí mismo.
 
 ### Cliente
 
-- **H-C1.** Como cliente, quiero reservar con Cristian en `/reservar/` y recibir confirmación y recordatorio como con cualquier barbero.
+- **H-C1.** Como cliente, quiero reservar con Cristian en `/reservar/` y recibir confirmación y recordatorio como con cualquier barbero, y poder cancelar desde "Tu reserva".
 
 ## 7. Criterios de aceptación
 
-"Indep" es la cuenta del perfil independiente, con `Barber(es_independiente=True)`. "Local" es cualquiera de Camilo (superadmin), Frank (operativo), un admin o un barbero normal, y también `cristian.admin`. "Soporte" se identifica como en el diseño §3.6.
+**Convenciones:**
+
+- **Indep:** la cuenta del perfil independiente.
+- **CristianLocal:** el `Barber` local de Cristian.
+- **Local:** cualquiera de Camilo (superadmin y superusuario de Django), `cristian.admin` (ídem), Frank (operativo), un admin o un barbero normal.
+- **Soporte:** como en §3.
 
 ### Perfil y agenda
 
-- **CA-01.** CUANDO se crea el perfil independiente ENTONCES el sistema tiene un `User` y un `Barber` nuevos. `cristian.admin`, su `Partner` y su `Barber` local no cambian, y tampoco sus comisiones, ventas ni aportes.
-- **CA-02.** CUANDO Indep inicia sesión ENTONCES llega a su agenda. El menú muestra solo lo suyo (Mi agenda, Mi horario, Mi caja, Mis gastos, Resumen) y **ninguna** pantalla del local: caja, salidas, reportes, ROI, clientes, barberos ni gráficas.
-- **CA-03.** CUANDO un cliente reserva con Indep en `/reservar/` ENTONCES la cita se crea con las mismas validaciones (horario, franjas, bloqueos, cruces, restricción única) y llegan la confirmación y el recordatorio de siempre al cliente y el aviso al correo de Indep.
-- **CA-04.** CUANDO un cliente elige "El primero libre" ENTONCES el sistema nunca asigna a Indep, y la web no ofrece como libre una hora que solo Indep tiene libre (D4).
+- **CA-01.** CUANDO se crea el perfil independiente ENTONCES el sistema:
+  - crea un `User` y un `Barber` nuevos, enlazados a CristianLocal como "misma persona";
+  - pone CristianLocal en `is_available=False`.
+
+  Las citas, comisiones, ventas y aportes de `cristian.admin`, su `Partner` y CristianLocal no cambian. **Ninguna** cita se mueve.
+- **CA-02.** CUANDO Indep inicia sesión ENTONCES llega a su agenda. El menú muestra solo lo suyo (Mi agenda con Mi horario, Mi caja, Mis gastos, Resumen) y **ninguna** pantalla del local: caja, salidas, reportes, ROI, clientes, barberos ni gráficas.
+- **CA-03.** CUANDO un cliente reserva con Indep en `/reservar/` ENTONCES:
+  - la cita se crea con las mismas validaciones (horario, franjas, bloqueos, cruces, restricción única);
+  - llegan la confirmación y el recordatorio al cliente y el aviso al correo de Indep.
+- **CA-04.** CUANDO un cliente elige "El primero libre" ENTONCES el sistema nunca asigna a Indep, y la web no ofrece como libre una hora que solo Indep tiene libre. Sujeto a P-D4c.
 - **CA-05.** CUANDO Indep abre o cierra una franja, cambia su modo "horario a elección" o crea o borra un bloqueo propio ENTONCES el sistema lo permite y la disponibilidad pública lo refleja.
 - **CA-06.** CUANDO se intenta agendar a Indep encima de otra cita suya ENTONCES el sistema lo rechaza como a cualquier barbero.
-- **CA-07.** CUANDO alguien del local intenta registrar un walk-in, reagendar, cancelar, editar o borrar una cita de Indep ENTONCES el sistema responde 403. Esto queda sujeto a P-D4b.
+
+### Misma silla y fin del barbero local
+
+- **CA-07.** CUANDO se intenta poner una cita a Indep o a CristianLocal que se cruza con una cita activa (`pending` o `confirmed`) del otro ENTONCES el sistema la rechaza, con un mensaje sin datos del cliente de la otra cita. Aplica a reserva web, walk-in, reagendar, editar desde el detalle y servicio manual.
+
+  Además, la disponibilidad pública de Indep no ofrece las horas ocupadas por citas de CristianLocal.
+- **CA-08.** CUANDO alguien intenta dar una cita **nueva** a CristianLocal ENTONCES el sistema la rechaza. Aplica a:
+  - la web por nombre y "El primero libre";
+  - el walk-in, incluido el que registra `cristian.admin` a su nombre;
+  - el servicio manual;
+  - cambiar el barbero de una cita existente desde el detalle.
+
+  El modal de Barberos tampoco deja volver a mostrarlo (`is_available=True`). Solo soporte puede.
+- **CA-09.** CUANDO Frank cobra en caja una cita que CristianLocal ya tenía ENTONCES el sistema crea la `Sale` y la `Commission` como siempre, con el % de CristianLocal, y la cuenta en la contabilidad del local. Esas citas se pueden seguir reagendando (con CA-07) y cancelando como hoy.
+- **CA-10.** CUANDO Indep, soporte o el cliente (por la web o por "Tu reserva") crean, reagendan o cancelan una cita de Indep ENTONCES el sistema lo permite. CUANDO lo intenta alguien del Local, en panel o API, ENTONCES responde 404 sin revelar la cita: walk-in, detalle, edición, cambio de estado o reagendamiento.
 
 ### Contabilidad separada
 
-- **CA-08.** CUANDO alguien intenta cobrar una cita de Indep por la caja del local (`/api/admin/checkout/<id>/`) ENTONCES el sistema responde 400 "Esta cita es de agenda independiente". Además `process_checkout` se niega a crear la `Sale`, aunque la llamen por otro camino.
-- **CA-09.** CUANDO Indep registra el cobro de una cita suya ENTONCES el sistema crea un `CobroIndependiente` (precio, descuento, propina, total, método, referencia, nota) y deja la cita como atendida. **No** crea `Sale`, `Commission`, `Expense`, `BarberAdvance`, `BarberPayment` ni `CashMovement`.
-- **CA-10.** CUANDO existe cualquier cantidad de cobros y gastos de Indep ENTONCES dan exactamente lo mismo que si no existieran:
-  - `compute_cash_box()`, `compute_outflows()`, `compute_cash_box_detail()`;
+- **CA-11.** CUANDO alguien intenta cobrar una cita de Indep por la caja del local (`/api/admin/checkout/<id>/`) ENTONCES el sistema responde 400 "Esta cita es de agenda independiente". Además `process_checkout` se niega a crear la `Sale` aunque la llamen por otro camino.
+- **CA-12.** CUANDO Indep cobra una cita suya ENTONCES el sistema crea un `CobroIndependiente` con:
+  - el precio vigente del `Service` en el catálogo, que él no puede editar;
+  - el descuento que ponga (de 0 al precio);
+  - propina, total, método, referencia y nota.
+
+  La cita queda atendida. **No** se crea `Sale`, `Commission`, `Expense`, `BarberAdvance`, `BarberPayment` ni `CashMovement`. Si el precio vigente difiere del que vio el cliente al reservar (`booking.price`), la pantalla muestra los dos.
+- **CA-13.** CUANDO existe cualquier cantidad de cobros y gastos de Indep ENTONCES estas cifras dan lo mismo que sin ellos:
+  - `compute_cash_box()`, `compute_outflows()` y `compute_cash_box_detail()`;
   - `close_blockers()`;
-  - el ROI (`generate_monthly_snapshot` y `get_dashboard_context`);
+  - el ROI (`generate_monthly_snapshot`, `get_dashboard_context`);
   - el reporte mensual;
   - `compute_barber_stats` de cualquier barbero del local;
   - el inicio del local.
 
-  Además `Σ compute_outflows(source=X) == compute_cash_box()[X_out]` para efectivo y transferencia.
-- **CA-11.** CUANDO Indep anula un cobro ENTONCES el cobro queda marcado como anulado (no se borra), la cita vuelve a pendiente de cobro y la anulación queda en su bitácora privada.
-- **CA-12.** CUANDO Indep registra un gasto ENTONCES el sistema lo guarda en su contabilidad y no crea ningún `Expense` del local.
-- **CA-13.** CUANDO Indep abre su resumen ENTONCES ve por día y por mes: servicios cobrados, ingresos, propinas, desglose por método, gastos y neto. Las cifras coinciden con la suma de sus cobros y gastos no anulados.
-- **CA-14.** CUANDO Indep exporta ENTONCES recibe un CSV solo con sus cobros y gastos del rango elegido.
+  Y `Σ compute_outflows(source=X) == compute_cash_box()[X_out]` para efectivo y transferencia.
+- **CA-14.** CUANDO Indep anula un cobro ENTONCES el cobro queda marcado como anulado (no se borra), la cita vuelve a pendiente de cobro y la anulación queda en su bitácora privada.
+- **CA-15.** CUANDO Indep registra un gasto (productos, herramientas u otros) ENTONCES el sistema lo guarda en su contabilidad y no crea ningún `Expense` del local.
+- **CA-16.** CUANDO Indep abre su resumen ENTONCES ve, por día y por mes:
+  - servicios cobrados, ingresos y descuentos;
+  - propinas;
+  - desglose por método;
+  - gastos y neto.
+
+  Las cifras coinciden con la suma de sus cobros y gastos no anulados.
+- **CA-17.** CUANDO Indep exporta ENTONCES recibe un CSV solo con sus cobros y gastos del rango elegido.
+
+### Servicios
+
+- **CA-18.** CUANDO se agenda o se cobra una cita de Indep ENTONCES el servicio es del catálogo activo del local, nunca uno "a consulta" (Color) ni uno exclusivo de otro barbero. Keratina no le aplica, salvo que Juan diga otra cosa (spec 002).
 
 ### Privacidad
 
-- **CA-15.** CUANDO alguien del local mira el calendario, la agenda de un barbero o el inicio ENTONCES las citas de Indep aparecen solo como "Ocupado" con su hora de inicio y fin, sin cliente, teléfono, servicio, precio, notas ni id útil. En la lista de reservas, su búsqueda y la exportación **no aparecen** (diseño §3.5).
-- **CA-16.** CUANDO alguien del local llama cualquier endpoint de la lista del diseño §3.5 ENTONCES no recibe datos privados. Los endpoints son:
+- **CA-19.** *(Base de P-D4a)* CUANDO alguien del Local mira el calendario, la agenda de un barbero o el inicio ENTONCES las citas de Indep aparecen solo como un bloque gris "Ocupado" con inicio y fin: sin cliente, teléfono, servicio, precio, notas ni id útil. En la lista de reservas, su búsqueda y la exportación **no aparecen**.
+- **CA-20.** CUANDO alguien del Local llama cualquier endpoint de la lista del diseño §3.5 ENTONCES no recibe datos privados. Incluye:
   - `/api/admin/bookings/` y su exportación;
   - `/api/admin/my-agenda/?barber=<indep>` y `/api/admin/stats/barber/?barber=<indep>`;
   - `/api/admin/barbers/<indep>/stats/` y los conflictos de bloqueos;
   - `/api/admin/clients/`;
   - `/api/admin/stats/*` y `/api/admin/reports/monthly/`;
   - `/api/admin/audit/logs/` y `/api/admin/notifications/`.
-- **CA-17.** CUANDO se envía cualquier correo a socios, a Frank o al buzón del local (aviso de reserva nueva, aviso de cancelación, alerta de servicios sin cerrar, recordatorio de cierre) ENTONCES no incluye citas ni datos de Indep.
-- **CA-18.** CUANDO pasa cualquier evento del perfil independiente (cobro, anulación, gasto, cancelación de un cliente) ENTONCES **no** se escribe en el `AuditLog` del local. Queda en la bitácora privada de Indep.
-- **CA-19.** CUANDO Camilo, `cristian.admin` u otro superadmin entran a `/django-admin/` ENTONCES no pueden ver citas de Indep, ni modelos de `apps/independientes`, ni cambiar la contraseña o los grupos de Indep o de soporte (diseño §3.6).
-- **CA-20.** CUANDO alguien del local abre el modal de Barberos sobre el barbero de Indep ENTONCES no puede cambiar usuario, contraseña ni % de comisión, ni borrarlo. Solo puede ocultar o mostrar su ficha pública si P-D2c lo aprueba.
-- **CA-21.** CUANDO soporte entra ENTONCES puede ver la caja, los gastos, el resumen y la bitácora de Indep, en una vista de solo lectura.
-- **CA-22.** CUANDO alguien que no es soporte se renombra `soporte` o se agrega a un grupo ENTONCES no obtiene acceso a los datos privados.
-- **CA-23.** CUANDO se corre la prueba automática de fugas (diseño §6) ENTONCES ninguna respuesta del panel, de la API, de la exportación, del correo ni de la bitácora vista por una cuenta del local contiene los marcadores puestos en los datos de Indep.
+- **CA-21.** CUANDO se envía cualquier correo a socios, a Frank o al buzón del local ENTONCES no incluye citas ni datos de Indep. Aplica al aviso de reserva nueva, al aviso de cancelación, a la alerta de servicios sin cerrar y al recordatorio de cierre.
+- **CA-22.** CUANDO pasa cualquier evento del perfil independiente (cobro, anulación, gasto, cancelación o reagendamiento) ENTONCES **no** se escribe en el `AuditLog` del local. Queda en la bitácora privada de Indep.
+- **CA-23.** CUANDO Camilo o `cristian.admin`, que siguen siendo superusuarios de Django, entran a `/django-admin/` ENTONCES:
+  - no ven citas de Indep;
+  - no ven el `Barber`, el `User` ni el `UserProfile` de Indep, ni los de soporte;
+  - no ven modelos de `apps/independientes`;
+  - no pueden cambiar `es_independiente` ni el enlace "misma persona" de ningún `Barber`;
+  - no pueden asignar una cita a Indep.
+- **CA-24.** CUANDO alguien del Local abre el modal de Barberos ENTONCES Indep no aparece. El modal rechaza los nombres de usuario de `SOPORTE_USERNAMES`.
+- **CA-25.** CUANDO soporte entra ENTONCES:
+  - ve la caja, los gastos, el resumen y la bitácora de Indep;
+  - maneja su agenda (RF-8);
+  - corrige cobros o gastos solo si P-3 lo aprueba.
+- **CA-26.** CUANDO alguien que no está en `SOPORTE_USERNAMES` es superusuario de Django, superadmin o miembro de un grupo, o intenta renombrarse a un usuario de soporte, ENTONCES no obtiene acceso a los datos privados.
+- **CA-27.** CUANDO se corre la prueba automática de fugas (diseño §6) ENTONCES ninguna respuesta vista por una cuenta del Local contiene los marcadores puestos en los datos de Indep. Cubre panel, API, exportación, `/django-admin/`, correo y bitácora.
 
-### Transición y seed
+### Creación y seed
 
-- **CA-24.** CUANDO se corre el comando de paso con `--desde F` sin `--apply` ENTONCES lista las citas futuras pendientes de cobro del `Barber` local de Cristian que pasarían al perfil independiente, sin cambiar nada.
-- **CA-25.** CUANDO se corre con `--apply` ENTONCES:
-  - mueve esas citas, y las franjas y bloqueos con fecha ≥ F, al `Barber` independiente;
-  - pone `is_available=False` al `Barber` local;
-  - no toca citas cobradas ni el historial anterior.
-- **CA-26.** CUANDO corre `seed.py` ENTONCES no crea, desactiva ni modifica la cuenta, el perfil ni el `Barber` independiente. El correo de `cristian.admin` se fija por usuario y no por nombre. El horario dominical forzado no pisa el horario del independiente (P-D7).
-- **CA-27.** CUANDO alguien intenta `merge_user_accounts` con la cuenta independiente ENTONCES el comando se niega con un mensaje claro.
+- **CA-28.** CUANDO soporte corre `crear_perfil_independiente` ENTONCES el sistema:
+  - crea la cuenta y el `Barber` independiente, copiando la ficha pública de CristianLocal;
+  - los enlaza como misma persona;
+  - oculta a CristianLocal (`is_available=False`);
+  - imprime una contraseña aleatoria.
+
+  Correrlo dos veces no duplica nada. No mueve citas, franjas ni bloqueos.
+- **CA-29.** CUANDO corre `seed.py` ENTONCES:
+  - no crea, desactiva ni modifica la cuenta, el perfil ni el `Barber` independiente;
+  - no vuelve a activar a CristianLocal;
+  - fija el correo de `cristian.admin` por usuario, no por nombre;
+  - el horario dominical forzado no pisa el horario de Indep (P-D5c).
+- **CA-30.** CUANDO alguien intenta `merge_user_accounts` con la cuenta independiente ENTONCES el comando se niega con un mensaje claro.
 
 ### Regresión
 
-- **CA-28.** CUANDO Camilo, Frank, los admins, los barberos normales o `cristian.admin` usan el panel ENTONCES todo lo del local funciona igual que antes.
+- **CA-31.** CUANDO Camilo, Frank, los admins, los barberos normales o `cristian.admin` usan el panel ENTONCES todo lo del local funciona igual que antes. Las citas viejas de CristianLocal se ven y se cobran como siempre.
 
 ## 8. Invariantes (no negociables)
 
 - **I-1.** Ningún dato del perfil independiente crea ni modifica `Sale`, `Commission`, `Expense`, `BarberAdvance`, `BarberPayment`, `CashMovement`, `DailyClose`, `CashCut` ni `PartnerInvestment`.
-- **I-2.** `Σ compute_outflows(source=X) == compute_cash_box()[f'{X}_out']`. Como I-1 se cumple, esto se cumple sin tocar `compute_outflows` ni `compute_cash_box`.
-- **I-3.** La agenda es una sola: el motor de disponibilidad y la restricción única de `Booking` ven las citas de Indep. Por eso nadie puede quedar con dos citas a la misma hora.
-- **I-4.** Nunca se borra el historial: ni el `Barber` local de Cristian, ni sus comisiones, ni su `Partner`, ni los cobros independientes (se anulan, no se borran).
+- **I-2.** `Σ compute_outflows(source=X) == compute_cash_box()[f'{X}_out']`. Se cumple sin tocar `compute_outflows` ni `compute_cash_box`, porque se cumple I-1.
+- **I-3.** La agenda es una sola: el motor de disponibilidad y las validaciones ven las citas de Indep.
+- **I-4.** Nunca se borra historial: ni CristianLocal, ni sus comisiones, ni su `Partner`, ni los cobros independientes (se anulan, no se borran).
 - **I-5.** El acceso a datos privados se decide en **un solo lugar**: `puede_ver_privado(user, barber)`.
+- **I-6.** **Una persona, una silla:** dos `Barber` enlazados como misma persona nunca tienen citas activas que se crucen.
 
 ## 9. Fuera de alcance
 
-- Precios y servicios propios de Indep en la web pública (fase 2, sujeta a P-D5).
-- El ingreso del local por arriendo o porcentaje de Indep (spec aparte, si P-D5b dice que sí).
-- Sellos, encuestas y reseñas para clientes de Indep (P-D6).
+- Precios o servicios propios de Indep: usa los del local (D5a).
+- Arriendo, porcentaje o cualquier ingreso del local por el trabajo de Indep: no aplica (D5b).
+- Degradar a Camilo o a `cristian.admin` de superusuarios de Django: descartado (D9).
+- Mover citas ya agendadas entre los dos perfiles: descartado (D2).
+- Sellos, encuestas y reseñas para clientes de Indep, mientras P-D6 no diga otra cosa.
 - Facturación electrónica o reportes tributarios.
-- Privacidad a nivel de base de datos. Quien tenga acceso a Railway, a la consola o a los respaldos puede leerlo todo. Se pregunta en P-6.
+- Privacidad a nivel de base de datos: quien tenga acceso a Railway, a la consola o a los respaldos puede leerlo todo (P-6).
 - Varios barberos independientes con flujos distintos. El diseño sirve para cualquier `Barber` independiente, pero solo se prueba con Cristian.
 - Rehacer el modelo de roles.
 
@@ -189,66 +277,73 @@ Cada decisión queda abierta en §10. El detalle y la evidencia están en `desig
 
 ## 10. Preguntas para Juan y Cristian
 
-### Primero, las decisiones
+### Respondidas (Juan, 11-dic-2026)
 
-**P-D1. Cuenta aparte o perfil dentro del mismo login.**
+- **P-D1a. Cuenta aparte:** sí. Se deduce de "se entra con el login independiente".
+- **P-D2a. Fecha:** "desde ya", en cuanto se despliegue.
+- **P-D2b. Citas ya agendadas:** "déjalas donde están, que empiece de 0". No se mueven.
+- **P-D2c. Barber local:** deja de recibir reservas nuevas desde ya, y sus citas ya agendadas se cobran en caja con comisión normal.
+- **P-D2d. ¿Los socios pueden ocultar su ficha pública?** No. Se deduce de "Camilo verá todo, menos el perfil independiente": la manejan él y soporte. Si Juan quiere otra cosa, se reabre.
+- **P-D3. App propia:** sin objeción. "Nada de lo del perfil independiente entra a la contabilidad del local."
+- **P-D4b. ¿Frank le maneja citas?** No. Solo él, soporte y el cliente (RF-8).
+- **P-D5a. Precios:** los del local, con espacio para un descuento.
+- **P-D5b. ¿Paga algo al local?** No: "la barbería no recibe comisión".
+- **P-1 (parcial). Soporte:** la cuenta `soporte` (AF Web Estudio: Juan o Felipe).
+- **P-2. ¿Degradar a los socios de superusuarios de Django?** No, se descarta. Camilo ve todo menos el perfil independiente.
+- **P-4. ¿"Cambiar de perfil" desde la cuenta principal?** No: se entra con el login independiente.
 
-- a. ¿Les sirve una **cuenta aparte**, con otro usuario y otra contraseña, para el perfil independiente?
-- b. ¿Qué nombre de usuario quieren? Proponemos `cristian.independiente`.
-- c. ¿Qué nombre se muestra al público? ¿"Cristian" o algo que lo distinga del local?
+### Siguen abiertas
 
-**P-D2. Transición.**
+**P-D4a. Cómo se ve en el panel del local.** Hay dos opciones:
 
-- a. ¿Desde qué **fecha F** sus citas nuevas son independientes?
-- b. ¿Las citas ya agendadas con fecha ≥ F pasan al perfil independiente (propuesta) o se atienden y cobran por el local?
-- c. ¿Su perfil de barbero del local queda **inactivo** desde F (propuesta), o va a seguir haciendo también trabajos del local con comisión? En ese caso habría que impedir que se le crucen citas entre los dos perfiles.
-- d. ¿Los socios pueden ocultar su ficha pública, por ejemplo si deja de trabajar en el local, sin ver nada más?
-- e. Sus fotos de la galería y sus reels, ¿pasan al perfil independiente (propuesta: sí, son su portafolio público) o se quedan con el perfil del local?
+- **Base:** un bloque gris "Ocupado", con solo hora de inicio y fin, en la columna de su perfil independiente.
+- **Alternativa:** que su perfil independiente **no aparezca** en el panel del local.
 
-**P-D3.** ¿Están de acuerdo con que su contabilidad viva aparte (app propia) y nunca como ventas del local? Es la recomendación técnica.
+Con la alternativa:
 
-**P-D4. Agenda compartida.**
+- el diseño queda más simple: no hace falta el endpoint de "Ocupado" ni tocar el calendario;
+- el local no sabe cuándo está ocupado Cristian independiente;
+- la web pública sigue sin ofrecer esas horas.
 
-- a. ¿El local ve solo "Ocupado" en sus horas (propuesta), o también el nombre del cliente o el servicio?
-- b. Si un cliente de Cristian llega al mostrador o llama al local, ¿Frank puede agendarle, cancelarle o reagendarle a Cristian? Propuesta: no; solo Cristian.
-- c. ¿Entra en "El primero libre" de la web? Propuesta: no; si entrara, el local le estaría pasando clientes suyos.
+Ver diseño §3.7.
 
-**P-D5. Servicios y relación con el local.**
+**P-D1b/c. Nombres.**
 
-- a. ¿Cobra los servicios del catálogo del local o tiene sus propios servicios y precios? Si son propios, ¿deben salir en la web?
-- b. ¿Le paga algo al local (arriendo de silla, porcentaje, otro)? ¿Cuánto y cada cuánto? Si sí, el local lo registra como ingreso propio y solo ve ese monto.
-- c. ¿Su horario está limitado al horario de apertura del local, por ejemplo los domingos de 2 a 7 p.m.?
+- ¿Qué usuario quieren? Se propone `cristian.independiente`.
+- ¿Qué nombre se muestra al público? ¿"Cristian" a secas?
+
+**P-D2e. Portafolio.** Sus fotos de la galería y sus reels, ¿pasan al perfil independiente (propuesta: sí, son su portafolio público) o se quedan con CristianLocal?
+
+**P-D4c. "El primero libre".** ¿Entra? Propuesta: no. Si entrara, la web del local le pasaría clientes.
+
+**P-D5c. Horario.** ¿Su horario está limitado al de apertura del local, por ejemplo el domingo de 2 a 7 p.m.?
+
+- Los cierres del local (`BlockedDate`) sí le aplican, porque trabaja en el mismo sitio.
+- El domingo que fuerza el seed, en la base, no.
 
 **P-D6. Lo demás.**
 
-- a. ¿Sus clientes acumulan **sellos** de la tarjeta del local? Propuesta: no.
-- b. ¿Se les manda la **encuesta** de calificación? Propuesta: no, por ahora.
-- c. Si usa **productos** del local, ¿los compra como una venta normal (propuesta), se le descuentan de algún modo o no aplica?
+- a. ¿Sus clientes acumulan sellos de la tarjeta del local? Propuesta: no.
+- b. ¿Se les manda la encuesta de calificación? Propuesta: no.
+- c. Si usa productos del local, ¿los compra como una venta normal? Es la propuesta.
 
-**P-D7. Seed.** ¿Hay algo del local que sí deba aplicarse a su perfil? Por ejemplo, los cierres del local (`BlockedDate`) sí aplican porque trabaja en el mismo sitio, y el horario dominical forzado no.
+**P-1 (resto). Cuentas de soporte.**
 
-### Privacidad y soporte
+- ¿`soporte_tecnico`, la que crea el seed en cada arranque, también cuenta como soporte?
+- ¿Juan y Felipe comparten la cuenta `soporte`, o conviene una por persona? La bitácora privada no puede distinguir a dos personas en una misma cuenta.
 
-**P-1.** ¿Quiénes son "soporte" hoy? ¿Solo las cuentas técnicas `soporte` y `soporte_tecnico` (Juan)?
-
-**P-2.** Para que la privacidad sea real, Camilo y `cristian.admin` **dejarían de ser superusuarios de Django**. Seguirían siendo superadmins del panel, sin cambios allí, pero no podrían entrar a `/django-admin/` a ver citas ni a cambiar contraseñas. ¿Lo aceptan? Si no, la privacidad frente a ellos no se puede garantizar.
-
-**P-3.** ¿Soporte solo **ve** los datos privados (propuesta), o también puede corregirlos?
-
-**P-4.** ¿Cristian quiere poder entrar a sus datos independientes también desde su cuenta principal, con un "cambiar de perfil"? Propuesta: no. La cuenta principal es superadmin y se usa en el local, y separarlas es lo que protege los datos.
+**P-3.** Soporte ya maneja su agenda (RF-8). Con sus cobros y gastos, ¿solo los **ve** (propuesta), o también puede corregirlos?
 
 **P-5.** ¿Qué correo usa el perfil independiente para sus avisos de citas? ¿El mismo `cristiangome930@gmail.com`?
 
 **P-6.** ¿Quién tiene acceso a Railway (base de datos, consola, respaldos)? Esa gente puede leer todo, incluidos los datos privados.
 
-### Contabilidad independiente
+**P-7.** ¿Qué métodos de pago usa: efectivo, transferencia u otro? ¿Necesita llevar el "efectivo en mano" o le basta el total por método?
 
-**P-7.** ¿Qué métodos de pago usa: efectivo, transferencia, otro? ¿Necesita llevar el "efectivo en mano" o le basta el total por método?
-
-**P-8.** Además de cobros, gastos, resúmenes y exportación, ¿necesita algo más? Por ejemplo metas, comparación con el mes anterior o propinas aparte.
+**P-8.** Además de cobros, gastos, resúmenes y exportación, ¿necesita algo más? Por ejemplo, metas o comparación con el mes anterior.
 
 ### Riesgos actuales de `cristian.admin` (independientes de lo anterior; ver `design.md` §8)
 
-**P-9.** El cobro de una cita de un superadmin se aprueba solo, y un superadmin puede darse vales, liquidarse, cambiarse el % y registrarse aportes. ¿Quieren una regla de "nadie maneja su propia plata"?
+**P-9.** Hoy el cobro de una cita de un superadmin se aprueba solo. Además, un superadmin puede darse vales, liquidarse, cambiarse el % y registrarse aportes. ¿Quieren una regla de "nadie maneja su propia plata"?
 
-**P-10.** ¿Bloqueamos que el modal de Barberos cambie usuario o contraseña de cuentas de socios, y que borre barberos con historial? Recomendado.
+**P-10.** ¿Bloqueamos que el modal de Barberos cambie el usuario o la contraseña de cuentas de socios, y que borre barberos con historial? Es lo recomendado.

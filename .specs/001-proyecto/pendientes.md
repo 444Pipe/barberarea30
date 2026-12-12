@@ -78,6 +78,8 @@ Ninguna plantilla ni JS enlaza la URL (búsqueda en `templates/` y `static/`): e
 
 **Dirección.** Retirar la URL o, como mínimo, pasarla a POST solo de socios con simulación previa.
 
+**Prerequisito de [006](../006-comision-por-servicio/requirements.md)** (11-dic-2026): la comisión por servicio de Frank (60 % en Color y Keratina) no se despliega sin antes retirar o corregir este camino, porque devolvería esas comisiones al 50 %.
+
 ### P-A3. `seed_services` y `/init-soporte/` revierten precios y crean un superadmin con contraseña conocida
 
 **Qué pasa.**

@@ -3,266 +3,253 @@
 - **Estado:** Borrador
 - **Fecha:** 2026-12-11
 - **Origen:** `requirements.md` y `design.md` de esta carpeta, según la corrección de Juan del 11-dic-2026 (perfil independiente). **Reemplaza por completo** la lista anterior.
+- **Actualización 11-dic-2026:** se incorporaron las respuestas de Juan. Cambios en la lista:
+  - ya no se mueven citas y se eliminó el comando `pasar_a_independiente`;
+  - nueva fase 2, "misma silla";
+  - ya no se degrada a los socios de superusuarios de Django (se borró la vieja T5.1);
+  - `/django-admin/` se filtra modelo por modelo;
+  - precios del catálogo con descuento;
+  - sin pago al local.
 
 **Cómo leer esta lista:**
 
-- Las tareas marcadas **[si P…]** dependen de una respuesta de Juan y Cristian.
-- Las pruebas se corren siempre con etiqueta: `python manage.py test apps.<app>`, y al final `python manage.py test apps`. Nunca `manage.py test` a secas.
-- Cada fase deja el sistema desplegable: las fases 1 y 2 no cambian nada visible.
+- Las tareas marcadas **[si P…]** dependen de una pregunta que sigue abierta en `requirements.md` §10.
+- Las pruebas se corren con etiqueta: `python manage.py test apps.<app>`, y al final `python manage.py test apps`. Nunca `manage.py test` a secas.
+- Las fases 1 a 3 no cambian nada visible: el chequeo de silla no hace nada mientras no exista el enlace.
 
 ---
 
 ## Fase 0 — Decisiones y preparación
 
-- [ ] **T0.1** Llevar a Juan y Cristian las preguntas de `requirements.md` §10, empezando por P-D1 a P-D7. Anotar las respuestas en ese archivo.
-  - Si alguna cambia una recomendación (por ejemplo, P-D2c = "sigue con comisión en el local"), ajustar `design.md` antes de seguir.
+- [ ] **T0.1** Llevar a Juan y Cristian las preguntas que siguen abiertas en `requirements.md` §10 y anotar las respuestas.
+  - **Primero P-D4a:** "Ocupado" o que no aparezca. Cambia la T5.2.
+  - **Antes del despliegue hacen falta:** P-D1b/c (nombres), P-5 (correo), P-D4c (primero libre) y P-1 (`soporte_tecnico`).
 - [ ] **T0.2** Commitear, o confirmar con Juan, el trabajo sin commitear de la insignia:
-  - `apps/users/context_processors.py`, `templates/admin/_role_chip.html`, `templates/admin/base_admin.html`;
+  - `apps/users/context_processors.py`, `templates/admin/_role_chip.html`, `base_admin.html`;
   - `config/settings/base.py`, `static/css/admin.css`;
   - `InsigniaDePerfilTests`.
-
-  La fase 5 se monta encima de eso.
-  - **Verificación:** `python manage.py test apps.users` en verde (hoy, 7 pruebas).
-- [ ] **T0.3** Revisar qué tocan los specs `002`–`004` en `apps/bookings/views.py`, `apps/barbers/views.py`, `seed.py` y `templates/admin/base_admin.html`, y acordar el orden de merge (`design.md` §7, riesgo 8).
-- [ ] **T0.4** **(R-8, desplegable solo)** En `seed.py:776-785`, fijar el correo de `cristian.admin` buscando por `username`, no por `display_name__icontains='cristian'`. Dejar una sola fuente del dato (hoy están `:662` y `:782`).
-  - **Verificación:** prueba en `apps/users/tests.py` (`SeedNoPisaIndependienteTests.test_correo_por_usuario`): con dos `Barber` llamados "Cristian", el correo cae en `cristian.admin`.
+  - **Verificación:** `python manage.py test apps.users` en verde.
+- [ ] **T0.3** Acordar el orden de merge con los specs 002 (Keratina: de su resultado depende CA-18) y 006. Tocan los mismos archivos: `bookings/views.py`, `seed.py`, `base_admin.html` y servicios.
+- [ ] **T0.4** **(R-8, desplegable solo)** Fijar el correo de `cristian.admin` por `username` en `seed.py:776-785`, no por `display_name__icontains='cristian'`. Dejar una sola fuente del dato (hoy son dos: `:662` y `:782`).
+  - **Verificación:** `SeedNoPisaIndependienteTests.test_correo_por_usuario`: con dos `Barber` "Cristian", el correo cae en `cristian.admin`.
 
 ## Fase 1 — Base: modelo y acceso, sin cambio visible
 
-- [ ] **T1.1** Agregar `Barber.es_independiente = BooleanField(default=False, db_index=True)` en `apps/barbers/models.py`, con su migración nueva en `apps/barbers/migrations/`.
-  - Agregar el respaldo en `seed.py`: `schema_editor().add_field` si la columna falta, con el patrón de `seed.py:243-258`.
-  - **Verificación:** `python manage.py makemigrations --check` limpio tras crearla; `python manage.py test apps.barbers`.
-- [ ] **T1.2** Crear los querysets con `QuerySet.as_manager()`, sin cambiar lo que devuelve `.all()`:
-  - en `apps/barbers/models.py`, `Barber.objects.locales()`;
-  - en `apps/bookings/models.py`, `Booking.objects.del_local()` = `exclude(barber__es_independiente=True)`.
-  - **Verificación:** prueba de que `del_local()` conserva las citas con `barber=None` y de que `Booking.objects.count()` no cambia.
-- [ ] **T1.3** Crear `apps/independientes/` (`apps.py`, `__init__.py`, `models.py` vacío) y registrarla en `INSTALLED_APPS` (`config/settings/base.py`).
-  - Agregar `SOPORTE_USERNAMES = {'soporte', 'soporte_tecnico'}` en `config/settings/base.py`.
-  - Crear `apps/independientes/acceso.py` con `es_soporte`, `es_dueno`, `puede_ver_privado`, `citas_visibles` y `bloque_ocupado` (`design.md` §3.5 y §3.6).
-  - **Verificación:** pruebas unitarias de `es_soporte` en sus cuatro combinaciones (superusuario sí/no × en la lista sí/no) y de `puede_ver_privado` (dueño, soporte, socio, Frank, barbero del local, barbero del local con `es_independiente=False`).
-- [ ] **T1.4** Agregar en `Barber.clean()` y en el serializer del modal (`apps/barbers/serializers.py`) las reglas de `design.md` §3.1, punto 3. Un `Barber` independiente:
-  - pertenece a una cuenta `role='barber'`;
-  - sin `is_staff` ni `is_superuser`;
-  - sin `Partner`;
-  - y el `Barber` no tiene `Sale` ni `Commission` previas.
-  - **Verificación:** `BarberoIndependienteTests.test_clean_*` en `apps/barbers/tests.py`.
+- [ ] **T1.1** Agregar en `apps/barbers/models.py`:
+  - `Barber.es_independiente`;
+  - `Barber.misma_persona` (`OneToOne` a sí mismo, `PROTECT`);
+  - el método `silla_ids()`.
 
-## Fase 2 — La plata del local, blindada
+  Crear la migración nueva y el respaldo `add_field` en `seed.py` para las dos columnas, con el patrón de `seed.py:243-258` (`design.md` §3.2).
+  - **Verificación:** `makemigrations --check` limpio; `python manage.py test apps.barbers`; prueba de `silla_ids()` con enlace en los dos sentidos y sin enlace.
+- [ ] **T1.2** Crear `Barber.objects.locales()` y `Booking.objects.del_local()` con `QuerySet.as_manager()`, sin cambiar `.all()`.
+  - **Verificación:** `del_local()` conserva las citas sin barbero.
+- [ ] **T1.3** Crear la app `apps/independientes/` y registrarla en `INSTALLED_APPS`.
+  - Agregar `SOPORTE_USERNAMES = {'soporte'}` en `config/settings/base.py`, y `'soporte_tecnico'` solo **[si P-1 = sí]**.
+  - En `apps/independientes/acceso.py`, crear `es_soporte`, `es_dueno`, `puede_ver_privado`, `puede_manejar_cita`, `citas_visibles` y `bloque_ocupado` (`design.md` §3.5 y §3.6).
+  - **Verificación:** `AccesoIndependienteTests.test_es_soporte_*`. `soporte` sí; un superusuario de Django, un superadmin o un miembro de un grupo, no.
+- [ ] **T1.4** Agregar las reglas de `design.md` §3.1 (punto 3) en `Barber.clean()` y en `apps/barbers/serializers.py`.
+  - **Verificación:** `BarberoIndependienteTests.test_clean_*`.
 
-- [ ] **T2.1** Agregar la guardia en `process_checkout` (`apps/cashflow/services.py`, antes de `:1287`): si `booking.barber.es_independiente`, lanza `ValidationError`.
-  - En `apps/cashflow/views.py:54-85`, responder 400 "Esta cita es de agenda independiente".
-  - **Verificación:** `IndependienteNoTocaCajaTests.test_checkout_*` en `apps/cashflow/tests.py`.
-- [ ] **T2.2** Bloquear otras dos puertas:
-  - consumibles de una cita de Indep → 400 (`apps/inventory/views.py:294-320`);
-  - servicio manual (`apps/users/views.py:642-783`): selector con `Barber.objects.locales()` (`:776`) y rechazo en el servidor si llega un Indep.
-  - **Verificación:** pruebas en `apps/cashflow/tests.py` y `apps/users/tests.py`.
-- [ ] **T2.3** Usar `del_local()` en `get_unclosed_bookings` (`apps/cashflow/alerts.py:57`). Eso cubre el correo y la campana (`apps/cashflow/views.py:1145-1190`).
-  - **Verificación:** prueba de que una cita vencida de Indep no aparece en `unclosed`.
-- [ ] **T2.4** Agregar las pruebas de invariantes:
-  - `IndependienteNoTocaCajaTests` (`apps/cashflow/tests.py`): `compute_cash_box`, `compute_outflows`, `compute_cash_box_detail` y `close_blockers` idénticos con y sin datos de Indep, más `Σ compute_outflows(source=X) == compute_cash_box()[X_out]`.
-  - `IndependienteNoTocaROITests` (`apps/roi/tests.py`).
-  - Usar `del_local()` en `apps/roi/services.py:183`.
-  - **Verificación:** `python manage.py test apps.cashflow apps.roi`, con `ConciliacionCajaTests` en verde.
+## Fase 2 — Misma silla y fin de CristianLocal (RF-6, RF-7)
 
-## Fase 3 — Contabilidad independiente
+- [ ] **T2.1** Cambiar `filter(barber=X)` por `filter(barber_id__in=X.silla_ids())` en los cuatro chequeos de cruces:
+  - `apps/bookings/models.py:80-84`;
+  - `apps/bookings/validators.py:176-179`;
+  - `apps/barbers/views.py:134-137`;
+  - `apps/bookings/views.py:944-947`.
 
-- [ ] **T3.1** Crear en `apps/independientes/models.py` los modelos `CobroIndependiente`, `GastoIndependiente` y `EventoIndependiente` (`design.md` §3.4), más la migración `0001`.
-  - `CobroIndependiente.save()` calcula `total`; restricción única de cobro vivo por cita; `PROTECT` hacia `Barber`.
-  - Agregar en `seed.py` el respaldo `create_model` para las 3 tablas.
-  - **Verificación:** `python manage.py test apps.independientes`.
-- [ ] **T3.2** Escribir `apps/independientes/services.py`:
-  - `cobrar(booking, user, datos)` y `anular_cobro(cobro, user, motivo)`, con la regla de que la cita vuelve a `confirmed` o se queda `completed` y avisa;
-  - `registrar_gasto` y `anular_gasto`;
-  - `resumen(barber, desde, hasta, agrupar)`;
-  - `exportar_csv(barber, desde, hasta)`.
+  Usar `occupied_minutes` del barbero de cada cita. El mensaje de error no lleva datos del cliente.
+  - **Verificación:** `MismaSillaTests.test_cruce_*` (CA-07).
+- [ ] **T2.2** Bloquear todas las filas de la silla, en orden de id, en `apps/bookings/views.py:200` y `:942`.
+  - **Verificación:** revisión de código. SQLite no permite probar la concurrencia real.
+- [ ] **T2.3** Agregar dos guardias de "sin citas nuevas para CristianLocal" (CA-08):
+  - en `apps/bookings/views.py:765-766`, el cambio de barbero desde el detalle solo va hacia `is_available=True` y `es_independiente=False`;
+  - en `apps/users/views.py:672-688`, el servidor del servicio manual rechaza no disponibles e independientes.
+  - **Verificación:** `MismaSillaTests.test_cristian_local_no_recibe_*`, cubriendo web, "cualquiera", walk-in de `cristian.admin`, servicio manual y detalle.
+- [ ] **T2.4** El modal de Barberos no deja poner `is_available=True` a un `Barber` enlazado como `misma_persona` (`apps/barbers/serializers.py`).
+  - **Verificación:** `BarberoIndependienteTests.test_modal_no_reactiva_cristian_local`.
+- [ ] **T2.5** Prueba de que las citas viejas de CristianLocal se siguen cobrando en caja con su comisión y se pueden reagendar y cancelar (CA-09).
+  - **Verificación:** `MismaSillaTests.test_cobro_cita_vieja_con_comision`; `ConciliacionCajaTests` en verde.
+
+## Fase 3 — La plata del local, blindada
+
+- [ ] **T3.1** Agregar la guardia en `process_checkout` (`apps/cashflow/services.py`, antes de `:1287`) y el 400 en `apps/cashflow/views.py:54-85` (CA-11).
+- [ ] **T3.2** Consumibles de una cita de Indep → 400 (`apps/inventory/views.py:294-320`).
+- [ ] **T3.3** Usar `del_local()` en `apps/cashflow/alerts.py:57` (correo y campana) y en `apps/roi/services.py:183`.
+- [ ] **T3.4** Agregar las pruebas `IndependienteNoTocaCajaTests` (`apps/cashflow/tests.py`) y `IndependienteNoTocaROITests` (`apps/roi/tests.py`) (CA-13).
+  - **Verificación:** `python manage.py test apps.cashflow apps.roi`.
+
+## Fase 4 — Contabilidad independiente
+
+- [ ] **T4.1** Crear en `apps/independientes/models.py` los modelos `CobroIndependiente`, `GastoIndependiente` y `EventoIndependiente` (`design.md` §3.4), más la migración `0001` y el respaldo `create_model` en `seed.py`.
+  - `CobroIndependiente` lleva `booking` **obligatorio** (`PROTECT`), `precio` y `precio_reserva`, `descuento` de 0 al precio, y `total` calculado.
+  - Los gastos van sin categoría `pago_local`.
+- [ ] **T4.2** Escribir `apps/independientes/services.py`:
+  - `servicios_para(barber)` (CA-18);
+  - `cobrar`, que toma el precio vigente del `Service` y no lo deja editar;
+  - `anular_cobro`, `registrar_gasto` y `anular_gasto`;
+  - `resumen` y `exportar_csv`.
 
   Todas escriben su `EventoIndependiente`.
-  - **Verificación:** `ContabilidadIndependienteTests` (CA-09, CA-11, CA-12, CA-13, CA-14).
-- [ ] **T3.3** Crear los endpoints en `apps/independientes/views.py` y `urls_admin.py`, montados en `/api/admin/independiente/` desde `config/urls.py`. Usar la clase de permiso `EsDuenoIndependienteOSoporte`; un objeto ajeno responde 404.
-  - **Verificación:** `AccesoIndependienteTests`, con la matriz completa de `design.md` §3.4 por cuenta.
-- [ ] **T3.4** Crear las páginas:
-  - vistas `independiente_caja`, `independiente_gastos` e `independiente_resumen` en `apps/users/views.py`, con el decorador `independiente_required` en `apps/users/decorators.py`;
-  - plantillas `templates/admin/independiente_caja.html`, `independiente_gastos.html` e `independiente_resumen.html`;
-  - en el context processor, la variable `es_independiente`;
-  - en `base_admin.html`, el menú de Indep: Mi agenda, Mi caja, Mis gastos y Resumen, sin Calendario, Reservas ni Mis estadísticas;
-  - `/admin-panel/` y `/admin-panel/mis-estadisticas/` redirigen a Indep.
-  - **Verificación:** `PerfilIndependienteTests` (CA-02). A mano, de 320 a 1920 px y con el celular acostado (regla del panel responsivo).
-- [ ] **T3.5** Ajustar Mi agenda (`apps/bookings/views.py:457-635`):
-  - `can_edit_hours = is_admin or es_dueno(...)` (`:631`);
-  - para Indep, "Ganas" sale de `CobroIndependiente.total` si ya cobró, y si no, del precio publicado (`:510-517`).
+  - **Verificación:** `ContabilidadIndependienteTests` (CA-12, CA-14 a CA-18).
+- [ ] **T4.3** Crear los endpoints `/api/admin/independiente/…` con la clase de permiso `EsDuenoIndependienteOSoporte`. Soporte solo hace `GET` **[salvo P-3]**.
+  - **Verificación:** `AccesoIndependienteTests`.
+- [ ] **T4.4** Crear las páginas `/admin-panel/independiente/caja/`, `gastos/` y `resumen/` (decorador `independiente_required`, plantillas en `templates/admin/`).
+  - Menú de Indep en `base_admin.html`, y redirecciones de `/admin-panel/` y `mis-estadisticas`.
+  - La caja muestra "Reservó a $X; precio actual $Y" cuando difieren.
+  - **Verificación:** `PerfilIndependienteTests` (CA-02). A mano, de 320 a 1920 px y con el celular acostado.
+- [ ] **T4.5** Ajustar Mi agenda (`apps/bookings/views.py:457-635`):
+  - `can_edit_hours` para el dueño (`:631`);
+  - "Ganas" desde `CobroIndependiente`, o desde el precio vigente si no ha cobrado (`:510-517`).
 
-  Dar permiso al dueño en los endpoints de horario y de bloqueos (`apps/barbers/views.py:340-660` y `:709-809`), y negar al local las escrituras sobre Indep.
-  - **Verificación:** `BarberoIndependienteTests.test_dueno_maneja_horario` (CA-05) y `test_local_no_escribe_horario_indep`.
+  Dar permiso a dueño y soporte en los endpoints de horario y bloqueos (`apps/barbers/views.py:340-660`, `:709-809`); el local recibe 404.
+  - **Verificación:** `BarberoIndependienteTests` (CA-05).
 
-## Fase 4 — Privacidad en el panel, la API, la bitácora y el correo
+## Fase 5 — Privacidad en el panel, la API, la bitácora y el correo
 
-Se sigue la tabla de `design.md` §3.5, una fila por casilla.
+Se sigue la tabla de `design.md` §3.5.
 
-- [ ] **T4.1** Reservas (filas 1-5), en `apps/bookings/views.py`:
-  - lista con `citas_visibles` (`:644`);
-  - detalle → 404 para el local (`:706`);
-  - reagendar → 404 (`:851`);
-  - exportación con `del_local()` (`:996`);
-  - walk-in del local a Indep → 403 (`:288-321`), y el modal sin Indep (`apps/users/views.py:169-183`).
-  - **Verificación:** `AgendaIndependienteTests.test_local_*` (CA-07, CA-16).
-- [ ] **T4.2** Agregar el endpoint `GET /api/admin/agenda/ocupados/` en `apps/bookings/urls_admin_api.py`, que devuelve solo `bloque_ocupado`. Usarlo en tres lugares:
-  - calendario (`templates/admin/calendar.html:150`), donde los bloques "Ocupado" no se abren;
-  - Mi agenda con `?barber=<indep>` para el local (fila 6);
-  - inicio del panel (`apps/users/views.py:66`) y estadísticas del inicio (`apps/analytics/views.py:151`), con las cifras con `del_local()` (filas 7-8).
-  - **Verificación:** `AgendaIndependienteTests.test_ocupados_solo_horas` (CA-15). A mano en el calendario como Frank.
-- [ ] **T4.3** Barberos (filas 11-14), en `apps/barbers/views.py`:
-  - estadísticas por barbero → 403 (`:277-315`);
-  - conflictos de bloqueos → 403 y lista sin motivo (`:340-660`);
-  - modal: 403 en credenciales, % y borrar para Indep (`:232-274`, `serializers.py:124-164`);
-  - `is_available` solo **[si P-D2d]**.
-  - **Verificación:** `BarberoIndependienteTests.test_modal_*` (CA-20).
-- [ ] **T4.4** Estadísticas y datos del local (filas 19-23):
-  - `apps/clients/views.py:15,44,57,89` con `del_local()`;
-  - `apps/analytics/views.py:58-63`, `:76-82`, `:105-109` y `:347-363`/`:444` con `del_local()` o `locales()`;
-  - `/api/admin/stats/barber/?barber=<indep>` → 403 (`:233`).
-  - **Verificación:** `IndependienteFueraDeEstadisticasTests` en `apps/analytics/tests.py`.
-- [ ] **T4.5** Bitácora y correo (filas 24-27):
-  - en `apps/bookings/views.py:823`, `:977` y `:1114`, si la cita es de Indep se escribe `EventoIndependiente` y no `AuditLog`;
-  - en `:249`, no se envía `send_admin_new_booking_notification`;
-  - en `:1135-1150`, no se envía el correo al buzón del local.
+- [ ] **T5.1** Reservas (filas 1-5), usando `puede_manejar_cita` (RF-8):
+  - lista y exportación sin Indep;
+  - detalle, reagendar y walk-in: local → 404, dueño y soporte → OK;
+  - el modal de walk-in no lista a Indep para el local.
+  - **Verificación:** `AgendaIndependienteTests.test_quien_maneja_*` (CA-10, CA-20).
+- [ ] **T5.2** Bloques "Ocupado" **[base de P-D4a]**:
+  - crear `GET /api/admin/agenda/ocupados/`;
+  - usarlo en el calendario (`calendar.html:150`), en Mi agenda con `?barber=<indep>` y en el inicio (`users/views.py:66`; `analytics/views.py:151`, con cifras `del_local()`).
 
-  La decisión se toma **antes** de lanzar el hilo.
-  - **Verificación:** `AgendaIndependienteTests.test_correos_*` y `test_cancelacion_cliente_evento_privado` (CA-17, CA-18).
-- [ ] **T4.6** Encuesta y reseñas (filas 28-29):
-  - excluir a Indep en `apps/bookings/management/commands/send_post_sale_surveys.py:17` **[si P-D6b = no]**;
-  - agregar el filtro defensivo en `apps/users/views.py:618-640` y `apps/bookings/views.py:429`.
-  - **Verificación:** prueba de que una cita `completed` de Indep con correo no recibe encuesta.
-- [ ] **T4.7** Escribir la prueba de fugas `FugasIndependienteTests` en `apps/independientes/tests.py` (`design.md` §6). Recorre `get_resolver()` como Camilo, `cristian.admin`, Frank y admin: todos los `GET` de `/admin-panel/…` y `/api/admin/…`, con ids y `?barber=` de Indep, exportaciones y `/django-admin/`. Revisa además `mail.outbox` y `AuditLog`.
-  - **Verificación:** ningún marcador en ninguna respuesta (CA-23). Correrla también **antes** de T4.1 para ver que detecta las fugas de hoy: debe fallar.
+  **[Si P-D4a = no aparecer]:** en lugar de eso, excluir a Indep de selectores y vistas, responder 404 a `?barber=<indep>` y no crear `ocupados/` (`design.md` §3.7).
+  - **Verificación:** `AgendaIndependienteTests.test_ocupados_solo_horas` (CA-19), o `test_indep_no_aparece`.
+- [ ] **T5.3** Barberos (filas 11-14), en `apps/barbers/views.py` y `serializers.py`:
+  - estadísticas, bloqueos y horario de Indep → 404 para el local;
+  - el modal no lista a Indep y rechaza los nombres de `SOPORTE_USERNAMES` (CA-24).
+- [ ] **T5.4** Estadísticas y datos del local (filas 19-23):
+  - `clients/views.py` con `del_local()`;
+  - `analytics/views.py` con `del_local()` y `locales()`;
+  - `?barber=<indep>` → 404.
+  - **Verificación:** `IndependienteFueraDeEstadisticasTests`.
+- [ ] **T5.5** Bitácora y correo (filas 24-27):
+  - en `bookings/views.py:823`, `:977` y `:1114`, `EventoIndependiente` en vez de `AuditLog`;
+  - sin aviso al buzón del local en `:249` ni en `:1135-1150`. Se decide **antes** del hilo.
+  - **Verificación:** `AgendaIndependienteTests.test_correos_*` (CA-21, CA-22).
+- [ ] **T5.6** Encuesta (`send_post_sale_surveys.py:17`) sin Indep **[si P-D6b = no]**, y filtro defensivo en las reseñas.
+- [ ] **T5.7** Escribir `FugasIndependienteTests`: recorre todas las URLs y todo `admin.site._registry` como Camilo, `cristian.admin`, Frank y admin, y revisa `mail.outbox` y `AuditLog` (CA-27).
+  - Correrla primero sin la fase 5 para ver que detecta las fugas de hoy.
 
-## Fase 5 — Soporte y `/django-admin/`
+## Fase 6 — Soporte y `/django-admin/` (D8, D9)
 
-- [ ] **T5.1 [si P-2 = sí]** Quitar a los socios de superusuarios de Django:
-  - en `seed.py:678-679`, `is_superuser=False` para `camilorf` y `cristian.admin` (siguen `is_staff=True` y `superadmin` en el panel), y `True` solo para `soporte_tecnico`;
-  - en `apps/users/management/commands/merge_user_accounts.py:101-103`, no dar `is_superuser`.
-  - **Verificación:** `SeedNoPisaIndependienteTests.test_socios_sin_superusuario`. Revisar que ninguna prueba del panel dependa de `is_superuser`; hoy nada lo lee (`design.md` §3.6).
-- [ ] **T5.2** Proteger `/django-admin/`:
-  - en `apps/bookings/admin.py`, un `BookingAdmin` con `get_queryset` que excluye a Indep si el usuario no es `es_soporte`;
-  - en `apps/independientes/admin.py`, los modelos con `has_module_permission = es_soporte`, en solo lectura **[si P-3 = solo ver]**;
-  - un `UserAdmin` que impida a quien no sea soporte editar a Indep o a soporte.
-  - **Verificación:** `FugasIndependienteTests.test_django_admin_*` (CA-19).
-- [ ] **T5.3** Página de soporte en solo lectura: `/admin-panel/soporte/independientes/`, con el decorador `soporte_required`. Cada consulta escribe un `EventoIndependiente(accion='consulta_soporte')`.
-  - **Verificación:** `AccesoIndependienteTests.test_soporte_solo_lectura` (CA-21).
-- [ ] **T5.4** Insignia:
-  - "Independiente" en `admin_role_badge` y `_role_chip.html`, con un color nuevo de la paleta;
-  - `SUPPORT_USERNAMES` del context processor pasa a usar `es_soporte`.
+- [ ] **T6.1** Crear un `UserAdmin` propio en `apps/users/admin.py` (`unregister` del de Django + `register`). Para quien no sea soporte:
+  - sin Indep ni cuentas de soporte en el queryset;
+  - sin cambiar ni borrar esas cuentas;
+  - el formulario rechaza los nombres de `SOPORTE_USERNAMES`.
+- [ ] **T6.2** `BarberAdmin` (`apps/barbers/admin.py`):
+  - queryset sin independientes;
+  - `user`, `es_independiente` y `misma_persona` de solo lectura;
+  - `is_available` de solo lectura en CristianLocal.
+- [ ] **T6.3** `BookingAdmin` (`apps/bookings/admin.py`): queryset con `del_local()` y el campo `barber` con `locales()`. `UserProfileAdmin` (`apps/users/admin.py`): queryset sin Indep ni soporte.
+- [ ] **T6.4** Modelos de `apps/independientes` en `admin.py` con `has_module_permission` y `has_view_permission` = `es_soporte`; escribir y borrar solo **[si P-3]**.
+  - **Verificación (T6.1-T6.4):** `DjangoAdminIndependienteTests` (CA-23), con Camilo como superusuario de Django.
+- [ ] **T6.5** Página de soporte `/admin-panel/soporte/independientes/` (decorador `soporte_required`) con evento `consulta_soporte` (CA-25).
+- [ ] **T6.6** Insignia "Independiente"; `admin_role_badge` pasa a usar `es_soporte`.
   - **Verificación:** `InsigniaDePerfilTests` ampliada.
 
-## Fase 6 — Agenda pública
+`seed.py:678-679` y `merge_user_accounts.py:101-103` **no** se tocan: se descartó degradar a los socios (D9).
 
-- [ ] **T6.1** En `apps/bookings/views.py:167`, "El primero libre" pasa a `Barber.objects.locales().filter(is_available=True)`.
-  - **Verificación:** `AgendaIndependienteTests.test_cualquiera_nunca_indep` (CA-04) y `PrimeroLibreTests` en verde.
-- [ ] **T6.2** Agregar `independiente: true|false` en `/api/barbers/` (`BarberListSerializer`) y `/api/barberos-nativos/` (`apps/barbers/views.py:320-337`).
-  - **Verificación:** `BarberoIndependienteTests.test_api_publica_trae_bandera`.
-- [ ] **T6.3** En `static/js/reserva.js:205-235` y `static/js/inicio.js:140`, ignorar a los barberos con `independiente` al unir horas para "El primero libre". Elegido por nombre, sus horas salen normales.
-  - **Verificación a mano:** en `/reservar/`, una hora que solo Indep tiene libre no aparece con "El primero libre" y sí aparece eligiéndolo a él. La barra del hero del inicio no ofrece esa hora.
-- [ ] **T6.4** En el modal de Servicios, no permitir un `exclusive_barber` independiente (`design.md` §3.7).
-  - **Verificación:** prueba en `apps/services` o `apps/barbers`.
+## Fase 7 — Agenda pública
 
-## Fase 7 — Seed y comandos
+- [ ] **T7.1** "El primero libre" con `Barber.objects.locales()` (`bookings/views.py:167`) **[base de P-D4c]**.
+  - **Verificación:** `AgendaIndependienteTests.test_cualquiera_nunca_indep` y `PrimeroLibreTests` en verde.
+- [ ] **T7.2** Agregar `independiente` en `/api/barbers/` y `/api/barberos-nativos/` (`barbers/views.py:56-62`, `:320-337`).
+- [ ] **T7.3** `reserva.js:205-235` e `inicio.js:140` ignoran a los independientes en "El primero libre".
+  - **Verificación a mano:** en `/reservar/`, una hora libre solo para Indep no sale con "El primero libre" y sí eligiéndolo a él. Una hora ocupada por una cita vieja de CristianLocal no sale libre para Indep.
+- [ ] **T7.4** El modal de Servicios no permite a Indep como `exclusive_barber`. Keratina sigue la regla de CA-18 según cierre el spec 002.
 
-- [ ] **T7.1** Proteger a Indep en `seed.py`:
-  - el horario dominical forzado (`:612-627`) recorre `Barber.objects.locales()` **[si P-D7 / P-D5c no dicen lo contrario]**;
-  - revisar que el borrado de barberos de prueba (`:190-191`) y `users_to_create` (`:658-685`) no puedan alcanzar a Indep.
-  - **Verificación:** `SeedNoPisaIndependienteTests.test_seed_no_toca_indep` (CA-26).
-- [ ] **T7.2** Crear el comando `crear_perfil_independiente` (`apps/independientes/management/commands/`):
-  - argumentos `--username`, `--nombre-publico`, `--email` y `--copiar-de`;
-  - idempotente, crea el `Barber` oculto e imprime una contraseña aleatoria.
-  - **Verificación:** prueba de idempotencia y de que la ficha se copia.
-- [ ] **T7.3** Crear el comando `pasar_a_independiente --de --a --desde [--apply] [--revertir]` (`design.md` §3.2):
-  - simula por defecto;
-  - transacción única y no toca citas con `Sale`;
-  - parte las franjas que cruzan F;
-  - galería y reels solo **[si P-D2e = sí]**;
-  - `--revertir` devuelve las citas sin cobro al `Barber` local.
-  - **Verificación:** `TransicionIndependienteTests` (CA-24, CA-25).
-- [ ] **T7.4** `merge_user_accounts` se niega si alguna cuenta tiene un `Barber` independiente, con un mensaje claro.
-  - **Verificación:** `PerfilIndependienteTests.test_merge_rechaza_indep` (CA-27).
+## Fase 8 — Seed y comando
 
-## Fase 8 — Riesgos actuales de `cristian.admin` (`design.md` §8)
+- [ ] **T8.1** En `seed.py`:
+  - el horario dominical (`:612-627`) recorre `locales()` **[base de P-D5c]**;
+  - revisar `:190-191` y `:658-685`;
+  - no reactivar a CristianLocal.
+  - **Verificación:** `SeedNoPisaIndependienteTests` (CA-29). Los socios siguen con `is_superuser=True`.
+- [ ] **T8.2** Crear el comando `crear_perfil_independiente --username --nombre-publico --email --misma-persona-que [--mover-portafolio]` (`design.md` §3.2):
+  - idempotente;
+  - copia solo la ficha pública, el horario semanal y `only_custom_hours`;
+  - no copia franjas, bloqueos ni citas;
+  - oculta a CristianLocal;
+  - `--mover-portafolio` solo **[si P-D2e = sí]**.
+  - **Verificación:** `CrearPerfilIndependienteTests` (CA-28).
+- [ ] **T8.3** `merge_user_accounts` se niega con independientes.
+  - **Verificación:** `PerfilIndependienteTests.test_merge_rechaza_indep` (CA-30).
 
-Independientes del perfil nuevo. R-6, R-7 y R-8 se recomiendan en la misma entrega, porque con dos "Cristian" el riesgo de confusión sube.
+## Fase 9 — Riesgos actuales de `cristian.admin` (`design.md` §8)
 
-- [ ] **T8.1 (R-6) [si P-10 = sí]** El modal de Barberos no cambia usuario ni contraseña de cuentas `is_staff` o con `Partner` (`apps/barbers/serializers.py:134-155`).
-  - **Verificación:** prueba de que Camilo recibe 403 al renombrar a `cristian.admin`.
-- [ ] **T8.2 (R-7) [si P-10 = sí]** No se puede borrar un `Barber` con `Sale`, `Commission`, `BarberAdvance` o `BarberPayment`: el modal ofrece "ocultar" (`apps/barbers/views.py:266-274`).
-  - **Verificación:** prueba de que se responde 400 y las comisiones siguen. `CuentasDeBarberoTests` en verde.
-- [ ] **T8.3 (R-4)** Auditar todo cambio de `commission_percentage` con `log_audit` (`apps/barbers/serializers.py:157-159`).
-  - **Verificación:** prueba de que el cambio queda en `AuditLog` con valor anterior y nuevo.
-- [ ] **T8.4 (R-1, R-2, R-3, R-5) [si P-9 = sí]** Regla "nadie maneja su propia plata":
-  - la venta de una cita propia queda `pending` (`apps/cashflow/services.py:1276-1280`);
-  - vale, liquidación y aporte propios → 403 o confirmación del otro socio (`apps/cashflow/views.py:1751-1824`, `:1855-1960`; `apps/roi/views.py:199-232`).
-  - **Verificación:** pruebas en `apps/cashflow/tests.py` y `apps/roi/tests.py`.
-- [ ] **T8.5 (R-9)** `seed_services` deja de crear `admin`/`admin123` o exige una variable de entorno (`apps/services/management/commands/seed_services.py:126-147`).
-  - **Verificación:** prueba de que sin la variable no se crea el usuario.
+- [ ] **T9.1 (R-6) [si P-10]** El modal no cambia usuario ni clave de cuentas `is_staff` o con `Partner` (`apps/barbers/serializers.py:134-155`). Opcional: el `UserAdmin` de T6.1 protege también las cuentas canónicas.
+- [ ] **T9.2 (R-7) [si P-10]** No se puede borrar un `Barber` con historial; solo ocultarlo (`apps/barbers/views.py:266-274`).
+- [ ] **T9.3 (R-4)** Auditar todo cambio de `commission_percentage` (`apps/barbers/serializers.py:157-159`).
+- [ ] **T9.4 (R-1, R-2, R-3, R-5) [si P-9]** "Nadie maneja su propia plata": aprobación, vales, liquidación y aportes propios (`apps/cashflow/services.py:1276-1280`, `cashflow/views.py:1751-1824`, `:1855-1960`, `roi/views.py:199-232`).
+- [ ] **T9.5 (R-9)** `seed_services` deja de crear `admin`/`admin123` o exige una variable de entorno.
 
-## Fase 9 — Cierre
+## Fase 10 — Cierre
 
-- [ ] **T9.1** Agregar en `CLAUDE.md` una sección "Barbero independiente" con estas reglas:
-  - qué es;
-  - que toda lista de citas para el local pasa por `citas_visibles`/`del_local()`;
-  - que nada de `apps/independientes` toca `apps/cashflow`;
-  - cómo se identifica a soporte;
-  - los dos comandos;
-  - la prueba de fugas.
-
-  Agregar también los comandos nuevos a "Common commands".
-- [ ] **T9.2** `python manage.py test apps` completo en verde, en especial:
-  - `ConciliacionCajaTests`, `PrimeroLibreTests`, `CuentasDeBarberoTests`;
-  - `TarjetaDeSellosTests`, `InsigniaDePerfilTests`;
-  - `VideoPorPartesNoCierraLaConexionTests`.
-- [ ] **T9.3** No commitear `bookings.db` (regla de CLAUDE.md).
+- [ ] **T10.1** Actualizar `CLAUDE.md`:
+  - sección "Barbero independiente": qué es, la misma silla, `citas_visibles`/`del_local()`, que nada toca `apps/cashflow`, la diferencia de precio con la caja del local, cómo se identifica a soporte, los filtros de `/django-admin/`, el comando y la prueba de fugas;
+  - corregir que `createsoporte` crea `soporte` (hoy dice `soporte_tecnico`);
+  - agregar el comando a "Common commands".
+- [ ] **T10.2** `python manage.py test apps` completo en verde, con `ConciliacionCajaTests`, `PrimeroLibreTests`, `CuentasDeBarberoTests`, `TarjetaDeSellosTests`, `InsigniaDePerfilTests` y `VideoPorPartesNoCierraLaConexionTests`.
+- [ ] **T10.3** No commitear `bookings.db`.
 
 ---
 
 ## Checklist de despliegue (Railway)
 
+Juan pidió **"desde ya"**: el perfil se crea justo después del despliegue.
+
 **Antes**
 
-- [ ] Respuestas a P-D1–P-D7 y P-1–P-5 anotadas en `requirements.md`. Fecha F acordada con Cristian.
-- [ ] Camilo y Cristian saben que **pierden `/django-admin/`** (P-2) y lo aceptaron. Si no lo aceptaron, T5.1 no va y queda escrito que la privacidad frente a ellos en `/django-admin/` no está garantizada.
-- [ ] Frank sabe que verá a Cristian como "Ocupado", que no puede cobrar, agendar ni cancelar sus citas, y que las alertas de "sin cerrar" ya no lo incluyen.
+- [ ] Respuestas de P-D1b/c, P-5, P-D4a, P-D4c y P-1 anotadas en `requirements.md`.
+- [ ] **Frank sabe que:**
+  - Cristian del local ya no recibe citas nuevas;
+  - las que ya tenía se atienden y se cobran en caja como siempre;
+  - Cristian independiente se ve como "Ocupado" (o no se ve, según P-D4a), y no puede agendarle, cobrarle ni cancelarle.
+- [ ] **Camilo sabe que** en el panel y en `/django-admin/` no verá el perfil independiente ni sus ingresos.
+- [ ] **Cristian sabe que:**
+  - entra al perfil independiente con otro usuario;
+  - debe **abrir sus franjas** apenas se cree, porque empieza sin horas libres ("horario a elección").
 - [ ] `python manage.py test apps` en verde en local.
-- [ ] Respaldo de la BD de producción tomado por quien tenga acceso a Railway.
-- [ ] Anotar el saldo de caja de antes con `python manage.py audit_cash_box` (solo lectura), corrido por quien tenga acceso.
+- [ ] Quien tenga Railway toma un respaldo de la BD y corre `python manage.py audit_cash_box` (solo lectura) para comparar después.
 
 **Despliegue**
 
-- [ ] Orden sugerido de entregas:
-  1. T0.4 (correo por usuario);
-  2. fases 1-2 (no cambian nada visible);
-  3. fases 3-7;
-  4. fase 8 según P-9/P-10.
-- [ ] En los logs del arranque:
-  - las migraciones de `barbers` y `independientes` aplicadas;
-  - ningún aviso "⚠" de los respaldos del seed;
-  - si un respaldo actuó, revisar por qué falló la migración.
-- [ ] `/`, `/reservar/` y `/api/barbers/` responden (la columna nueva se carga en cada petición pública).
+- [ ] **Orden:**
+  1. T0.4;
+  2. fases 1-3, sin cambio visible;
+  3. fases 4-8;
+  4. fase 9 según P-9/P-10.
+- [ ] **Logs del arranque:**
+  - migraciones de `barbers` e `independientes` aplicadas;
+  - sin "⚠" de los respaldos del seed.
+- [ ] `/`, `/reservar/` y `/api/barbers/` responden.
 
-**Puesta en marcha**
+**Puesta en marcha (inmediata)**
 
-- [ ] Soporte corre `python manage.py crear_perfil_independiente --username cristian.independiente --nombre-publico "<P-D1c>" --email <P-5> --copiar-de cristian.admin` y le entrega la contraseña a Cristian **en privado**. Cristian la cambia al entrar.
-- [ ] `python manage.py pasar_a_independiente --de cristian.admin --a cristian.independiente --desde F` **sin `--apply`**. Revisar la lista con Cristian.
-- [ ] Mismo comando con `--apply`.
+- [ ] Soporte corre `python manage.py crear_perfil_independiente --username <P-D1b> --nombre-publico "<P-D1c>" --email <P-5> --misma-persona-que cristian.admin` (con `--mover-portafolio` si P-D2e = sí).
+- [ ] Soporte le entrega la contraseña a Cristian **en privado**, y él la cambia al entrar.
+- [ ] Cristian abre sus franjas.
 
 **Verificación en producción**
 
-- [ ] **Como Indep:** entra a su agenda, ve las citas movidas y el menú solo con lo suyo, y registra y anula un cobro.
-- [ ] **Como Camilo o Frank:**
-  - el calendario muestra "Ocupado" en esas horas;
-  - la lista de reservas y la búsqueda no lo muestran;
-  - `/admin-panel/clients/` no trae a sus clientes.
-- [ ] `audit_cash_box` da el mismo resultado que antes, salvo los movimientos reales del local en ese lapso.
-- [ ] Una reserva web de prueba con Cristian **no** llega al buzón del local y sí a él. Se cancela después.
-- [ ] En `/reservar/` con "El primero libre" nunca sale asignado Cristian.
-- [ ] `/django-admin/` con la cuenta de Camilo ya no entra (si T5.1 va).
+- [ ] En `/reservar/` aparece un solo Cristian (el independiente), con las horas de sus franjas, **menos** las que ocupan sus citas viejas del local.
+- [ ] **Como Indep:** agenda y menú propios. Registra un walk-in de prueba y lo cancela.
+- [ ] **Como Frank:**
+  - las citas viejas de Cristian del local se ven y se cobran como siempre;
+  - un walk-in nuevo para Cristian del local es rechazado;
+  - Indep sale como "Ocupado" (o no sale).
+- [ ] **Como Camilo:** ni en el panel ni en `/django-admin/` aparece el perfil independiente.
+- [ ] `audit_cash_box` cuadra como antes, salvo los movimientos reales del local.
+- [ ] Una reserva web con Indep no llega al buzón del local y sí a él.
 
 **Si algo sale mal**
 
-- [ ] `pasar_a_independiente --revertir`: devuelve al `Barber` local las citas sin cobro, lo vuelve a mostrar y oculta al independiente. Los cobros independientes **no** se borran (I-4).
-- [ ] Si la web pública se cae por la columna nueva: revisar el respaldo del seed antes de revertir el commit.
+- [ ] Soporte pone Indep en `is_available=False` y CristianLocal en `True` (`/django-admin/` o consola). Los datos de Indep se quedan con Indep (I-4). Con eso vuelve todo como estaba.
+- [ ] Si la web pública se cae por una columna nueva: revisar el respaldo del seed antes de revertir el commit.

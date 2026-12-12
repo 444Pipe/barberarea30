@@ -1,6 +1,6 @@
 # 004 · Pago de quincena con fecha de corte — Diseño
 
-- **Estado:** Borrador
+- **Estado:** En pausa — Juan, 11-dic-2026: "el tema de la quincena ya quedó resuelto". Se conserva por si vuelve a pasar.
 - **Fecha:** 2026-12-11
 - **Origen:** caso Santiago (10-dic-2026) y WhatsApp 11-dic-2026. Requisitos en `requirements.md`.
 

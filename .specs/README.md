@@ -15,10 +15,11 @@ su encabezado.
 | # | Spec | Estado | Qué falta para empezar |
 | --- | --- | --- | --- |
 | 001 | [Línea base del proyecto](001-proyecto/README.md) | Vigente (11-dic-2026, `HEAD` `8154537`) | Nada: es documentación viva. Riesgos de prioridad Alta en [pendientes.md](001-proyecto/pendientes.md) |
-| 002 | [Servicio de keratina (4 h, precio por valoración)](002-servicio-keratina/requirements.md) | Borrador | Que Cristian diga quién la hace, si se deja Color y qué precio ve el cliente |
+| 002 | [Servicio de keratina (4 h, precio por valoración)](002-servicio-keratina/requirements.md) | Borrador | Ya respondido: la hace solo Frank y Color se queda. Falta qué precio ve el cliente y el horario del domingo |
 | 003 | [La galería no deja borrar fotos](003-galeria-no-deja-borrar/requirements.md) | Borrador | Confirmar con Cristian que lo intentó desde el celular |
-| 004 | [Pago de quincena con fecha de corte](004-pago-quincena-con-corte/requirements.md) | Borrador | Quincena por fecha de cobro o de servicio; quién asume el descuento de promo |
-| 005 | [Perfil de Cristian como barbero independiente](005-perfil-cristian/requirements.md) | Borrador | Las decisiones de la sección "Preguntas para Juan y Cristian" |
+| 004 | [Pago de quincena con fecha de corte](004-pago-quincena-con-corte/requirements.md) | **En pausa** | Juan, 11-dic-2026: "el tema de la quincena ya quedó resuelto". Se conserva por si vuelve a pasar |
+| 005 | [Perfil de Cristian como barbero independiente](005-perfil-cristian/requirements.md) | Borrador (decisiones de Juan del 11-dic incluidas) | Para desplegar: usuario y nombre público, correo, "Ocupado" o invisible en el panel del local, si entra en "El primero libre" y si `soporte_tecnico` también es soporte |
+| 006 | [Comisión por servicio: Frank 60 % en Color y Keratina](006-comision-por-servicio/requirements.md) | Borrador | Si el 60 % va sobre la mano de obra o el total, y desde qué fecha. Requiere arreglar antes `fix-frank-history` (P-A2) |
 
 ## Origen
 
@@ -27,3 +28,6 @@ su encabezado.
 - 005 sale del pedido de Juan del 11-dic-2026: un perfil aparte para Cristian
   como trabajador independiente, con contabilidad propia que solo ven él y
   soporte.
+- 006 sale del mensaje de Cristian del 11-dic-2026 (8:15 p. m.): "Solo en
+  Color y en Keratina a Franco el 60 % para él; lo demás, planchado y corte,
+  el 50 %. Él es el único que está haciendo color y keratina."
