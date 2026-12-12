@@ -1,4 +1,5 @@
 """Barber views — public and admin APIs."""
+import logging
 from datetime import datetime, timedelta, time as dt_time
 
 from rest_framework import generics, status
@@ -8,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
@@ -17,6 +19,8 @@ from apps.bookings.models import Booking
 from apps.services.models import Service
 from .models import Barber, GalleryImage, Reel, BarberUnavailability, BarberWorkHours
 from .serializers import BarberListSerializer, BarberAdminSerializer, GalleryImageSerializer, ReelSerializer
+
+logger = logging.getLogger(__name__)
 
 
 # ─── Validación de archivos subidos (SEC-12) ─────────────
@@ -811,6 +815,37 @@ def barber_work_hours_delete(request, barber_id, wh_id):
 
 # ─── Gallery ─────────────────────────────────────────────
 
+def _borrar_archivos(model, archivos):
+    """Borra del almacenamiento (Cloudinary en producción, media/ en local)
+    los archivos de un registro ya eliminado. Nunca levanta: si el
+    almacenamiento falla, el registro ya se borró y el error queda en el log."""
+    for campo, archivo in archivos:
+        nombre = archivo.name
+        # Si otra fila sigue mostrando el mismo archivo, no se toca.
+        if model.objects.filter(**{campo: nombre}).exists():
+            continue
+        try:
+            archivo.delete(save=False)
+        except Exception:
+            logger.exception('No se pudo borrar el archivo %s (%s.%s)', nombre, model.__name__, campo)
+
+
+class _BorraArchivosAlEliminar:
+    """Spec 003, P-5 (Juan, 11-dic-2026): borrar una foto o un reel desde el
+    panel borra también su archivo. Antes solo se borraba la fila y el archivo
+    se quedaba guardado en Cloudinary sin que nadie lo viera.
+
+    El archivo se borra después del commit, así un error del almacenamiento
+    nunca deja la fila a medias ni cambia la respuesta (204)."""
+    campos_de_archivo = ()
+
+    def perform_destroy(self, instance):
+        model = type(instance)
+        archivos = [(c, getattr(instance, c)) for c in self.campos_de_archivo if getattr(instance, c)]
+        instance.delete()
+        transaction.on_commit(lambda: _borrar_archivos(model, archivos))
+
+
 class GalleryPublicListView(generics.ListAPIView):
     """GET /api/gallery/ — lista pública de imágenes."""
     queryset = GalleryImage.objects.select_related('barber').all()
@@ -838,8 +873,9 @@ class GalleryAdminListCreateView(generics.ListCreateAPIView):
         return super().create(request, *args, **kwargs)
 
 
-class GalleryAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PUT/DELETE /api/admin/gallery/{id}/"""
+class GalleryAdminDetailView(_BorraArchivosAlEliminar, generics.RetrieveUpdateDestroyAPIView):
+    """GET/PUT/DELETE /api/admin/gallery/{id}/ — DELETE también borra el archivo."""
+    campos_de_archivo = ('image',)
     queryset = GalleryImage.objects.all()
     serializer_class = GalleryImageSerializer
     permission_classes = [IsAdminOrAbove]
@@ -882,8 +918,9 @@ class ReelAdminListCreateView(generics.ListCreateAPIView):
         return super().create(request, *args, **kwargs)
 
 
-class ReelAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PUT/DELETE /api/admin/reels/{id}/"""
+class ReelAdminDetailView(_BorraArchivosAlEliminar, generics.RetrieveUpdateDestroyAPIView):
+    """GET/PUT/DELETE /api/admin/reels/{id}/ — DELETE también borra video y miniatura."""
+    campos_de_archivo = ('video', 'thumbnail')
     queryset = Reel.objects.all()
     serializer_class = ReelSerializer
     permission_classes = [IsAdminOrAbove]

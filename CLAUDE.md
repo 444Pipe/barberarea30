@@ -249,6 +249,8 @@ Reglas globales en [admin.css](static/css/admin.css) (bloque "Estructura respons
 
 [base.py](config/settings/base.py) wires up Cloudinary as the `default` storage when `CLOUDINARY_CLOUD_NAME` is set; locally and during build it falls back to filesystem (`media/`). [apps/barbers/models.py](apps/barbers/models.py) explicitly uses `RawMediaCloudinaryStorage` for the `Reel.video` field to bypass Pillow's image validation. If you add another video/raw upload, do the same.
 
+Borrar una foto de Galería o un reel desde el panel borra también sus archivos (Cloudinary en producción), después del commit: `_BorraArchivosAlEliminar` en [apps/barbers/views.py](apps/barbers/views.py) (spec 003, dic-2026). Si el almacenamiento falla, la fila igual se borra y el error queda en el log; un archivo que otra fila sigue usando no se toca. Pruebas: `GaleriaBorrarTests`, `ReelsBorrarTests` (simulan el almacenamiento: nunca suben ni borran en Cloudinary).
+
 ## Conventions
 
 - New apps go under `apps/<name>/` and are registered as `apps.<name>`.

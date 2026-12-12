@@ -1,6 +1,6 @@
 # 003 · "El panel no deja borrar las fotos de Trabajos" — Requisitos (reporte de bug)
 
-- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–3 y 5 hechas; la fase 4 (borrar el archivo en Cloudinary) espera la respuesta a P-5.
+- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5).
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp del 11-dic-2026. Cristian (socio, superadmin) mandó una captura del inicio público en celular: sección "04 | NUESTROS TRABAJOS — Ve la excelencia. Cada corte cuenta una historia…", con los botones "VER REELS" y "VER GALERÍA" y, debajo, una fila horizontal de fotos (dos retratos verticales de hombres jóvenes con camiseta negra sobre fondo oscuro cálido, uno con una máquina dorada, y una tercera en blanco y negro asomando). Quieren **borrar esas fotos** y dicen que el panel "no deja". Juan todavía no había revisado esta parte.
 
@@ -33,7 +33,7 @@ Que cualquier persona con permiso (admin, operativo o socio) pueda borrar una fo
 7. CUANDO el título de una foto o el nombre del barbero tiene caracteres especiales ENTONCES se muestran como texto (escapados), sin ejecutar HTML.
 8. CUANDO se abre `/admin-panel/reels/` en una pantalla táctil ENTONCES los botones de ocultar, editar y eliminar de cada reel son visibles sin cursor. CUANDO el borrado de un reel falla ENTONCES se muestra el error.
 9. CUANDO se abre Galería ENTONCES el encabezado aclara: "Estas fotos salen en el inicio (Nuestros trabajos) y en /gallery/".
-10. *(Si se aprueba P-5)* CUANDO se borra una foto ENTONCES también se borra su archivo del almacenamiento (Cloudinary en producción, `media/` en local). CUANDO el almacenamiento falla ENTONCES la fila igual se borra y el error queda en el log.
+10. *(P-5 = sí)* CUANDO se borra una foto ENTONCES también se borra su archivo del almacenamiento (Cloudinary en producción, `media/` en local). CUANDO el almacenamiento falla ENTONCES la fila igual se borra y el error queda en el log.
 11. Hay prueba de regresión automatizada (ver `design.md` §4).
 
 ## Fuera de alcance
@@ -51,3 +51,10 @@ Que cualquier persona con permiso (admin, operativo o socio) pueda borrar una fo
 - **P-4 · ¿Borrar o solo quitarlas del inicio?** Hoy borrar quita la foto del inicio **y** de `/gallery/`. ¿Quieren eso o una opción "no mostrar en el inicio"?
 - **P-5 · ¿Borrar también el archivo en Cloudinary?** Hoy el registro se borra pero el archivo se queda guardado allá (ocupa espacio, nadie lo ve).
 - **P-6 · ¿Quién debe poder borrar?** Hoy pueden admin, operativo (Frank) y socios. ¿Se mantiene así?
+
+### Respuestas (Juan, 11-dic-2026)
+
+- **P-1:** "Creo que es desde el celular, por eso el error. Implementa algo que lo solucione." Es la hipótesis principal y la cubren las fases 2–3: el botón "Eliminar" se ve siempre, sin cursor, y mide 44 px de alto.
+- **P-5:** sí, borrar también el archivo en Cloudinary → fase 4.
+- **P-2, P-3:** sin confirmar con Cristian. No cambian el arreglo.
+- **P-4, P-6:** sin respuesta explícita. Se mantiene lo de hoy: borrar quita la foto del inicio y de `/gallery/`, y pueden borrar admin, operativo y socios.

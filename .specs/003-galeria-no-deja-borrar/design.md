@@ -1,6 +1,6 @@
 # 003 · "El panel no deja borrar las fotos de Trabajos" — Diseño
 
-- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–3 y 5 hechas; la fase 4 (borrar el archivo en Cloudinary) espera la respuesta a P-5.
+- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5).
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp 11-dic-2026 (captura de Cristian del inicio en celular). Requisitos en `requirements.md`.
 
@@ -123,7 +123,9 @@ Script temporal en el scratchpad, ejecutado con `python manage.py test <carpeta 
 
 Los mismos dos arreglos: controles visibles en pantallas táctiles (la barra de acciones debajo del video o la capa siempre visible con `@media (hover: none)`) y `deleteReel` con mensaje de error.
 
-### 3.3 Servidor (opcional, si se aprueba P-5)
+### 3.3 Servidor (P-5 = sí, hecho)
+
+Implementado como un mixin `_BorraArchivosAlEliminar` en `apps/barbers/views.py`, que usan `GalleryAdminDetailView` (`image`) y `ReelAdminDetailView` (`video`, `thumbnail`). Además de lo de abajo, no borra un archivo que otra fila siga usando. Las fotos que ya quedaron sueltas en Cloudinary antes de esto siguen allá (fuera de alcance).
 
 `GalleryAdminDetailView.perform_destroy` (y el de `ReelAdminDetailView`):
 ```python

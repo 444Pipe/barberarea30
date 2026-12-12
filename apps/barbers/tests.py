@@ -369,6 +369,48 @@ class GaleriaBorrarTests(_PersonalDelPanelMixin, TestCase):
         self.assertIn('Estas fotos salen en el inicio (Nuestros trabajos)', html)
 
 
+    # ── Fase 4 (P-5 = sí): también se borra el archivo ─────────────────
+
+    def test_borrar_quita_el_archivo(self):
+        import os
+        from apps.barbers.models import GalleryImage
+        self.client.force_login(self.socio)
+        subida = self.client.post('/api/admin/gallery/', {'image': _png_subido()})
+        self.assertEqual(subida.status_code, 201, subida.content)
+        foto = GalleryImage.objects.get(id=subida.json()['id'])
+        ruta = os.path.join(self._media, foto.image.name)
+        self.assertTrue(os.path.exists(ruta))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(os.path.exists(ruta))
+
+    def test_si_el_almacenamiento_falla_igual_borra_la_fila(self):
+        from django.db.models.fields.files import FieldFile
+        from apps.barbers.models import GalleryImage
+        foto = self._foto()
+        self.client.force_login(self.socio)
+        with mock.patch.object(FieldFile, 'delete', side_effect=RuntimeError('Cloudinary caído')), \
+                self.assertLogs('apps.barbers.views', level='ERROR') as logs, \
+                self.captureOnCommitCallbacks(execute=True):
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(GalleryImage.objects.filter(id=foto.id).exists())
+        self.assertIn('gallery/existente.png', '\n'.join(logs.output))
+
+    def test_no_borra_un_archivo_que_otra_foto_sigue_usando(self):
+        from django.db.models.fields.files import FieldFile
+        foto = self._foto()
+        self._foto()  # misma imagen en otra fila
+        self.client.force_login(self.socio)
+        with mock.patch.object(FieldFile, 'delete') as borrar, \
+                self.captureOnCommitCallbacks(execute=True):
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 204)
+        borrar.assert_not_called()
+
+
 class ReelsBorrarTests(_PersonalDelPanelMixin, TestCase):
     """Mismo arreglo en Reels (el otro botón de "Nuestros trabajos")."""
 
@@ -405,3 +447,21 @@ class ReelsBorrarTests(_PersonalDelPanelMixin, TestCase):
         plantilla = open('templates/admin/reels.html', encoding='utf-8').read()
         self.assertNotIn('opacity-0', plantilla)
         self.assertNotIn('group-hover:', plantilla)
+
+    def test_borrar_un_reel_quita_video_y_miniatura(self):
+        """Fase 4 (P-5 = sí). El almacenamiento se simula: en pruebas nunca se
+        llama a Cloudinary."""
+        from django.db.models.fields.files import FieldFile
+        from apps.barbers.models import Reel
+        con_miniatura = Reel.objects.create(video='reels/con-mini.mp4',
+                                            thumbnail='reels/thumbs/con-mini.png')
+        sin_miniatura = Reel.objects.create(video='reels/sin-mini.mp4')
+        self.client.force_login(self.socio)
+        with mock.patch.object(FieldFile, 'delete', autospec=True) as borrar, \
+                self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(f'/api/admin/reels/{con_miniatura.id}/').status_code, 204)
+            self.assertEqual(self.client.delete(f'/api/admin/reels/{sin_miniatura.id}/').status_code, 204)
+        borrados = sorted(c.args[0].name for c in borrar.call_args_list)
+        self.assertEqual(borrados, ['reels/con-mini.mp4', 'reels/sin-mini.mp4',
+                                    'reels/thumbs/con-mini.png'])
+        self.assertFalse(Reel.objects.exists())
