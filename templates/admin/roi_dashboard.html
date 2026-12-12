@@ -74,9 +74,11 @@
 <div class="max-w-6xl mx-auto space-y-8">
 
   <!-- ══ HEADER ══ -->
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-    <div>
-      <div class="flex items-center gap-3 mb-1">
+  <!-- flex-wrap: si los botones no caben al lado del título bajan completos a
+       su propia fila (antes se apilaban en una columna angosta a 1024px). -->
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
         <h1 class="text-2xl font-serif font-bold text-white tracking-wide">ROI &amp; Ganancias</h1>
         <span class="badge-confidential">
           <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg>

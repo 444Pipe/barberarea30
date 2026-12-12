@@ -46,3 +46,64 @@ class MergeUserAccountsTests(TestCase):
         self.assertTrue(self.admin.is_superuser)
         self.assertEqual(self.admin.profile.role, 'superadmin')
         self.assertEqual(self.admin.email, 'c@x.co')
+
+
+class InsigniaDePerfilTests(TestCase):
+    """Insignia del perfil bajo el nombre en el panel (context processor)."""
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+
+    def _user(self, username, role, barber=False):
+        u = User.objects.create_user(username, password='x', is_staff=True)
+        UserProfile.objects.create(user=u, role=role, barbershop=self.shop)
+        if barber:
+            Barber.objects.create(user=u, barbershop=self.shop, display_name=username,
+                                  commission_percentage=Decimal('50'))
+        return u
+
+    def _badge(self, user):
+        from django.test import RequestFactory
+        from apps.users.context_processors import admin_role_badge
+        req = RequestFactory().get('/admin-panel/')
+        req.user = User.objects.get(pk=user.pk)
+        return admin_role_badge(req).get('panel_role')
+
+    def test_cada_rol_con_su_etiqueta(self):
+        casos = {
+            ('camilorf', 'superadmin'): ('socio', 'Socio'),
+            ('frank', 'operational_admin'): ('operativo', 'Admin operativo'),
+            ('admin1', 'admin'): ('admin', 'Administrador'),
+            ('santiago', 'barber'): ('barbero', 'Barbero'),
+        }
+        for (username, role), (key, label) in casos.items():
+            badge = self._badge(self._user(username, role))
+            self.assertEqual((badge['key'], badge['label']), (key, label), username)
+
+    def test_cuentas_de_soporte_no_se_ven_como_socio(self):
+        for username in ('soporte', 'soporte_tecnico'):
+            badge = self._badge(self._user(username, 'superadmin'))
+            self.assertEqual((badge['key'], badge['label']), ('soporte', 'Soporte'), username)
+
+    def test_socio_que_tambien_es_barbero(self):
+        badge = self._badge(self._user('cristian.admin', 'superadmin', barber=True))
+        self.assertEqual(badge['key'], 'socio')
+        self.assertTrue(badge['also_barber'])
+        # Un barbero normal no repite la insignia de barbero.
+        self.assertFalse(self._badge(self._user('pedro', 'barber', barber=True))['also_barber'])
+
+    def test_sin_sesion_no_hay_insignia(self):
+        from django.contrib.auth.models import AnonymousUser
+        from django.test import RequestFactory
+        from apps.users.context_processors import admin_role_badge
+        req = RequestFactory().get('/')
+        req.user = AnonymousUser()
+        self.assertEqual(admin_role_badge(req), {})
+
+    def test_el_panel_muestra_logo_e_insignia(self):
+        u = self._user('soporte', 'superadmin')
+        self.client.force_login(u)
+        html = self.client.get('/admin-panel/').content.decode()
+        self.assertIn('images/logo_area30_panel', html)
+        self.assertIn('role-chip role-soporte', html)
+        self.assertNotIn('Admin Panel</span>', html)

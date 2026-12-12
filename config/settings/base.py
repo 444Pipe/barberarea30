@@ -66,6 +66,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'apps.users.context_processors.admin_badges',
+                'apps.users.context_processors.admin_role_badge',
             ],
         },
     },

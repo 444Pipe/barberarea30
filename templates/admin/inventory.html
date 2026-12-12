@@ -44,12 +44,14 @@
     position: fixed; inset: 0; background: rgba(0,0,0,.75);
     backdrop-filter: blur(4px); z-index: 100;
     display: flex; align-items: center; justify-content: center;
+    padding: 1rem;   /* en celular el panel no queda pegado a los bordes */
   }
   .modal-box {
     background: #111; border: 1px solid rgba(212,175,55,.2);
     border-radius: 16px; padding: 28px; width: 100%; max-width: 520px;
-    max-height: 90vh; overflow-y: auto; position: relative;
+    max-height: 90vh; max-height: calc(100dvh - 2rem); overflow-y: auto; position: relative;
   }
+  @media (max-width: 480px) { .modal-box { padding: 20px; } }
 
   .form-field label {
     display: block; font-size: 0.62rem; font-weight: 700;

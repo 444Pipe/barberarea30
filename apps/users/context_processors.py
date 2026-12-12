@@ -1,5 +1,41 @@
 """Context processors disponibles globalmente en todos los templates."""
 
+# Cuentas de soporte técnico: tienen rol superadmin (acceso total), pero en el
+# panel deben verse como "Soporte", no como un socio más. `soporte` lo crea
+# `createsoporte` y `soporte_tecnico` lo crea seed.py.
+SUPPORT_USERNAMES = frozenset({'soporte', 'soporte_tecnico'})
+
+# Rol → (clave de color en admin.css, etiqueta visible).
+_ROLE_BADGES = {
+    'superadmin': ('socio', 'Socio'),
+    'operational_admin': ('operativo', 'Admin operativo'),
+    'admin': ('admin', 'Administrador'),
+    'barber': ('barbero', 'Barbero'),
+}
+
+
+def admin_role_badge(request):
+    """Insignia del perfil que el panel muestra bajo el nombre del usuario.
+
+    Devuelve `panel_role` = {'key', 'label', 'also_barber'}; `also_barber`
+    marca a un socio o admin que además tiene agenda de barbero (Cristian).
+    Sin usuario del panel no devuelve nada: el sitio público no la usa.
+    """
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated:
+        return {}
+    profile = getattr(user, 'profile', None)
+    if not profile:
+        return {}
+
+    if user.username in SUPPORT_USERNAMES:
+        key, label = 'soporte', 'Soporte'
+    else:
+        key, label = _ROLE_BADGES.get(profile.role, ('barbero', profile.get_role_display()))
+
+    also_barber = key != 'barbero' and hasattr(user, 'barber_profile')
+    return {'panel_role': {'key': key, 'label': label, 'also_barber': also_barber}}
+
 
 def admin_badges(request):
     """Inyecta contadores que el sidebar del admin usa como badges.

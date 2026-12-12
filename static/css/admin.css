@@ -1,5 +1,234 @@
 /* ═══ Admin Panel Styles — Área 30 Barber Club ═══ */
 
+/* ═══ Estructura responsiva del panel (dic-2026) ════════════════════════
+   Reglas que valen para TODAS las páginas del panel (base_admin.html).
+   - Alto real de pantalla en celular (100dvh: sin el salto de la barra del
+     navegador; 100vh queda de respaldo).
+   - .admin-content recorta en horizontal: ningún contenido puede ensanchar
+     <main> y dejar la página corrida de lado (pasó en Caja con un vale de
+     motivo largo). Las tablas anchas se desplazan dentro de su propio
+     contenedor overflow-x-auto. `clip` (no `hidden`) para no romper los
+     elementos `position: sticky`. */
+.admin-shell { height: 100vh; height: 100dvh; }
+.admin-content { overflow-x: clip; overflow-wrap: break-word; }
+.admin-main, .admin-nav { overscroll-behavior: contain; }
+
+/* Barras de desplazamiento finas en los tonos del panel (antes, la gris
+   gruesa de Windows dentro del menú lateral). `scrollbar-color` se hereda;
+   las franjas que la esconden declaran `scrollbar-width: none`. */
+.admin-shell { scrollbar-color: rgba(212, 175, 55, 0.28) transparent; }
+.admin-nav, .admin-main { scrollbar-width: thin; }
+.admin-shell ::-webkit-scrollbar { width: 8px; height: 8px; }
+.admin-shell ::-webkit-scrollbar-track { background: transparent; }
+.admin-shell ::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.22);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+.admin-shell ::-webkit-scrollbar-thumb:hover { background-color: rgba(212, 175, 55, 0.4); }
+
+/* Toques: sin destello gris de Android/iOS ni espera de doble toque. */
+.admin-shell a, .admin-shell button, .admin-shell summary, .admin-shell label, .admin-shell select {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* En pantallas táctiles: campos a 16px (si no, el iPhone hace zoom al
+   escribir y la página queda descuadrada) y enlaces del menú de 44px. */
+@media (hover: none) and (pointer: coarse) {
+  .admin-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  .admin-shell select,
+  .admin-shell textarea { font-size: 16px !important; }
+  /* Con letra de 16px, fecha y hora no cabían en las columnas de los modales. */
+  .admin-shell input[type="date"],
+  .admin-shell input[type="time"] { padding-left: 0.5rem !important; padding-right: 0.35rem !important; min-width: 0; }
+  .sidebar-link { min-height: 2.75rem; }
+}
+
+/* Logo original (logo_area30_panel.webp = AREA 30.png con fondo transparente) */
+.admin-brand { padding: 1.25rem 1.5rem 1rem; }
+.admin-brand-logo {
+  display: block;
+  width: 100%;
+  max-width: 11rem;
+  height: auto;
+  margin: 0 auto;
+  transition: opacity 0.2s;
+}
+.admin-brand a:hover .admin-brand-logo { opacity: 0.88; }
+/* Pantallas bajas (portátiles de 768px, celular acostado): el logo se achica
+   para que el menú tenga espacio. */
+@media (max-height: 760px) {
+  .admin-brand { padding: 0.85rem 1.5rem 0.7rem; }
+  .admin-brand-logo { max-width: 8.5rem; }
+}
+@media (max-height: 560px) {
+  .admin-brand-logo { max-width: 6.5rem; }
+}
+
+/* Barra superior (celular/tablet; en escritorio solo con la campana) */
+.admin-topbar { min-height: 3.5rem; padding-top: 0.375rem; padding-bottom: 0.375rem; }
+.admin-topbar-logo { display: block; height: 2.5rem; width: auto; }
+.admin-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
+}
+.admin-icon-btn:focus-visible,
+.sidebar-link:focus-visible,
+.admin-user-link:focus-visible {
+  outline: 2px solid rgba(212, 175, 55, 0.6);
+  outline-offset: 2px;
+}
+/* Muy angosto (≤359px): la insignia no cabe junto al logo; sigue en el menú. */
+@media (max-width: 359px) { .admin-topbar-role { display: none; } }
+
+/* ─── Usuario y tipo de perfil ─────────────────────────────────────────
+   Un color por perfil, tomado de la paleta del sitio: oro (socio),
+   diamante (soporte), esmeralda (administrador), cobre (admin operativo)
+   y plata (barbero). */
+.role-socio     { --role: #D4AF37; --role-rgb: 212, 175, 55; }
+.role-soporte   { --role: #8fd3e8; --role-rgb: 143, 211, 232; }
+.role-admin     { --role: #6ee7b7; --role-rgb: 110, 231, 183; }
+.role-operativo { --role: #e9a969; --role-rgb: 233, 169, 105; }
+.role-barbero   { --role: #c9ced6; --role-rgb: 201, 206, 214; }
+
+.admin-user-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.75rem;
+}
+.role-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-family: 'Playfair Display', serif;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--role, #D4AF37);
+  background: rgba(var(--role-rgb, 212, 175, 55), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--role-rgb, 212, 175, 55), 0.5);
+}
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem 0.22rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.56rem;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--role);
+  background: rgba(var(--role-rgb), 0.1);
+  border: 1px solid rgba(var(--role-rgb), 0.4);
+}
+.role-chip-icon { width: 0.75rem; height: 0.75rem; flex-shrink: 0; }
+
+.admin-user-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 1rem max(0.6rem, env(safe-area-inset-bottom));
+}
+.admin-user-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: color 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none !important; }
+}
+
+/* ─── Modales en pantallas bajas ────────────────────────────────────────
+   Si el modal es más alto que la pantalla (teléfono pequeño, celular
+   acostado), el centrado lo empujaba hacia arriba fuera de la pantalla y no
+   había forma de llegar al título ni a los primeros campos. Ahora es un
+   centrado "seguro": si cabe, queda centrado; si no, arranca arriba y el
+   fondo se desplaza. Vale para los dos estilos de modal del panel. */
+.admin-shell .fixed.inset-0:not(#sidebar-overlay) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Estilo 1: fondo con flex items-center + panel como hijo */
+.admin-shell .fixed.inset-0.flex.items-center:not(#sidebar-overlay) {
+  align-items: flex-start;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+.admin-shell .fixed.inset-0.flex.items-center:not(#sidebar-overlay) > :not(.absolute):not(.fixed) {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+/* Estilo 2: fondo aparte (absolute inset-0) + panel con top-1/2 y translate */
+.admin-shell .fixed.inset-0:not(.hidden):not(.flex):has(> .absolute.top-1\/2) {
+  display: flex;
+  padding: 1rem;
+}
+.admin-shell .fixed.inset-0:has(> .absolute.top-1\/2.px-4) { padding-left: 0; padding-right: 0; }
+.admin-shell .fixed.inset-0 > .absolute.inset-0 { position: fixed; } /* el velo no se va al desplazar */
+.admin-shell .fixed.inset-0 > .absolute.top-1\/2 {
+  position: relative;
+  top: auto;
+  right: auto;
+  left: auto;
+  transform: none;
+  width: 100%;
+  margin: auto;
+}
+
+/* ─── Tabla → tarjetas en celular (<768px) ──────────────────────────────
+   Uso: <div class="rtable-wrap overflow-x-auto"><table class="rtable">, cada
+   <td data-label="Visitas">; la celda que hace de título lleva .rtable-title
+   (sin etiqueta). En escritorio sigue siendo una tabla normal. */
+@media (max-width: 767px) {
+  .rtable-card, .rtable-wrap { overflow: visible !important; }
+  .rtable, .rtable tbody { display: block; width: 100%; }
+  .rtable thead { display: none; }
+  .rtable tr { display: block; padding: 0.85rem 1rem; }
+  .rtable td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-width: 0;
+    padding: 0.28rem 0 !important;
+    text-align: right;
+  }
+  .rtable td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    text-align: left;
+    font-size: 0.58rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(245, 245, 245, 0.4);
+  }
+  .rtable td:not([data-label])::before { content: none; }
+  .rtable td.rtable-title { justify-content: flex-start; text-align: left; font-size: 0.9rem; padding-bottom: 0.45rem !important; }
+  .rtable td[colspan] { display: block; text-align: center; }
+}
+
 /* Sidebar */
 .sidebar-link {
   display: flex;
