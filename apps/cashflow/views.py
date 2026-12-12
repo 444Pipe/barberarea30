@@ -97,14 +97,9 @@ def checkout_booking_view(request, booking_id):
         frank_labor_cost = Decimal(0)
         frank_materials_source = 'cash'
 
-    # Tomar la comisión configurada en el perfil del barbero. Si no hay barbero
-    # o el valor no es válido, caer a un default razonable (40% / 50% Frank).
-    barber_name = booking.barber.display_name.lower() if booking.barber else ''
-    if booking.barber and booking.barber.commission_percentage is not None:
-        comm_percentage = booking.barber.commission_percentage
-    else:
-        comm_percentage = 50 if 'frank' in barber_name else 40
-
+    # El % de comisión no se decide aquí: process_checkout lo resuelve adentro
+    # (excepción por servicio del barbero o el % de su perfil, spec 006), así
+    # ningún camino de cobro puede saltarse la excepción.
     try:
         sale = cashflow_services.process_checkout(
             booking=booking,
@@ -116,7 +111,6 @@ def checkout_booking_view(request, booking_id):
             discount_assumed_by=data.get('discount_assumed_by', 'none'),
             added_value_amount=_safe_decimal(data.get('added_value_amount'), 0),
             added_value_description=data.get('added_value_description', ''),
-            commission_percentage=comm_percentage,
             notes=data.get('notes', ''),
             frank_materials_cost=frank_materials_cost,
             frank_materials_source=frank_materials_source,

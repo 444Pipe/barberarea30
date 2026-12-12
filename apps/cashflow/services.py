@@ -246,6 +246,10 @@ def recalculate_unpaid_commissions(barber, new_percentage, apply=False,
       - `since`/`until` acotan el período. Sin ellos toma todo el histórico,
         que casi nunca es lo que se quiere: los meses viejos suelen estar
         cubiertos aunque su bandera `is_paid` diga otra cosa.
+      - Solo toca comisiones con `rate_source='profile'`. Las de una excepción
+        por servicio (ej. Frank 60 % en Color, spec 006) tienen su propio % y
+        quedan fuera aunque el perfil suba por encima de ellas. Quien llama
+        compara siempre contra el % del PERFIL, nunca contra el de la excepción.
 
     Con `apply=False` (default) no escribe nada: devuelve la simulación para
     poder revisarla antes de mover plata.
@@ -256,6 +260,7 @@ def recalculate_unpaid_commissions(barber, new_percentage, apply=False,
     pending = (
         Commission.objects
         .filter(barber=barber, is_paid=False, percentage__lt=target)
+        .filter(rate_source=Commission.RATE_PROFILE)
         .select_related('sale', 'sale__service')
         .order_by('created_at')
     )
@@ -367,6 +372,43 @@ def get_frank_barber():
     """Único punto de identificación de Frank como barbero."""
     from apps.barbers.models import Barber
     return Barber.objects.filter(display_name__icontains='frank').order_by('id').first()
+
+
+def commission_rules_for(barber):
+    """{service_id: porcentaje} de las excepciones por servicio del barbero."""
+    from apps.barbers.models import BarberServiceCommission
+    if barber is None:
+        return {}
+    return dict(
+        BarberServiceCommission.objects.filter(barber=barber)
+        .values_list('service_id', 'percentage')
+    )
+
+
+def resolve_commission_rate(barber, service, rules=None):
+    """Porcentaje de comisión de `barber` en `service` y de dónde sale.
+
+    Devuelve `(porcentaje, origen)`, con origen `'service'` o `'profile'`:
+      1. Excepción por servicio del barbero (BarberServiceCommission) → 'service'.
+      2. % del perfil del barbero → 'profile'.
+      3. Perfil sin % → el default de siempre (50 Frank / 40 los demás).
+
+    Es el ÚNICO lugar que decide el % de un cobro (spec 006): lo usan
+    `process_checkout` y el estimado "Ganas" de la agenda. `rules` permite
+    pasar `commission_rules_for(barber)` ya cargado para no consultar la base
+    cita por cita.
+    """
+    service_id = getattr(service, 'pk', service)
+    if barber is not None and service_id is not None:
+        if rules is None:
+            rules = commission_rules_for(barber)
+        pct = rules.get(service_id)
+        if pct is not None:
+            return _to_decimal(pct), Commission.RATE_SERVICE
+    if barber is not None and barber.commission_percentage is not None:
+        return _to_decimal(barber.commission_percentage), Commission.RATE_PROFILE
+    is_frank = barber is not None and 'frank' in (barber.display_name or '').lower()
+    return (Decimal('50') if is_frank else Decimal('40')), Commission.RATE_PROFILE
 
 
 def compute_frank_ledger():
@@ -1244,18 +1286,22 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
                      payment_reference='', tip_amount=0,
                      discount_amount=0, discount_assumed_by='none',
                      added_value_amount=0, added_value_description='',
-                     commission_percentage=50, notes='', 
+                     notes='',
                      frank_materials_cost=0, frank_labor_cost=0,
                      frank_materials_source='cash',
                      request=None):
     """
     Procesa el checkout completo de una reserva de forma atómica.
 
+    El % de comisión no viene de afuera: lo decide `resolve_commission_rate`
+    (excepción por servicio del barbero, o el % de su perfil) y queda
+    congelado en la comisión con su origen (`rate_source`).
+
     `frank_materials_source` dice de dónde salió la plata de los materiales:
     'cash', 'transfer', o 'none' cuando el insumo no pasó por la caja (lo puso
     el barbero, o venía de stock ya pagado). El egreso se registra igual —baja
-    la base de comisión— pero solo las dos primeras descuentan del control de
-    caja.
+    la base de comisión, salvo en un servicio con excepción, que va sobre el
+    total— pero solo las dos primeras descuentan del control de caja.
     """
     from decimal import Decimal
     from apps.cashflow.models import Expense
@@ -1302,15 +1348,30 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
         )
 
         # ── 3. Comisión y Gastos Especiales ─────────────────────────────
+        rate_note = ''
         if booking.barber:
+            commission_percentage, rate_source = resolve_commission_rate(
+                booking.barber, booking.service
+            )
             comm = Commission.objects.create(
                 sale=sale,
                 barber=booking.barber,
                 percentage=commission_percentage,
+                rate_source=rate_source,
             )
-            
-            # Si hay materiales separados, ajustamos la comisión y creamos el gasto
-            if frank_materials_cost > 0:
+            if rate_source == Commission.RATE_SERVICE:
+                from apps.barbers.models import format_pct
+                rate_note = (
+                    f' — Comisión {format_pct(commission_percentage)} % sobre el total '
+                    f'(excepción por servicio)'
+                )
+
+            # Si hay materiales separados, ajustamos la comisión y creamos el
+            # gasto. Con una excepción por servicio (ej. Frank 60 % en Color)
+            # la comisión se queda sobre el TOTAL que calculó `save()`: los
+            # materiales no bajan su base (Juan, 11-dic-2026). El egreso de
+            # materiales se registra igual en los dos casos.
+            if frank_materials_cost > 0 and rate_source != Commission.RATE_SERVICE:
                 labor_val = Decimal(str(frank_labor_cost)) + Decimal(str(added_value_amount))
                 
                 # Aplicar descuentos si los asume el barbero o es compartido
@@ -1329,7 +1390,8 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
                     commission_amount=new_comm_amt,
                     total_earnings=new_total
                 )
-                
+
+            if frank_materials_cost > 0:
                 # Crear Egreso para los materiales. Etiquetamos el id de la
                 # venta dentro de la descripción para que reject_sale_view
                 # pueda eliminar EXACTAMENTE este egreso (no el de otra venta
@@ -1395,6 +1457,7 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
                 'msg': (
                     f'Checkout de {booking.client_name} por ${sale.total_paid:,.0f} '
                     f'— Barbero: {booking.barber.display_name if booking.barber else "N/A"}'
+                    f'{rate_note}'
                 )
             },
         )

@@ -4,11 +4,12 @@ ROI Services — Lógica de negocio para calcular y consolidar el ROI mensual.
 Reglas de negocio (Área 30 Barber Club):
   • Ingresos Brutos      = Servicios aprobados del mes + Ventas de inventario del mes
   • Comisiones           = Suma de Commission.commission_amount del mes
-                           (40% staff general / 50% Frank — el % vive en Barber.commission_percentage
-                           y en Commission.percentage, recalculado por Commission.save()).
+                           (el % se decide en el cobro: excepción por servicio del barbero —ej.
+                           Frank 60 % en Color y Keratina, spec 006— o el % de su perfil; queda
+                           congelado en Commission.percentage).
   • Egresos Operativos   = Expense de tipo variable + inventory + materials,
                            EXCLUYENDO los de tipo barber_payment ("Pago Diario: Franko")
-                           (ese pago ya está representado en la Commission de Frank al 50% —
+                           (ese pago ya está representado en las Commission de Frank —
                            contarlo en egresos lo duplicaría).
   • Egresos Fijos        = Expense con expense_type='fixed' (arriendo, servicios, nómina).
   • Ganancia Neta        = Bruto − Comisiones − Egresos Operativos − Egresos Fijos
@@ -103,7 +104,7 @@ def get_month_financials(year: int, month: int, *, include_pending: bool = False
 
     gross_income = gross_services + total_inventory_sales
 
-    # ── 3. Comisiones (40% general / 50% Frank, ya viene aplicado en cada Commission) ──
+    # ── 3. Comisiones (el % de cada una ya viene aplicado y congelado en su Commission) ──
     total_commissions = _D(
         Commission.objects.filter(sale__in=services_qs)
         .aggregate(t=Sum('commission_amount'))['t']
@@ -117,7 +118,7 @@ def get_month_financials(year: int, month: int, *, include_pending: bool = False
     )
 
     # Operativos = todo lo que no es un gasto fijo, MENOS el pago automático
-    # diario a Frank: ese costo ya viaja en su Commission al 50%, y contarlo
+    # diario a Frank: ese costo ya viaja en sus Commission, y contarlo
     # otra vez aquí lo duplicaría.
     #
     # Se excluye ese egreso concreto, no la categoría entera: un bono o un pago
