@@ -291,6 +291,9 @@ def admin_settings_view(request):
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
         'active_section': 'settings',
+        # Crear, editar y borrar servicios es solo de socios (la API ya lo
+        # exige con IsSuperAdminOrReadOnly). El admin ve la lista sin botones.
+        'puede_editar_servicios': request.user.profile.can_modify_prices,
     }
     return render(request, 'admin/settings.html', context)
 

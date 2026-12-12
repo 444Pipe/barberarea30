@@ -36,10 +36,14 @@
   <div class="bg-jet-card border border-white/5 rounded-xl p-4 sm:p-6">
     <div class="flex items-center justify-between gap-3 mb-6">
       <h2 class="text-xs tracking-[0.3em] uppercase text-smoke/40 font-semibold">Servicios</h2>
+      {% if puede_editar_servicios %}
       <button type="button" id="btn-crear-servicio" onclick="document.getElementById('modal-create-service').classList.remove('hidden')"
               class="shrink-0 inline-flex items-center min-h-[44px] px-3 -my-3 -mr-3 text-[0.6rem] tracking-widest uppercase font-bold text-gold hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 rounded-md">
         + Crear Servicio
       </button>
+      {% else %}
+      <span id="nota-solo-socios" class="text-[0.6rem] tracking-wider uppercase text-smoke/40 text-right">Solo los socios los cambian</span>
+      {% endif %}
     </div>
     <div id="services-list" class="space-y-2">
       <p class="text-smoke/30 text-sm">Cargando...</p>
@@ -167,6 +171,10 @@
 </div>
 
 <script>
+// Solo los socios crean, editan o borran servicios (la API responde 403 a los
+// demás). El admin ve la lista sin botones, en vez de botones que fallan.
+const PUEDE_EDITAR_SERVICIOS = {{ puede_editar_servicios|yesno:"true,false" }};
+
 document.addEventListener('DOMContentLoaded', function() {
   // Cargar servicios actuales
   renderServices();
@@ -299,10 +307,10 @@ function paintServices(services) {
         </div>
         <div class="flex items-center gap-2 ml-auto">
           <span class="text-gold font-semibold text-sm whitespace-nowrap mr-1">$${Number(s.price).toLocaleString('es-CO')}</span>
-          <button type="button" data-act="servicio-editar" data-id="${id}" title="Editar" aria-label="Editar el servicio ${nombre}"
+          ${PUEDE_EDITAR_SERVICIOS ? `<button type="button" data-act="servicio-editar" data-id="${id}" title="Editar" aria-label="Editar el servicio ${nombre}"
             class="${btn} border-gold/30 bg-gold/10 text-gold hover:bg-gold hover:text-jet">${ICON_EDIT}<span class="hidden sm:inline">Editar</span></button>
           <button type="button" data-act="servicio-eliminar" data-id="${id}" title="Eliminar" aria-label="Eliminar el servicio ${nombre}"
-            class="${btn} border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white">${ICON_TRASH}<span class="hidden sm:inline">Eliminar</span></button>
+            class="${btn} border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white">${ICON_TRASH}<span class="hidden sm:inline">Eliminar</span></button>` : ''}
         </div>
       </div>`;
   }).join('');
