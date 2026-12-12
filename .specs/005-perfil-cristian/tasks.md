@@ -2,6 +2,7 @@
 
 - **Estado:** Borrador
 - **Fecha:** 2026-12-11
+- **Actualización 2 (11-dic-2026, noche):** Juan respondió lo que bloqueaba el despliegue: usuario y nombre público `cristian.barber` (P-D1b/c), **sin correo** (P-5), **no aparece** en el panel del local (P-D4a), **no entra** en "El primero libre" (P-D4c) y Juan y Felipe **comparten** la cuenta `soporte` (P-1). `soporte_tecnico` sigue sin respuesta: mientras tanto **no** cuenta como soporte (P-1b). Lo que sigue abierto tiene propuesta base y no bloquea.
 - **Origen:** `requirements.md` y `design.md` de esta carpeta, según la corrección de Juan del 11-dic-2026 (perfil independiente). **Reemplaza por completo** la lista anterior.
 - **Actualización 11-dic-2026:** se incorporaron las respuestas de Juan. Cambios en la lista:
   - ya no se mueven citas y se eliminó el comando `pasar_a_independiente`;
@@ -21,9 +22,9 @@
 
 ## Fase 0 — Decisiones y preparación
 
-- [ ] **T0.1** Llevar a Juan y Cristian las preguntas que siguen abiertas en `requirements.md` §10 y anotar las respuestas.
-  - **Primero P-D4a:** "Ocupado" o que no aparezca. Cambia la T5.2.
-  - **Antes del despliegue hacen falta:** P-D1b/c (nombres), P-5 (correo), P-D4c (primero libre) y P-1 (`soporte_tecnico`).
+- [x] **T0.1** Llevar a Juan y Cristian las preguntas que siguen abiertas en `requirements.md` §10 y anotar las respuestas.
+  - **Hecho (11-dic, noche):** P-D1b/c, P-5, P-D4a, P-D4c y P-1 respondidas. Nada bloquea empezar.
+  - Las que siguen abiertas (P-D2e, P-D5c, P-D6, P-1b, P-3, P-6 a P-10) tienen propuesta base: se implementa con la base y se ajusta si Juan dice otra cosa.
 - [ ] **T0.2** Commitear, o confirmar con Juan, el trabajo sin commitear de la insignia:
   - `apps/users/context_processors.py`, `templates/admin/_role_chip.html`, `base_admin.html`;
   - `config/settings/base.py`, `static/css/admin.css`;
@@ -45,8 +46,8 @@
 - [ ] **T1.2** Crear `Barber.objects.locales()` y `Booking.objects.del_local()` con `QuerySet.as_manager()`, sin cambiar `.all()`.
   - **Verificación:** `del_local()` conserva las citas sin barbero.
 - [ ] **T1.3** Crear la app `apps/independientes/` y registrarla en `INSTALLED_APPS`.
-  - Agregar `SOPORTE_USERNAMES = {'soporte'}` en `config/settings/base.py`, y `'soporte_tecnico'` solo **[si P-1 = sí]**.
-  - En `apps/independientes/acceso.py`, crear `es_soporte`, `es_dueno`, `puede_ver_privado`, `puede_manejar_cita`, `citas_visibles` y `bloque_ocupado` (`design.md` §3.5 y §3.6).
+  - Agregar `SOPORTE_USERNAMES = {'soporte'}` en `config/settings/base.py`. `soporte_tecnico` queda fuera (P-1b).
+  - En `apps/independientes/acceso.py`, crear `es_soporte`, `es_dueno`, `puede_ver_privado`, `puede_manejar_cita` y `citas_visibles` (`design.md` §3.5 y §3.6).
   - **Verificación:** `AccesoIndependienteTests.test_es_soporte_*`. `soporte` sí; un superusuario de Django, un superadmin o un miembro de un grupo, no.
 - [ ] **T1.4** Agregar las reglas de `design.md` §3.1 (punto 3) en `Barber.clean()` y en `apps/barbers/serializers.py`.
   - **Verificación:** `BarberoIndependienteTests.test_clean_*`.
@@ -115,12 +116,12 @@ Se sigue la tabla de `design.md` §3.5.
   - detalle, reagendar y walk-in: local → 404, dueño y soporte → OK;
   - el modal de walk-in no lista a Indep para el local.
   - **Verificación:** `AgendaIndependienteTests.test_quien_maneja_*` (CA-10, CA-20).
-- [ ] **T5.2** Bloques "Ocupado" **[base de P-D4a]**:
-  - crear `GET /api/admin/agenda/ocupados/`;
-  - usarlo en el calendario (`calendar.html:150`), en Mi agenda con `?barber=<indep>` y en el inicio (`users/views.py:66`; `analytics/views.py:151`, con cifras `del_local()`).
-
-  **[Si P-D4a = no aparecer]:** en lugar de eso, excluir a Indep de selectores y vistas, responder 404 a `?barber=<indep>` y no crear `ocupados/` (`design.md` §3.7).
-  - **Verificación:** `AgendaIndependienteTests.test_ocupados_solo_horas` (CA-19), o `test_indep_no_aparece`.
+- [ ] **T5.2** Indep no aparece en el panel del local (P-D4a, Juan: "no aparece"):
+  - selectores de Mi agenda, walk-in, calendario e inicio con `Barber.objects.locales()`;
+  - citas del calendario (`calendar.html:150`), Mi agenda, inicio (`users/views.py:66`) y kanban (`analytics/views.py:151`) con `del_local()`;
+  - `?barber=<indep>` → 404;
+  - **no** se crea `ocupados/` ni `bloque_ocupado` (`design.md` §3.7).
+  - **Verificación:** `AgendaIndependienteTests.test_indep_no_aparece` (CA-19).
 - [ ] **T5.3** Barberos (filas 11-14), en `apps/barbers/views.py` y `serializers.py`:
   - estadísticas, bloqueos y horario de Indep → 404 para el local;
   - el modal no lista a Indep y rechaza los nombres de `SOPORTE_USERNAMES` (CA-24).
@@ -158,7 +159,7 @@ Se sigue la tabla de `design.md` §3.5.
 
 ## Fase 7 — Agenda pública
 
-- [ ] **T7.1** "El primero libre" con `Barber.objects.locales()` (`bookings/views.py:167`) **[base de P-D4c]**.
+- [ ] **T7.1** "El primero libre" con `Barber.objects.locales()` (`bookings/views.py:167`) (P-D4c: no entra).
   - **Verificación:** `AgendaIndependienteTests.test_cualquiera_nunca_indep` y `PrimeroLibreTests` en verde.
 - [ ] **T7.2** Agregar `independiente` en `/api/barbers/` y `/api/barberos-nativos/` (`barbers/views.py:56-62`, `:320-337`).
 - [ ] **T7.3** `reserva.js:205-235` e `inicio.js:140` ignoran a los independientes en "El primero libre".
@@ -172,7 +173,8 @@ Se sigue la tabla de `design.md` §3.5.
   - revisar `:190-191` y `:658-685`;
   - no reactivar a CristianLocal.
   - **Verificación:** `SeedNoPisaIndependienteTests` (CA-29). Los socios siguen con `is_superuser=True`.
-- [ ] **T8.2** Crear el comando `crear_perfil_independiente --username --nombre-publico --email --misma-persona-que [--mover-portafolio]` (`design.md` §3.2):
+- [ ] **T8.2** Crear el comando `crear_perfil_independiente --username --nombre-publico [--email] --misma-persona-que [--mover-portafolio]` (`design.md` §3.2):
+  - `--email` es opcional: `cristian.barber` va **sin correo** (P-5), y `seed.py` no debe ponerle el de `cristian.admin`;
   - idempotente;
   - copia solo la ficha pública, el horario semanal y `only_custom_hours`;
   - no copia franjas, bloqueos ni citas;
@@ -207,15 +209,16 @@ Juan pidió **"desde ya"**: el perfil se crea justo después del despliegue.
 
 **Antes**
 
-- [ ] Respuestas de P-D1b/c, P-5, P-D4a, P-D4c y P-1 anotadas en `requirements.md`.
+- [x] Respuestas de P-D1b/c, P-5, P-D4a, P-D4c y P-1 anotadas en `requirements.md` (11-dic-2026).
 - [ ] **Frank sabe que:**
   - Cristian del local ya no recibe citas nuevas;
   - las que ya tenía se atienden y se cobran en caja como siempre;
-  - Cristian independiente se ve como "Ocupado" (o no se ve, según P-D4a), y no puede agendarle, cobrarle ni cancelarle.
+  - el perfil independiente de Cristian no aparece en el panel, y Frank no puede agendarle, cobrarle ni cancelarle.
 - [ ] **Camilo sabe que** en el panel y en `/django-admin/` no verá el perfil independiente ni sus ingresos.
 - [ ] **Cristian sabe que:**
   - entra al perfil independiente con otro usuario;
-  - debe **abrir sus franjas** apenas se cree, porque empieza sin horas libres ("horario a elección").
+  - debe **abrir sus franjas** apenas se cree, porque empieza sin horas libres ("horario a elección");
+  - no le llegan correos de sus citas (va sin correo): las ve en su agenda.
 - [ ] `python manage.py test apps` en verde en local.
 - [ ] Quien tenga Railway toma un respaldo de la BD y corre `python manage.py audit_cash_box` (solo lectura) para comparar después.
 
@@ -233,7 +236,7 @@ Juan pidió **"desde ya"**: el perfil se crea justo después del despliegue.
 
 **Puesta en marcha (inmediata)**
 
-- [ ] Soporte corre `python manage.py crear_perfil_independiente --username <P-D1b> --nombre-publico "<P-D1c>" --email <P-5> --misma-persona-que cristian.admin` (con `--mover-portafolio` si P-D2e = sí).
+- [ ] Soporte corre `python manage.py crear_perfil_independiente --username cristian.barber --nombre-publico "cristian.barber" --misma-persona-que cristian.admin` (con `--mover-portafolio` si P-D2e = sí).
 - [ ] Soporte le entrega la contraseña a Cristian **en privado**, y él la cambia al entrar.
 - [ ] Cristian abre sus franjas.
 
@@ -244,10 +247,10 @@ Juan pidió **"desde ya"**: el perfil se crea justo después del despliegue.
 - [ ] **Como Frank:**
   - las citas viejas de Cristian del local se ven y se cobran como siempre;
   - un walk-in nuevo para Cristian del local es rechazado;
-  - Indep sale como "Ocupado" (o no sale).
+  - el perfil independiente no sale en ningún lado del panel.
 - [ ] **Como Camilo:** ni en el panel ni en `/django-admin/` aparece el perfil independiente.
 - [ ] `audit_cash_box` cuadra como antes, salvo los movimientos reales del local.
-- [ ] Una reserva web con Indep no llega al buzón del local y sí a él.
+- [ ] Una reserva web con Indep no llega al buzón del local, y él la ve en su agenda (no tiene correo).
 
 **Si algo sale mal**
 

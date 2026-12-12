@@ -2,6 +2,7 @@
 
 - **Estado:** Borrador
 - **Fecha:** 2026-12-11
+- **Actualización 2 (11-dic-2026, noche):** Juan respondió lo que bloqueaba el despliegue: usuario y nombre público `cristian.barber` (P-D1b/c), **sin correo** (P-5), **no aparece** en el panel del local (P-D4a), **no entra** en "El primero libre" (P-D4c) y Juan y Felipe **comparten** la cuenta `soporte` (P-1). `soporte_tecnico` sigue sin respuesta: mientras tanto **no** cuenta como soporte (P-1b). Lo que sigue abierto tiene propuesta base y no bloquea.
 - **Origen:** corrección de Juan (11-dic-2026) al pedido "el plan para el perfil de Cristian". **Reemplaza por completo** la versión anterior de este spec, que proponía quitarle la contabilidad a `cristian.admin`. Palabras de Juan, resumidas: *"La idea con Cristian es crear OTRO perfil, aparte del que ya tiene, como trabajador independiente. Va a trabajar en Área 30 y recibirá agenda, pero trabaja como independiente. Tendrá su contabilidad individual con respecto a lo que maneja: sus cortes, sus trabajos. No tendrá relación con la contabilidad general de la barbería, y nadie más que él y las personas de soporte podrán ver esos datos."*
 - **Actualización 11-dic-2026:** se incorporaron las respuestas de Juan a las preguntas del spec. Lo respondido está marcado **RESPONDIDA (Juan, 11-dic-2026)** en §5 y §10. En §10 quedan abiertas solo las preguntas que siguen sin decidir.
 
@@ -85,19 +86,19 @@ La cuenta `cristian.admin` sigue como socio y superadmin, con su ROI y su histor
 
 | # | Decisión | Estado | Qué se hace |
 |---|---|---|---|
-| D1 | Cuenta aparte o segundo perfil en el mismo login | **RESPONDIDA (Juan, 11-dic-2026)**, deducida de la respuesta 7: "se entra con el login independiente" | **Cuenta aparte** con su propio `Barber` independiente. El nombre de usuario y el nombre público siguen abiertos (P-D1) |
+| D1 | Cuenta aparte o segundo perfil en el mismo login | **RESPONDIDA (Juan, 11-dic-2026)**, deducida de la respuesta 7: "se entra con el login independiente" | **Cuenta aparte** con su propio `Barber` independiente. Usuario y nombre público: `cristian.barber` (P-D1b/c). Sin correo (P-5) |
 | D2 | Desde cuándo; qué pasa con su `Barber` actual y sus citas | **RESPONDIDA (Juan, 11-dic-2026):** "desde ya"; "déjalas donde están, que empiece de 0" | Ver RF-6 y RF-7. El `Barber` local nunca se borra. **No** se mueve ninguna cita. Se elimina el comando de transición (diseño §3.2) |
 | D3 | App propia o bandera en `Sale` | Decisión técnica, coherente con la respuesta 3 | **App propia `apps/independientes`**: sus cobros nunca son `Sale` ni `Commission` (diseño §3.3) |
-| D4a | Qué ve el local de su agenda | **ABIERTA** (P-D4a) | **Base:** bloque gris "Ocupado" con solo inicio y fin, en la columna de su perfil independiente. En la web pública esas horas no salen libres. La alternativa es que no aparezca en el panel del local (diseño §3.7) |
+| D4a | Qué ve el local de su agenda | **RESPONDIDA (Juan, 11-dic-2026):** "no aparece" | Indep **no aparece** en el panel del local: ni calendario, ni Mi agenda, ni inicio, ni selectores, ni lista de reservas. No hay bloque "Ocupado". En la web pública sus horas ocupadas no salen libres (diseño §3.7) |
 | D4b | Quién maneja sus citas | **RESPONDIDA (Juan, 11-dic-2026)** | RF-8 |
-| D4c | ¿Entra en "El primero libre"? | **ABIERTA** (P-D4c) | Base: **no**; solo se le reserva por nombre |
+| D4c | ¿Entra en "El primero libre"? | **RESPONDIDA (Juan, 11-dic-2026):** "no entra" | **No**; solo se le reserva por nombre |
 | D5a | Precios | **RESPONDIDA (Juan, 11-dic-2026):** "con los precios del local, aunque dejemos el espacio por si quiere hacer algún descuento" | Catálogo del local con el precio vigente del `Service` (lo cambian los socios). En su cobro puede poner un descuento |
 | D5b | ¿Le paga algo al local? | **RESPONDIDA (Juan, 11-dic-2026):** "la barbería no recibe comisión" | No paga arriendo ni porcentaje. No hace falta ningún ingreso nuevo en el local |
 | D5c | ¿Su horario está limitado al del local? | **ABIERTA** (P-D5c) | Base: los cierres del local (`BlockedDate`) le aplican; el domingo forzado por el seed, no |
 | D5d | Servicios exclusivos | **RESPONDIDA (Juan, 11-dic-2026)**, junto con D5a, salvo que diga otra cosa | Los servicios exclusivos de Frank (Color, Keratina) **no** le aplican (CA-18) |
 | D6 | Sellos, encuestas, productos | **ABIERTA** (P-D6) | Base: los tres fuera. Si usa productos del local, los compra como una venta normal |
 | D7 | `seed.py` | Decisión técnica | No crea, no desactiva y no pisa el perfil independiente. No vuelve a activar el `Barber` local de Cristian. Busca por usuario, nunca por nombre |
-| D8 | Quién es soporte | **RESPONDIDA (Juan, 11-dic-2026):** "la cuenta que se llama soporte, que es AF Web Estudio, en este caso Juan o Felipe" | `settings.SOPORTE_USERNAMES = {'soporte'}`: lista explícita, no rol. Falta decidir si `soporte_tecnico` también cuenta (P-1) |
+| D8 | Quién es soporte | **RESPONDIDA (Juan, 11-dic-2026):** "la cuenta que se llama soporte, que es AF Web Estudio, en este caso Juan o Felipe" | `settings.SOPORTE_USERNAMES = {'soporte'}`: lista explícita, no rol. Juan y Felipe **comparten** esa cuenta. `soporte_tecnico` sin respuesta: por defecto **no** cuenta (P-1b) |
 | D9 | Camilo y `/django-admin/` | **RESPONDIDA (Juan, 11-dic-2026):** "Camilo verá todo, menos el perfil independiente de Cristian y sus ingresos" | Camilo y `cristian.admin` **siguen** siendo superusuarios de Django; se **descarta** degradarlos. En `/django-admin/` se filtra todo lo del perfil independiente para quien no sea soporte (diseño §3.6) |
 
 ## 6. Historias de usuario
@@ -120,7 +121,7 @@ La cuenta `cristian.admin` sigue como socio y superadmin, con su ROI y su histor
 
 ### El local (Camilo, Frank, admins, barberos)
 
-- **H-L1.** Como Frank, quiero ver en la agenda que Cristian independiente está ocupado a cierta hora, sin datos del cliente (sujeto a P-D4a).
+- **H-L1.** ~~Como Frank, quiero ver que Cristian independiente está ocupado a cierta hora.~~ **Descartada:** Juan decidió que el perfil independiente no aparezca en el panel del local (P-D4a).
 - **H-L2.** Como Camilo, quiero que la caja, el cierre, el ROI y los reportes no cambien en nada por el trabajo independiente de Cristian.
 - **H-L3.** Como Frank, no quiero alertas de "servicio sin cerrar" por citas que no son del local.
 - **H-L4.** Como Frank, quiero cobrar en caja las citas que Cristian ya tenía agendadas en el local.
@@ -153,8 +154,8 @@ La cuenta `cristian.admin` sigue como socio y superadmin, con su ROI y su histor
 - **CA-02.** CUANDO Indep inicia sesión ENTONCES llega a su agenda. El menú muestra solo lo suyo (Mi agenda con Mi horario, Mi caja, Mis gastos, Resumen) y **ninguna** pantalla del local: caja, salidas, reportes, ROI, clientes, barberos ni gráficas.
 - **CA-03.** CUANDO un cliente reserva con Indep en `/reservar/` ENTONCES:
   - la cita se crea con las mismas validaciones (horario, franjas, bloqueos, cruces, restricción única);
-  - llegan la confirmación y el recordatorio al cliente y el aviso al correo de Indep.
-- **CA-04.** CUANDO un cliente elige "El primero libre" ENTONCES el sistema nunca asigna a Indep, y la web no ofrece como libre una hora que solo Indep tiene libre. Sujeto a P-D4c.
+  - llegan la confirmación y el recordatorio al cliente. Indep **no** recibe correo porque no tiene (P-5): ve la cita en su agenda. El código ya omite ese aviso cuando el barbero no tiene correo (`apps/bookings/emails.py:79,134`).
+- **CA-04.** CUANDO un cliente elige "El primero libre" ENTONCES el sistema nunca asigna a Indep, y la web no ofrece como libre una hora que solo Indep tiene libre.
 - **CA-05.** CUANDO Indep abre o cierra una franja, cambia su modo "horario a elección" o crea o borra un bloqueo propio ENTONCES el sistema lo permite y la disponibilidad pública lo refleja.
 - **CA-06.** CUANDO se intenta agendar a Indep encima de otra cita suya ENTONCES el sistema lo rechaza como a cualquier barbero.
 
@@ -208,7 +209,7 @@ La cuenta `cristian.admin` sigue como socio y superadmin, con su ROI y su histor
 
 ### Privacidad
 
-- **CA-19.** *(Base de P-D4a)* CUANDO alguien del Local mira el calendario, la agenda de un barbero o el inicio ENTONCES las citas de Indep aparecen solo como un bloque gris "Ocupado" con inicio y fin: sin cliente, teléfono, servicio, precio, notas ni id útil. En la lista de reservas, su búsqueda y la exportación **no aparecen**.
+- **CA-19.** *(P-D4a, Juan: "no aparece")* CUANDO alguien del Local mira el calendario, Mi agenda, el inicio, el kanban, la lista de reservas, su búsqueda, la exportación o cualquier selector de barberos del panel ENTONCES el perfil independiente y sus citas **no aparecen**. `?barber=<indep>` responde 404. No existe bloque "Ocupado".
 - **CA-20.** CUANDO alguien del Local llama cualquier endpoint de la lista del diseño §3.5 ENTONCES no recibe datos privados. Incluye:
   - `/api/admin/bookings/` y su exportación;
   - `/api/admin/my-agenda/?barber=<indep>` y `/api/admin/stats/barber/?barber=<indep>`;
@@ -292,29 +293,19 @@ La cuenta `cristian.admin` sigue como socio y superadmin, con su ROI y su histor
 - **P-2. ¿Degradar a los socios de superusuarios de Django?** No, se descarta. Camilo ve todo menos el perfil independiente.
 - **P-4. ¿"Cambiar de perfil" desde la cuenta principal?** No: se entra con el login independiente.
 
+### Respondidas (Juan, 11-dic-2026, noche)
+
+- **P-D1b/c. Usuario y nombre público:** `cristian.barber` ("ponlo que diga cristian.barber"). El nombre público es `Barber.name`: si después prefieren otro (por ejemplo "Cristian"), lo cambia soporte sin tocar código.
+- **P-D4a. Panel del local:** "no aparece". Se descarta el bloque "Ocupado" (diseño §3.7).
+- **P-D4c. "El primero libre":** "no entra".
+- **P-5. Correo:** "ninguno". La cuenta va sin correo y Cristian ve sus citas en su agenda.
+- **P-1 (resto). Cuenta de soporte:** Juan y Felipe **comparten** `soporte` (Juan: "compartimos la misma cuenta"). La bitácora privada registra "soporte" sin distinguir a cuál de los dos.
+
 ### Siguen abiertas
 
-**P-D4a. Cómo se ve en el panel del local.** Hay dos opciones:
-
-- **Base:** un bloque gris "Ocupado", con solo hora de inicio y fin, en la columna de su perfil independiente.
-- **Alternativa:** que su perfil independiente **no aparezca** en el panel del local.
-
-Con la alternativa:
-
-- el diseño queda más simple: no hace falta el endpoint de "Ocupado" ni tocar el calendario;
-- el local no sabe cuándo está ocupado Cristian independiente;
-- la web pública sigue sin ofrecer esas horas.
-
-Ver diseño §3.7.
-
-**P-D1b/c. Nombres.**
-
-- ¿Qué usuario quieren? Se propone `cristian.independiente`.
-- ¿Qué nombre se muestra al público? ¿"Cristian" a secas?
+Ninguna bloquea empezar: cada una tiene una propuesta base, y se implementa con ella hasta que Juan diga otra cosa.
 
 **P-D2e. Portafolio.** Sus fotos de la galería y sus reels, ¿pasan al perfil independiente (propuesta: sí, son su portafolio público) o se quedan con CristianLocal?
-
-**P-D4c. "El primero libre".** ¿Entra? Propuesta: no. Si entrara, la web del local le pasaría clientes.
 
 **P-D5c. Horario.** ¿Su horario está limitado al de apertura del local, por ejemplo el domingo de 2 a 7 p.m.?
 
@@ -327,14 +318,9 @@ Ver diseño §3.7.
 - b. ¿Se les manda la encuesta de calificación? Propuesta: no.
 - c. Si usa productos del local, ¿los compra como una venta normal? Es la propuesta.
 
-**P-1 (resto). Cuentas de soporte.**
-
-- ¿`soporte_tecnico`, la que crea el seed en cada arranque, también cuenta como soporte?
-- ¿Juan y Felipe comparten la cuenta `soporte`, o conviene una por persona? La bitácora privada no puede distinguir a dos personas en una misma cuenta.
+**P-1b. `soporte_tecnico`.** Juan no lo respondió. Mientras tanto **no** cuenta como soporte (es lo seguro). Si dice que sí, se agrega a `SOPORTE_USERNAMES` y nada más cambia. No bloquea.
 
 **P-3.** Soporte ya maneja su agenda (RF-8). Con sus cobros y gastos, ¿solo los **ve** (propuesta), o también puede corregirlos?
-
-**P-5.** ¿Qué correo usa el perfil independiente para sus avisos de citas? ¿El mismo `cristiangome930@gmail.com`?
 
 **P-6.** ¿Quién tiene acceso a Railway (base de datos, consola, respaldos)? Esa gente puede leer todo, incluidos los datos privados.
 

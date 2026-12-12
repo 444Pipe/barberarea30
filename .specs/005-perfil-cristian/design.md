@@ -2,6 +2,7 @@
 
 - **Estado:** Borrador
 - **Fecha:** 2026-12-11
+- **Actualización 2 (11-dic-2026, noche):** Juan respondió lo que bloqueaba el despliegue: usuario y nombre público `cristian.barber` (P-D1b/c), **sin correo** (P-5), **no aparece** en el panel del local (P-D4a), **no entra** en "El primero libre" (P-D4c) y Juan y Felipe **comparten** la cuenta `soporte` (P-1). `soporte_tecnico` sigue sin respuesta: mientras tanto **no** cuenta como soporte (P-1b). Lo que sigue abierto tiene propuesta base y no bloquea.
 - **Origen:** `requirements.md` de esta carpeta, que sigue la corrección de Juan del 11-dic-2026 ("crear OTRO perfil… como trabajador independiente"). **Reemplaza por completo** el diseño anterior, que quitaba la contabilidad a `cristian.admin`. Los hallazgos sobre la cuenta actual de Cristian se conservan en §8.
 - **Actualización 11-dic-2026:** incorpora las respuestas de Juan (`requirements.md` §5 y §10). Cambios principales:
   - no se mueven citas y se elimina el comando de transición;
@@ -126,7 +127,7 @@ Esa bandera ya resuelve casi todo "dejar de recibir reservas nuevas".
 
 ### 3.1 D1 — Cuenta aparte (RESPONDIDA)
 
-**Qué se crea:** una cuenta propia (usuario por definir, P-D1b; se propone `cristian.independiente`):
+**Qué se crea:** una cuenta propia, usuario `cristian.barber` (P-D1b), **sin correo** (P-5):
 
 - `User` con `UserProfile.role='barber'`, sin `is_staff` ni `is_superuser`;
 - `Barber` con `es_independiente=True`.
@@ -189,7 +190,7 @@ def silla_ids(self) -> set[int]:
 - **Que no vuelva a la web por error.** El modal de Barberos no deja poner `is_available=True` a un `Barber` enlazado como `misma_persona` de un independiente. Hoy un `admin` o un socio puede hacerlo (R-10), y CristianLocal volvería a recibir reservas. Solo soporte puede, desde `/django-admin/`.
 - **Sus citas viejas siguen como hoy.** Se pueden ver, reagendar (con el chequeo de silla), cancelar y **cobrar en caja con su comisión** (CA-09). `process_checkout` no mira `is_available`.
 
-**Qué ve `cristian.admin` en Mi agenda.** Las citas que le quedan a CristianLocal, y las de Indep como "Ocupado", porque desde esa cuenta es local (H-S3).
+**Qué ve `cristian.admin` en Mi agenda.** Las citas que le quedan a CristianLocal. Las de Indep **no aparecen**, porque desde esa cuenta es local (H-S3, P-D4a).
 
 **Sin comando de transición.** `pasar_a_independiente` se elimina:
 
@@ -199,7 +200,7 @@ def silla_ids(self) -> set[int]:
 Queda **un solo comando**, `crear_perfil_independiente`, idempotente (CA-28), en `apps/independientes/management/commands/`:
 
 ```text
-crear_perfil_independiente --username <P-D1b> --nombre-publico "<P-D1c>" --email <P-5>
+crear_perfil_independiente --username cristian.barber --nombre-publico "cristian.barber" [--email]
                            --misma-persona-que cristian.admin [--mover-portafolio]
 ```
 
@@ -332,7 +333,6 @@ def puede_ver_privado(user, barber) -> bool:      # barberos del local → True 
             or es_dueno(user, barber) or es_soporte(user))
 def puede_manejar_cita(user, booking) -> bool     # RF-8: dueño o soporte (el cliente va por su enlace firmado)
 def citas_visibles(user, qs)                      # local: qs.del_local(); dueño: las suyas; soporte: todas
-def bloque_ocupado(booking) -> dict               # {'barber_id', 'date', 'start', 'end', 'tipo': 'ocupado'}, sin id
 ```
 
 **Querysets** (con `QuerySet.as_manager()`, sin cambiar `.all()`):
@@ -342,7 +342,7 @@ def bloque_ocupado(booking) -> dict               # {'barber_id', 'date', 'start
 
 La disponibilidad y las validaciones **siguen viendo todas las citas** (I-3, I-6).
 
-**"Ocupado" con endpoint propio** (base de P-D4a): `GET /api/admin/agenda/ocupados/?desde&hasta` devuelve solo `bloque_ocupado(...)`. Con eso ningún serializador de citas tiene que enmascarar campos.
+**Sin "Ocupado"** (P-D4a, Juan: "no aparece"): no hay endpoint `ocupados/` ni `bloque_ocupado`. El local simplemente no recibe las citas de Indep (`del_local()`) ni lo ve en los selectores (`locales()`), así que ningún serializador de citas tiene que enmascarar campos.
 
 **Caminos de fuga.** "Local" = cualquiera que no sea el dueño ni soporte, incluidos Camilo y `cristian.admin`.
 
@@ -353,10 +353,10 @@ La disponibilidad y las validaciones **siguen viendo todas las citas** (I-3, I-6
 | 3 | Reagendar | `bookings/views.py:842-990` (`:851`, `:944`, `:977`) | Local: 404. Dueño y soporte: sí, con chequeo de silla y evento privado |
 | 4 | Exportar reservas | `bookings/views.py:993-1045` (`:996`) | `del_local()` |
 | 5 | Walk-in | `bookings/views.py:288-321`; modal en `users/views.py:169-183` | Local → 404 si `barber_id` es Indep; el modal no lo lista; "cualquiera" usa `locales()`. Dueño: a su nombre. Soporte: puede elegir a Indep (RF-8) |
-| 6 | Mi agenda con `?barber=` | `bookings/views.py:457-635`; `barbers/access.py:20-43` | Local: solo bloques "Ocupado", sin "Ganas" ni totales |
-| 7 | Inicio del panel | `users/views.py:42-127` (`:66`) | Cifras con `del_local()`; agenda con "Ocupado" |
+| 6 | Mi agenda con `?barber=` | `bookings/views.py:457-635`; `barbers/access.py:20-43` | Local: 404; Indep no sale en el selector (P-D4a) |
+| 7 | Inicio del panel | `users/views.py:42-127` (`:66`) | Cifras y agenda con `del_local()`: Indep no aparece |
 | 8 | Estadísticas del inicio y kanban | `analytics/views.py:133-230` (`:151`) | Ídem |
-| 9 | Calendario | `users/views.py:156`; `calendar.html:150,203,252` | Lista sin Indep + `ocupados/`; el bloque no se abre |
+| 9 | Calendario | `users/views.py:156`; `calendar.html:150,203,252` | Barberos con `locales()` y citas con `del_local()`: Indep no aparece |
 | 10 | `/barbero/` reservas generales | `barbers/views.py:925-944` | Cubierto por la fila 1 |
 | 11 | Estadísticas por barbero | `barbers/views.py:277-315` | Local: 404 para Indep |
 | 12 | Bloqueos | `barbers/views.py:340-660` (`:401`, `:543`, `:647`) | Local: 404 en todo lo de Indep. Dueño y soporte: sí (H-I3) |
@@ -387,12 +387,12 @@ La disponibilidad y las validaciones **siguen viendo todas las citas** (I-3, I-6
 **Quién es soporte (D8):**
 
 ```python
-SOPORTE_USERNAMES = {'soporte'}        # config/settings/base.py; P-1 decide si entra 'soporte_tecnico'
+SOPORTE_USERNAMES = {'soporte'}        # config/settings/base.py; 'soporte_tecnico' queda fuera (P-1b)
 es_soporte(user) = user.is_active and user.username in settings.SOPORTE_USERNAMES
 ```
 
 - Es una lista explícita en código versionado. **No** depende del rol, de `is_superuser` ni de grupos.
-- Si P-1 dice que `soporte_tecnico` no cuenta, esa cuenta queda como cualquier superusuario de Django: sin acceso a lo privado.
+- `soporte_tecnico` **no** cuenta por ahora (P-1b sin respuesta; dejarla fuera es lo seguro): queda como cualquier superusuario de Django, sin acceso a lo privado. Si Juan dice que sí, se agrega a la lista y nada más cambia.
 
 **La amenaza (D9).** Camilo y `cristian.admin` **siguen** siendo superusuarios de Django, y un superusuario puede editar cualquier modelo registrado. Una lista de usuarios solo resiste si nadie puede apoderarse de esos usuarios. Estos son los modelos registrados hoy y qué hacer con cada uno, para quien no sea soporte:
 
@@ -416,30 +416,22 @@ es_soporte(user) = user.is_active and user.username in settings.SOPORTE_USERNAME
 - **Quién puede volverse soporte igual** (P-6):
   - quien tenga Railway: variables `SOPORTE_PASSWORD` y `SEED_SOPORTE_PASSWORD`, consola o BD;
   - quien tenga `INIT_SOPORTE_TOKEN`: `/init-soporte/` corre `createsoporte`, que pone la clave de `SOPORTE_PASSWORD` si viene.
-- **Cuenta compartida.** `soporte` la usan Juan y Felipe. `EventoIndependiente(accion='consulta_soporte')` no puede distinguirlos (P-1).
+- **Cuenta compartida (RESPONDIDA, P-1).** Juan y Felipe comparten `soporte`. `EventoIndependiente` registra "soporte" sin distinguir a cuál de los dos. Si algún día quieren saberlo, se crea una cuenta por persona y se agrega a `SOPORTE_USERNAMES`.
 - **Insignia:** `admin_role_badge` pasa a usar `es_soporte` cuando se commitee.
 
 ### 3.7 Agenda compartida
 
-**Cómo se ve "Ocupado"** (base de P-D4a; es lo que se le describió a Juan):
+**Decidido (P-D4a, Juan 11-dic-2026: "no aparece"): el perfil independiente no aparece en el panel del local.**
 
-- En el calendario, en Mi agenda con `?barber=` y en el inicio del panel, la columna del perfil independiente muestra bloques grises con el texto "Ocupado" y la hora de inicio y fin.
-- Sin cliente, teléfono, servicio, precio ni notas. El bloque no se abre al hacer clic.
-- En el selector de barberos aparece como "Cristian (independiente)".
-- En la web pública esas horas simplemente no salen libres.
-
-**Si Juan elige que no aparezca en el panel del local** (alternativa de P-D4a), el diseño cambia así:
-
-- **Se quita:** `bloque_ocupado`, el endpoint `ocupados/` y los cambios del calendario, la agenda y el inicio (T4.2 de `tasks.md` se reduce a excluir).
-- **Selectores:** el de Mi agenda y el del walk-in usan `locales()`, y `?barber=<indep>` responde 404.
-- **Lo que pierde el local:** no sabe cuándo está ocupado Cristian independiente. Como nadie del local puede agendarle, el impacto en la operación es bajo: a quien pregunte por él se le manda a la web o a Cristian.
-- **Lo que gana el diseño:** menos superficie de fuga y menos pruebas.
+- **Selectores:** el de Mi agenda, el del walk-in, el del calendario y el del inicio usan `locales()`. `?barber=<indep>` responde 404.
+- **Citas:** calendario, Mi agenda, inicio y kanban usan `del_local()`. No hay bloque "Ocupado", ni endpoint `ocupados/`, ni `bloque_ocupado`.
+- **Lo que pierde el local:** no sabe cuándo está ocupado Cristian independiente. Como nadie del local puede agendarle (RF-8), el impacto es bajo: a quien pregunte por él se le manda a la web o a Cristian.
 - **Lo que no cambia:** la disponibilidad pública, el chequeo de silla (I-6) y las citas viejas de CristianLocal, que siguen visibles como datos del local.
 
 **El resto de la agenda:**
 
 - **Quién maneja sus citas (RF-8):** `puede_manejar_cita` en las filas 2, 3, 5, 12 y 13. El cliente cancela por "Tu reserva" (fila 27). La web solo crea; no hay reagendar público.
-- **"El primero libre"** (base de P-D4c, no entra):
+- **"El primero libre"** (RESPONDIDA P-D4c: no entra):
   - en el servidor, `bookings/views.py:167` usa `Barber.objects.locales().filter(is_available=True)`;
   - en `reserva.js:205-235` e `inicio.js:140` se ignoran los barberos con `independiente: true`.
 - **Servicios exclusivos (CA-18):**
@@ -448,7 +440,7 @@ es_soporte(user) = user.is_active and user.username in settings.SOPORTE_USERNAME
   - Keratina, cuando exista (spec 002), no lo habilita salvo que Juan diga otra cosa;
   - el modal de Servicios no permite poner a Indep como `exclusive_barber`.
 - **Cierres del local** (`BlockedDate`). Le aplican, porque `booking_window` recorta con la franja del local (P-D5c).
-- **Correos.** Los avisos de reserva y de cancelación le llegan a él (P-5). Al buzón del local no.
+- **Correos.** Indep **no tiene correo** (P-5: "ninguno"). El código ya omite el aviso al barbero cuando no hay correo (`apps/bookings/emails.py:79,134`): no hay que tocar nada ahí, y él ve sus citas en su agenda. El cliente sí recibe confirmación y recordatorio. Al buzón del local no llega nada de Indep. Ojo con `seed.py`: no debe ponerle el correo de `cristian.admin` por buscar "cristian" en el nombre (CA-29).
 
 ### 3.8 Catálogo, pago al local, sellos, encuestas, inventario
 
@@ -476,11 +468,11 @@ es_soporte(user) = user.is_active and user.username in settings.SOPORTE_USERNAME
 
 ## 4. Permisos
 
-✅ = sí · 👁 = solo lectura · ⬛ = solo "Ocupado" (base P-D4a; con la alternativa, ❌) · ❌ = no
+✅ = sí · 👁 = solo lectura · ❌ = no
 
 | Acción | Indep | Soporte | Camilo y `cristian.admin` | Frank | Admin | Barbero del local | Cliente |
 |---|---|---|---|---|---|---|---|
-| Ver sus citas con detalle | ✅ | ✅ | ⬛ | ⬛ | ⬛ | ❌ | La suya, por su enlace |
+| Ver sus citas con detalle | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | La suya, por su enlace |
 | Crear citas de Indep | ✅ (walk-in) | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ (web) |
 | Reagendar o cancelar citas de Indep | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | Cancelar, por "Tu reserva" |
 | Sus franjas, modo y bloqueos | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | — |
@@ -516,7 +508,7 @@ Todas con `python manage.py test apps.<app>`, nunca sin etiqueta.
 - `frank`: operativo con `Barber`;
 - `santiago`: barbero;
 - `soporte`: en `SOPORTE_USERNAMES`;
-- `soporte_tecnico`: superusuario, **fuera** de la lista hasta que P-1 decida;
+- `soporte_tecnico`: superusuario, **fuera** de la lista (P-1b);
 - Indep: enlazado a CristianLocal;
 - servicios, incluido uno "a consulta" y uno exclusivo de Frank, y citas, cobros y gastos de Indep con marcadores (`ZZ_PRIV_CLIENTE`, `3009990001`, `ZZ_PRIV_NOTA`, `987654`).
 
@@ -528,7 +520,7 @@ Todas con `python manage.py test apps.<app>`, nunca sin etiqueta.
 | `apps/independientes/tests.py` | `DjangoAdminIndependienteTests` (CA-23) | Como Camilo, superusuario: cambiar contraseña o renombrar `soporte` o Indep → 404 o 403; renombrarse `soporte` → error de formulario; editar el `Barber` de Indep → 404; `es_independiente`, `user` y `misma_persona` de solo lectura; pasarle una cita a Indep → opción ausente |
 | `apps/independientes/tests.py` | `CrearPerfilIndependienteTests` (CA-28) | Crea, enlaza, oculta CristianLocal y copia la ficha; no copia franjas, bloqueos ni citas; idempotente; `--mover-portafolio` |
 | `apps/bookings/tests.py` | `MismaSillaTests` (CA-07, CA-08, CA-09) | Con una cita futura de CristianLocal: la disponibilidad de Indep no ofrece esa hora; reserva web, walk-in del dueño y walk-in de soporte para Indep encima → rechazados, con un mensaje sin cliente; reagendar la cita de CristianLocal sobre una de Indep → rechazado. CristianLocal: web, "cualquiera", walk-in de `cristian.admin`, servicio manual y cambio de barbero desde el detalle → rechazados. Cobro en caja de su cita vieja → `Sale` + `Commission` con su %. La concurrencia real no se prueba en SQLite; se revisa en el código que se bloqueen todas las filas |
-| `apps/bookings/tests.py` | `AgendaIndependienteTests` | Reserva web con Indep (CA-03): correos al cliente y a Indep, **no** al buzón del local. "Cualquiera" nunca asigna a Indep (CA-04). Local → 404 en walk-in, detalle y reagendar; dueño y soporte → OK (CA-10). Cancelación por "Tu reserva" → evento privado. `ocupados/` solo horas (CA-19). La encuesta excluye a Indep |
+| `apps/bookings/tests.py` | `AgendaIndependienteTests` | Reserva web con Indep (CA-03): correo al cliente; ninguno a Indep (no tiene correo, P-5) ni al buzón del local. "Cualquiera" nunca asigna a Indep (CA-04). Local → 404 en walk-in, detalle y reagendar; dueño y soporte → OK (CA-10). Cancelación por "Tu reserva" → evento privado. `ocupados/` solo horas (CA-19). La encuesta excluye a Indep |
 | `apps/cashflow/tests.py` | `IndependienteNoTocaCajaTests` (CA-11, CA-13) | Cifras de caja iguales con y sin Indep + invariante; checkout de Indep → 400; `process_checkout` directo → error; `get_unclosed_bookings` sin Indep |
 | `apps/roi/tests.py` | `IndependienteNoTocaROITests` | Snapshot y tablero iguales |
 | `apps/analytics/tests.py` | `IndependienteFueraDeEstadisticasTests` | Reporte, gráficas y `compute_barber_stats` del local iguales; `?barber=<indep>` → 404 |
@@ -552,12 +544,12 @@ Todas con `python manage.py test apps.<app>`, nunca sin etiqueta.
 | 3 | La restricción única de la BD no ve el cruce entre los dos `Barber` | Bloqueo de todas las filas de la silla, en orden. Es el mismo nivel de protección que hoy tienen los cruces que no son a la misma hora de inicio |
 | 4 | Los socios siguen siendo superusuarios de Django: cualquier modelo que se registre mañana sin filtro filtra datos | La prueba de fugas recorre el registro completo; `UserAdmin` y `BarberAdmin` impiden apoderarse de soporte o de Indep |
 | 5 | Faltan columnas o tablas en producción | Respaldos del seed y prueba de `/api/barbers/` |
-| 6 | Soporte o quien tenga Railway puede leerlo todo; `soporte` es una cuenta compartida | Inevitable sin cifrado (P-6). Las consultas de soporte quedan en la bitácora privada; se pregunta por cuentas personales (P-1) |
+| 6 | Soporte o quien tenga Railway puede leerlo todo; `soporte` es una cuenta compartida | Inevitable sin cifrado (P-6). Las consultas de soporte quedan en la bitácora privada; Juan y Felipe eligieron compartir la cuenta (P-1), así que la bitácora dice "soporte" sin distinguirlos |
 | 7 | Confusión de precios: la caja del local cobra `booking.price` y el independiente el precio vigente | La pantalla muestra los dos cuando difieren; queda en CLAUDE.md |
 | 8 | Cristian confunde las dos cuentas | La caja del local rechaza sus citas, el panel de Indep no muestra nada del local, CristianLocal no acepta citas nuevas y la insignia "Independiente" las distingue |
 | 9 | Choques con los specs 002 y 006 en paralelo (mismos archivos: `bookings/views.py`, `seed.py`, `base_admin.html`, servicios) | Coordinar el orden de merge. La regla de Keratina (CA-18) depende de cómo cierre el 002 |
 | 10 | El aviso al local se manda en otro hilo (`bookings/views.py:243-262`) | La decisión de no enviar se toma antes de lanzar el hilo |
-| 11 | "Ocupado" deja deducir algo | Aceptado en la base; desaparece con la alternativa de P-D4a |
+| 11 | ~~"Ocupado" deja deducir algo~~ | Ya no aplica: Juan eligió que Indep no aparezca en el panel del local (P-D4a) |
 
 ---
 
