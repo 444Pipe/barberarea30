@@ -229,3 +229,62 @@ class CuentasDeBarberoTests(TestCase):
         self._crear(display_name='Saban B', new_username='sb', new_password='x1')
         self.assertIsNone(reconectar_login('saban30', 'saban'))               # hay dos
         self.assertEqual(Barber.objects.get(display_name='Saban A').user.username, 'sa')
+
+
+class BarberoIndependienteTests(TestCase):
+    """Perfil independiente (spec 005): reglas del Barber y misma silla."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+
+    def test_silla_ids_en_los_dos_sentidos(self):
+        local, indep = self.esc.cristian_local, self.esc.indep
+        self.assertEqual(Barber.objects.get(pk=indep.pk).silla_ids(), {indep.pk, local.pk})
+        self.assertEqual(Barber.objects.get(pk=local.pk).silla_ids(), {indep.pk, local.pk})
+
+    def test_silla_ids_sin_enlace(self):
+        frank = Barber.objects.get(pk=self.esc.frank.pk)
+        self.assertEqual(frank.silla_ids(), {frank.pk})
+
+    def test_locales_sin_independientes(self):
+        self.assertNotIn(self.esc.indep, Barber.objects.locales())
+        self.assertIn(self.esc.cristian_local, Barber.objects.locales())
+        self.assertEqual(Barber.objects.all().count(), 4)
+
+    def test_clean_independiente_valido(self):
+        Barber.objects.get(pk=self.esc.indep.pk).full_clean()
+
+    def test_clean_rechaza_cuenta_de_socio_o_staff(self):
+        from django.core.exceptions import ValidationError
+        local = Barber.objects.get(pk=self.esc.cristian_local.pk)
+        local.es_independiente = True
+        with self.assertRaises(ValidationError):
+            local.clean()   # cristian.admin: superusuario, superadmin y socio
+
+    def test_clean_rechaza_barbero_con_ventas(self):
+        from django.core.exceptions import ValidationError
+        from apps.cashflow.models import Sale
+        Sale.objects.create(barber=self.esc.santiago, base_price=Decimal('30000'))
+        santi = Barber.objects.get(pk=self.esc.santiago.pk)
+        santi.es_independiente = True
+        with self.assertRaises(ValidationError) as ctx:
+            santi.clean()
+        self.assertIn('ventas o comisiones', str(ctx.exception))
+
+    def test_clean_misma_persona_solo_en_el_independiente(self):
+        from django.core.exceptions import ValidationError
+        frank = Barber.objects.get(pk=self.esc.frank.pk)
+        frank.misma_persona = self.esc.santiago
+        with self.assertRaises(ValidationError):
+            frank.clean()
+
+    def test_modal_rechaza_usuarios_de_soporte(self):
+        self.client.force_login(self.esc.camilo)
+        r = self.client.post('/api/admin/barbers/', {
+            'display_name': 'Intruso', 'new_username': 'soporte', 'new_password': 'x12345678',
+        })
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('new_username', r.json())

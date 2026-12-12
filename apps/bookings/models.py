@@ -7,6 +7,14 @@ from apps.barbers.models import Barber
 from apps.services.models import Service
 
 
+class BookingQuerySet(models.QuerySet):
+    def del_local(self):
+        """Citas que puede ver el local: sin las del perfil independiente
+        (spec 005). Conserva las citas sin barbero. La disponibilidad y los
+        chequeos de cruces NO lo usan: la agenda es una sola."""
+        return self.exclude(barber__es_independiente=True)
+
+
 class Booking(models.Model):
     """Reserva de cita."""
     STATUS_CHOICES = [
@@ -58,6 +66,8 @@ class Booking(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
+    objects = BookingQuerySet.as_manager()
+
     class Meta:
         verbose_name = 'Reserva'
         verbose_name_plural = 'Reservas'
@@ -77,8 +87,10 @@ class Booking(models.Model):
             req_start = datetime.combine(self.date, self.time)
             req_end = req_start + timedelta(minutes=self.barber.occupied_minutes(self.duration_minutes))
 
+            # Misma silla (spec 005): también las citas de los otros perfiles
+            # de la misma persona (Cristian del local + independiente).
             conflict_qs = Booking.objects.filter(
-                barber=self.barber,
+                barber_id__in=self.barber.silla_ids(),
                 date=self.date,
                 status__in=['pending', 'confirmed'],
             )
@@ -88,7 +100,8 @@ class Booking(models.Model):
             has_conflict = False
             for bk in conflict_qs:
                 bk_start = datetime.combine(bk.date, bk.time)
-                bk_end = bk_start + timedelta(minutes=self.barber.occupied_minutes(bk.duration_minutes))
+                bk_end = bk_start + timedelta(
+                    minutes=self.barber.occupied_minutes_in_silla(bk.barber_id, bk.duration_minutes))
                 if req_start < bk_end and req_end > bk_start:
                     has_conflict = True
                     break

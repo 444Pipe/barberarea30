@@ -30,6 +30,16 @@ def _parse_hhmm(value):
     return _dt.strptime(value, '%H:%M').time()
 
 
+class BarberQuerySet(models.QuerySet):
+    def locales(self):
+        """Barberos del local: sin los perfiles independientes (spec 005).
+
+        Es lo que ve el personal en el panel. La disponibilidad y las
+        validaciones de cruces NO usan esto: la agenda es una sola.
+        """
+        return self.filter(es_independiente=False)
+
+
 class Barber(models.Model):
     """Perfil de barbero con horario y especialidades."""
     user = models.OneToOneField(
@@ -69,7 +79,24 @@ class Barber(models.Model):
         default=False,
         help_text='Solo recibe reservas en los horarios de trabajo que él elija',
     )
+    # Perfil de barbero independiente (spec 005, dic-2026): recibe agenda del
+    # local, pero su plata NO entra a la contabilidad del local (lleva la suya
+    # en apps.independientes) y sus datos solo los ven él y soporte.
+    es_independiente = models.BooleanField(
+        default=False, db_index=True,
+        help_text='Barbero independiente: su contabilidad y sus citas son privadas',
+    )
+    # "Misma silla": en el Barber independiente apunta al Barber del local de la
+    # misma persona (Cristian). Sus citas activas nunca se pueden cruzar.
+    # PROTECT: el del local no se puede borrar mientras exista el enlace.
+    misma_persona = models.OneToOneField(
+        'self', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='misma_persona_de',
+        help_text='Barber del local que es la misma persona (comparten silla)',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = BarberQuerySet.as_manager()
 
     class Meta:
         verbose_name = 'Barbero'
@@ -77,6 +104,40 @@ class Barber(models.Model):
 
     def __str__(self):
         return self.display_name
+
+    # ── Misma silla (spec 005) ────────────────────────────────────────
+    def silla(self):
+        """{id: Barber} de todos los perfiles que son esta misma persona,
+        incluido él. Sin enlace es solo {self.id: self}. Se cachea por instancia.
+        """
+        cache = getattr(self, '_silla_cache', None)
+        if cache is not None:
+            return cache
+        silla = {self.pk: self} if self.pk else {}
+        if self.pk:
+            otros = Barber.objects.filter(
+                models.Q(misma_persona_id=self.pk)
+                | models.Q(pk=self.misma_persona_id or 0)
+            ).exclude(pk=self.pk)
+            for b in otros:
+                silla[b.pk] = b
+        self._silla_cache = silla
+        return silla
+
+    def silla_ids(self):
+        """Ids de los Barber que son esta misma persona (incluido él)."""
+        return set(self.silla())
+
+    def occupied_minutes_in_silla(self, barber_id, stored_duration_minutes):
+        """`occupied_minutes` de una cita de la silla, con la regla de SU barbero."""
+        owner = self.silla().get(barber_id, self)
+        return owner.occupied_minutes(stored_duration_minutes)
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        problemas = problemas_de_independiente(self)
+        if problemas:
+            raise ValidationError(problemas)
 
     def get_default_schedule(self):
         """Devuelve horario por defecto (L-V 10–20, Sáb 09–21, Dom 14–19)."""
@@ -298,6 +359,44 @@ class Barber(models.Model):
         if self.is_frank:
             return 120
         return stored_duration_minutes or 60
+
+
+def problemas_de_independiente(barber):
+    """Reglas de un Barber independiente (spec 005, design §3.1). Lista de
+    mensajes; vacía si está bien. La usan `Barber.clean()`, el modal de
+    Barberos y el comando `crear_perfil_independiente`.
+
+    Un independiente es una cuenta SOLO de barbero (sin staff, superusuario ni
+    puesto de socio) y su Barber nunca tuvo ventas ni comisiones del local: así
+    nadie puede "independizar" un perfil con historial ni a un socio.
+    """
+    problemas = []
+    if not barber.es_independiente:
+        if barber.misma_persona_id:
+            problemas.append('Solo un barbero independiente se enlaza como "misma persona".')
+        return problemas
+
+    user = barber.user if barber.user_id else None
+    profile = getattr(user, 'profile', None) if user else None
+    if user is None or user.is_staff or user.is_superuser or not profile or profile.role != 'barber':
+        problemas.append('Un barbero independiente necesita una cuenta solo de barbero '
+                         '(sin staff, superusuario ni rol de administrador).')
+    if user is not None:
+        from apps.roi.models import Partner
+        if Partner.objects.filter(user=user).exists():
+            problemas.append('La cuenta de un socio no puede ser un barbero independiente.')
+    if barber.pk:
+        from apps.cashflow.models import Commission, Sale
+        if Sale.objects.filter(barber_id=barber.pk).exists() or \
+                Commission.objects.filter(barber_id=barber.pk).exists():
+            problemas.append('Este barbero ya tiene ventas o comisiones del local: '
+                             'no se puede volver independiente.')
+    if barber.misma_persona_id:
+        if barber.pk and barber.misma_persona_id == barber.pk:
+            problemas.append('Un barbero no puede ser "misma persona" de sí mismo.')
+        elif Barber.objects.filter(pk=barber.misma_persona_id, es_independiente=True).exists():
+            problemas.append('El enlace "misma persona" va hacia un barbero del local.')
+    return problemas
 
 
 class BarberWorkHours(models.Model):

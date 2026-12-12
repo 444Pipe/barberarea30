@@ -39,21 +39,25 @@
 
 ## Fase 1 — Base: modelo y acceso, sin cambio visible
 
-- [ ] **T1.1** Agregar en `apps/barbers/models.py`:
+- [x] **T1.1** Agregar en `apps/barbers/models.py`:
   - `Barber.es_independiente`;
   - `Barber.misma_persona` (`OneToOne` a sí mismo, `PROTECT`);
   - el método `silla_ids()`.
 
   Crear la migración nueva y el respaldo `add_field` en `seed.py` para las dos columnas, con el patrón de `seed.py:243-258` (`design.md` §3.2).
   - **Verificación:** `makemigrations --check` limpio; `python manage.py test apps.barbers`; prueba de `silla_ids()` con enlace en los dos sentidos y sin enlace.
-- [ ] **T1.2** Crear `Barber.objects.locales()` y `Booking.objects.del_local()` con `QuerySet.as_manager()`, sin cambiar `.all()`.
+  - **Hecho (11-dic):** migración `barbers 0022_barber_independiente` (depende de `0019`; al unir con 006 se re-apunta a su última). Además de `silla_ids()` está `silla()` (`{id: Barber}`, cacheado) y `occupied_minutes_in_silla()`. Respaldo en `seed.py` **antes de cualquier consulta a `Barber`** (si faltara la columna, el ORM rompería el resto del seed); verificado en una copia de `bookings.db` sin las dos columnas: el seed las crea. Pruebas: `BarberoIndependienteTests.test_silla_ids_*`.
+- [x] **T1.2** Crear `Barber.objects.locales()` y `Booking.objects.del_local()` con `QuerySet.as_manager()`, sin cambiar `.all()`.
   - **Verificación:** `del_local()` conserva las citas sin barbero.
-- [ ] **T1.3** Crear la app `apps/independientes/` y registrarla en `INSTALLED_APPS`.
+  - **Hecho (11-dic):** `BarberQuerySet.locales()` y `BookingQuerySet.del_local()`. Prueba: `AccesoIndependienteTests.test_citas_y_barberos_visibles`.
+- [x] **T1.3** Crear la app `apps/independientes/` y registrarla en `INSTALLED_APPS`.
   - Agregar `SOPORTE_USERNAMES = {'soporte'}` en `config/settings/base.py`. `soporte_tecnico` queda fuera (P-1b).
   - En `apps/independientes/acceso.py`, crear `es_soporte`, `es_dueno`, `puede_ver_privado`, `puede_manejar_cita` y `citas_visibles` (`design.md` §3.5 y §3.6).
   - **Verificación:** `AccesoIndependienteTests.test_es_soporte_*`. `soporte` sí; un superusuario de Django, un superadmin o un miembro de un grupo, no.
-- [ ] **T1.4** Agregar las reglas de `design.md` §3.1 (punto 3) en `Barber.clean()` y en `apps/barbers/serializers.py`.
+  - **Hecho (11-dic):** `SOPORTE_USERNAMES = frozenset({'soporte'})`. `acceso.py` suma `perfil_independiente(user)` y `barberos_visibles(user, qs)` (selectores y modal). El escenario común de las pruebas vive en `apps/independientes/escenario_pruebas.py` (no es un módulo de pruebas: lo importan las de varias apps).
+- [x] **T1.4** Agregar las reglas de `design.md` §3.1 (punto 3) en `Barber.clean()` y en `apps/barbers/serializers.py`.
   - **Verificación:** `BarberoIndependienteTests.test_clean_*`.
+  - **Hecho (11-dic):** las reglas viven en `problemas_de_independiente()` (`apps/barbers/models.py`), que usan `Barber.clean()`, el serializer y el comando. El modal además no cambia usuario ni clave de un independiente (eso lo hace soporte por consola o `/django-admin/`), rechaza los nombres de `SOPORTE_USERNAMES` (adelanta parte de T5.3) y no vuelve a mostrar a CristianLocal salvo soporte (adelanta T2.4).
 
 ## Fase 2 — Misma silla y fin de CristianLocal (RF-6, RF-7)
 

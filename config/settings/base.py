@@ -37,7 +37,15 @@ INSTALLED_APPS = [
     'apps.inventory',
     'apps.cashflow',
     'apps.roi',
+    'apps.independientes',
 ]
+
+# Cuentas de soporte (spec 005): las ÚNICAS que, además del dueño, ven los
+# datos privados de un barbero independiente. Lista explícita y versionada:
+# no depende del rol ni de `is_superuser` (los socios siguen siendo
+# superusuarios de Django). `soporte` la comparten Juan y Felipe (AF Web
+# Estudio). `soporte_tecnico` queda fuera mientras Juan no diga otra cosa (P-1b).
+SOPORTE_USERNAMES = frozenset({'soporte'})
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

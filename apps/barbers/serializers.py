@@ -47,6 +47,8 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         from django.contrib.auth.models import User
 
+        self._validar_perfil_independiente(attrs)
+
         # Sin tope de barberos (dueño, 1-dic-2026).
         if self.instance is None:
             # Validate custom username uniqueness
@@ -57,6 +59,43 @@ class BarberAdminSerializer(serializers.ModelSerializer):
             if existente is not None and not es_huerfano(existente):
                 raise serializers.ValidationError({"new_username": "Ese nombre de usuario ya está en uso."})
         return super().validate(attrs)
+
+    def _validar_perfil_independiente(self, attrs):
+        """Guardias del perfil independiente (spec 005) en el modal de Barberos.
+
+        - Nadie crea ni renombra una cuenta con un usuario de soporte
+          (`SOPORTE_USERNAMES`): sería volverse soporte.
+        - La cuenta (usuario/clave) de un independiente no se cambia desde aquí:
+          la maneja soporte por consola o `/django-admin/`.
+        - El barbero del local enlazado como "misma persona" (Cristian) no se
+          vuelve a mostrar en la web: solo soporte puede.
+        """
+        from django.conf import settings
+        from apps.independientes.acceso import es_soporte
+        from .models import problemas_de_independiente
+
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        new_username = (attrs.get('new_username') or '').strip()
+        if new_username and new_username.lower() in {u.lower() for u in settings.SOPORTE_USERNAMES}:
+            raise serializers.ValidationError({'new_username': 'Ese nombre de usuario está reservado.'})
+
+        instance = self.instance
+        if instance is None:
+            return
+        if instance.es_independiente:
+            if new_username or (attrs.get('new_password') or '').strip():
+                raise serializers.ValidationError({
+                    'new_username': 'La cuenta del perfil independiente la cambia soporte '
+                                    '(consola o /django-admin/), no este formulario.'})
+            problemas = problemas_de_independiente(instance)
+            if problemas:
+                raise serializers.ValidationError({'non_field_errors': problemas})
+        enlazado = instance.pk and type(instance).objects.filter(misma_persona_id=instance.pk).exists()
+        if enlazado and attrs.get('is_available') and not instance.is_available and not es_soporte(user):
+            raise serializers.ValidationError({
+                'is_available': f'{instance.display_name} ya no recibe citas nuevas: ahora tiene su '
+                                'perfil independiente. Solo soporte puede volver a mostrarlo.'})
 
     def create(self, validated_data):
         from django.contrib.auth.models import User

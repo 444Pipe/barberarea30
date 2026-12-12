@@ -63,6 +63,25 @@ if _conn_sede.vendor == 'postgresql':
     except Exception as _e:
         print("⚠ No se pudo quitar la tabla de traslados:", _e)
 
+# --- Autocuración del perfil independiente (spec 005, barbers 0022) ---
+# barbers_barber.es_independiente y .misma_persona. Va ANTES de cualquier
+# consulta a Barber: el ORM pide todas las columnas y, si faltara una, se caería
+# el resto del seed y la web pública. Se crean como en la migración: nadie
+# queda independiente ni enlazado (solo lo hace crear_perfil_independiente).
+from django.db import connection as _conn_indep
+for _campo, _consulta in (('misma_persona', {'misma_persona__isnull': True}),
+                          ('es_independiente', {'es_independiente': False})):
+    try:
+        Barber.objects.filter(**_consulta).exists()
+    except Exception:
+        print(f"⚠ Columna '{_campo}' no encontrada en barbers_barber. Intentando crearla...")
+        try:
+            with _conn_indep.schema_editor() as schema_editor:
+                schema_editor.add_field(Barber, Barber._meta.get_field(_campo))
+            print(f"✓ Columna '{_campo}' creada exitosamente.")
+        except Exception as _e:
+            print(f"⚠ No se pudo crear la columna '{_campo}' manualmente:", _e)
+
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
 
