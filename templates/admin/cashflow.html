@@ -22,12 +22,14 @@
     gap: 0.6rem;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1rem;   /* la primera tarjeta no queda pegada al borde */
     -webkit-overflow-scrolling: touch;
     padding: 2px 4px 8px 4px;
     margin: 0 -1rem;
     padding-left: 1rem;
     padding-right: 1rem;
   }
+  .cf-kpi-strip { scrollbar-width: none; }
   .cf-kpi-strip::-webkit-scrollbar { display: none; }
   .cf-kpi {
     flex: 0 0 auto;
@@ -64,7 +66,7 @@
   @media (min-width: 768px) {
     .cf-kpi-strip {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       overflow: visible;
       margin: 0;
       padding: 0;
@@ -72,7 +74,7 @@
     .cf-kpi { width: auto; }
   }
   @media (min-width: 1024px) {
-    .cf-kpi-strip { grid-template-columns: repeat(5, 1fr); }
+    .cf-kpi-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   }
 
   /* Tabs — horizontal scroll en mobile */
@@ -84,6 +86,7 @@
     margin: 0 -1rem 0.75rem;
     padding: 0 1rem 4px;
   }
+  .cf-tabs { scrollbar-width: none; }
   .cf-tabs::-webkit-scrollbar { display: none; }
   .cf-tab {
     flex: 0 0 auto;
@@ -183,7 +186,7 @@
   .cf-row.is-open .cf-row-detail { display: block; }
   .cf-detail-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem 1rem;
     margin-bottom: 0.5rem;
   }
@@ -236,8 +239,10 @@
     gap: 0.6rem;
     margin-top: 0.7rem;
   }
-  .cf-headbar .row { display: flex; gap: 0.5rem; }
-  .cf-headbar .row button { flex: 1; min-height: 44px; }
+  /* La fila se parte en varias líneas en celular: con 5 botones (socios)
+     antes se salía de la pantalla. */
+  .cf-headbar .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .cf-headbar .row button { flex: 1 1 8.5rem; min-height: 44px; }
   .cf-cta-primary {
     background: #D4AF37;
     color: #0a0a0a;
@@ -266,24 +271,29 @@
 
   @media (min-width: 768px) {
     .cf-headbar { flex-direction: row; align-items: center; gap: 0.5rem; }
-    .cf-headbar .row { flex: 0 0 auto; }
+    .cf-headbar .row { flex: 0 1 auto; }
+    .cf-headbar .row button { flex: 0 0 auto; }
     .cf-cta-primary { padding: 0.7rem 1.5rem; }
   }
 
-  /* Pagos a barbero — cards */
+  /* Pagos a barbero — cards
+     minmax(0, 1fr) + min-width: 0: una columna `1fr` no puede quedar más
+     angosta que su contenido, y el motivo largo de un vale (una sola línea)
+     ensanchaba la rejilla ~480px y dejaba toda la página corrida de lado. */
   .cf-pay-grid {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.7rem;
   }
-  @media (min-width: 640px) { .cf-pay-grid { grid-template-columns: 1fr 1fr; } }
-  @media (min-width: 1024px) { .cf-pay-grid { grid-template-columns: repeat(3, 1fr); } }
-  @media (min-width: 1280px) { .cf-pay-grid { grid-template-columns: repeat(4, 1fr); } }
+  .cf-pay-grid > *, .cf-close-list > *, .cf-kpi-strip > * { min-width: 0; }
+  @media (min-width: 640px) { .cf-pay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1024px) { .cf-pay-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 1280px) { .cf-pay-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
   /* Historial de cierres */
-  .cf-close-list { display: grid; grid-template-columns: 1fr; gap: 0.6rem; }
-  @media (min-width: 768px) { .cf-close-list { grid-template-columns: 1fr 1fr; } }
-  @media (min-width: 1024px) { .cf-close-list { grid-template-columns: repeat(3, 1fr); } }
+  .cf-close-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+  @media (min-width: 768px) { .cf-close-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1024px) { .cf-close-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>
 {% endblock %}
 
@@ -545,8 +555,8 @@
 
   <!-- ═══ PAGOS PENDIENTES A BARBEROS ═══ -->
   <div class="cf-section">
-    <div class="flex items-baseline justify-between mb-2">
-      <div>
+    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+      <div class="min-w-0">
         <div class="cf-section-title" style="margin-bottom:0">Pagos pendientes a barberos</div>
         <p class="text-[0.65rem] text-smoke/40 mt-0.5">Acumulado del periodo · lo que pagas coincide con lo que ves</p>
       </div>

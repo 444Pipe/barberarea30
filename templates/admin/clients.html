@@ -12,9 +12,9 @@
     <input type="text" id="client-search" oninput="debounceClientSearch()" class="admin-input w-full lg:w-80" placeholder="Buscar por nombre o teléfono...">
   </div>
 
-  <div class="bg-jet-card border border-white/5 rounded-xl overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="min-w-full text-xs">
+  <div class="rtable-card bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <div class="rtable-wrap overflow-x-auto">
+      <table class="rtable min-w-full text-xs">
         <thead>
           <tr class="bg-jet-lighter text-smoke/40 tracking-widest uppercase text-[0.6rem]">
             <th class="px-4 py-3 text-left">Cliente</th>
@@ -76,14 +76,14 @@ function loadClients() {
       }
       tbody.innerHTML = clients.map(c => `
         <tr class="hover:bg-white/[0.02]">
-          <td class="px-4 py-3 text-white font-medium">${esc(c.name)}</td>
-          <td class="px-4 py-3 text-smoke/60">${window.phoneLinks(c.phone)}</td>
-          <td class="px-4 py-3 text-smoke/80">${esc(c.total_visits)}</td>
-          <td class="px-4 py-3 text-emerald-400 font-medium">$${Number(c.total_spent||0).toLocaleString('es-CO')}</td>
-          <td class="px-4 py-3 text-smoke/60">${esc(c.last_visit)}</td>
-          <td class="px-4 py-3 text-gold">${esc(c.preferred_barber)}</td>
-          <td class="px-4 py-3">
-            <button data-phone="${esc(c.phone)}" onclick="viewHistory(this.dataset.phone)" class="text-[0.65rem] text-smoke/50 hover:text-gold tracking-wider uppercase transition-colors">Ver historial</button>
+          <td class="rtable-title px-4 py-3 text-white font-medium">${esc(c.name)}</td>
+          <td data-label="Teléfono" class="px-4 py-3 text-smoke/60">${window.phoneLinks(c.phone)}</td>
+          <td data-label="Visitas" class="px-4 py-3 text-smoke/80">${esc(c.total_visits)}</td>
+          <td data-label="Total gastado" class="px-4 py-3 text-emerald-400 font-medium whitespace-nowrap">$${Number(c.total_spent||0).toLocaleString('es-CO')}</td>
+          <td data-label="Última visita" class="px-4 py-3 text-smoke/60 whitespace-nowrap">${esc(c.last_visit)}</td>
+          <td data-label="Barbero preferido" class="px-4 py-3 text-gold">${esc(c.preferred_barber)}</td>
+          <td data-label="Historial" class="px-4 py-3">
+            <button data-phone="${esc(c.phone)}" onclick="viewHistory(this.dataset.phone)" class="min-h-[2.25rem] text-[0.65rem] text-smoke/50 hover:text-gold tracking-wider uppercase transition-colors">Ver historial</button>
           </td>
         </tr>
       `).join('');
@@ -104,13 +104,13 @@ function viewHistory(phone) {
       container.innerHTML = `
         <div class="text-xs text-smoke/40 mb-2 flex items-center gap-2 flex-wrap">${window.phoneLinks(data.phone)} <span>· ${esc(data.total_visits)} visitas</span></div>
         ${data.history.map(h => `
-          <div class="flex items-center justify-between py-2 border-b border-white/5 text-xs">
-            <div>
+          <div class="flex items-center justify-between gap-3 py-2 border-b border-white/5 text-xs">
+            <div class="min-w-0">
               <span class="text-white">${esc(h.date)}</span>
               <span class="text-smoke/40 ml-2">${esc(h.time)}</span>
               <span class="text-smoke/60 ml-2">${esc(h.service)}</span>
             </div>
-            <span class="text-emerald-400">$${Number(h.price||0).toLocaleString('es-CO')}</span>
+            <span class="text-emerald-400 shrink-0">$${Number(h.price||0).toLocaleString('es-CO')}</span>
           </div>
         `).join('')}
       `;

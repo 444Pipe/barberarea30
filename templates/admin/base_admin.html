@@ -8,6 +8,7 @@
 
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111111">
   <title>{% block title %}Panel Admin{% endblock %} — Área 30 Barber Club</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,24 +37,20 @@
   {% block extra_head %}{% endblock %}
 </head>
 <body class="bg-jet text-smoke font-sans antialiased">
-  <div class="flex h-screen overflow-hidden">
+  <div class="admin-shell flex overflow-hidden">
 
     <!-- ═══ SIDEBAR ═══ -->
-    <aside id="sidebar" class="sidebar fixed lg:static inset-y-0 left-0 z-50 w-64 bg-jet-card border-r border-white/5 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-300">
+    <aside id="sidebar" aria-label="Menú del panel" class="sidebar fixed lg:static inset-y-0 left-0 z-50 w-64 max-w-[85vw] shrink-0 bg-jet-card border-r border-white/5 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-300">
 
-      <!-- Logo -->
-      <div class="px-6 py-6 border-b border-white/5">
-        <a href="/admin-panel/" class="block">
-          <div class="text-2xl font-serif font-bold tracking-widest text-gold">ÁREA 30</div>
-          <div class="flex items-center gap-2 mt-1">
-            <div class="h-[1px] w-5 bg-gold/50"></div>
-            <span class="text-[0.55rem] tracking-[0.3em] text-smoke/50 uppercase font-semibold">Admin Panel</span>
-          </div>
+      <!-- Logo original (static/images/logo_area30_panel.webp: AREA 30.png recortado y con fondo transparente) -->
+      <div class="admin-brand shrink-0 border-b border-white/5">
+        <a href="/admin-panel/" class="block" title="Inicio del panel">
+          <img src="{% static 'images/logo_area30_panel.webp' %}" alt="Área 30 Barber Club" width="480" height="311" class="admin-brand-logo" decoding="async">
         </a>
       </div>
 
       <!-- Navigation -->
-      <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      <nav class="admin-nav flex-1 min-h-0 px-3 py-4 space-y-1 overflow-y-auto">
         <a href="/admin-panel/" class="sidebar-link {% if active_section == 'dashboard' %}active{% endif %}" data-section="dashboard">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/></svg>
           <span>Dashboard Diario</span>
@@ -181,56 +178,67 @@
         {% endif %}
       </nav>
 
-      <!-- User info -->
-      <div class="px-4 py-4 border-t border-white/5">
-        <div class="flex items-center gap-3 mb-3">
-          <div class="w-9 h-9 rounded-full bg-gold/20 flex items-center justify-center text-gold font-serif font-bold text-sm">
-            {{ user_name|first|upper }}
-          </div>
-          <div class="min-w-0">
-            <div class="text-sm font-medium text-white truncate">{{ user_name }}</div>
-            <div class="text-[10px] tracking-widest uppercase text-smoke/40">{% if user_role == 'superadmin' %}Socio{% elif user_role == 'operational_admin' %}Admin operativo{% elif user_role == 'admin' %}Administrador{% elif user_role == 'barber' %}Barbero{% else %}{{ user_role }}{% endif %}</div>
+      <!-- Usuario y tipo de perfil -->
+      <div class="admin-user shrink-0 border-t border-white/5">
+        <div class="admin-user-card role-{{ panel_role.key|default:'barbero' }}">
+          <div class="role-avatar" aria-hidden="true">{{ user_name|first|upper }}</div>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-medium text-white truncate" title="{{ user_name }}">{{ user_name }}</div>
+            <div class="flex flex-wrap items-center gap-1 mt-1.5">
+              {% if panel_role %}
+                {% include 'admin/_role_chip.html' with key=panel_role.key label=panel_role.label %}
+                {% if panel_role.also_barber %}{% include 'admin/_role_chip.html' with key='barbero' label='Barbero' %}{% endif %}
+              {% endif %}
+            </div>
           </div>
         </div>
-        <a href="/admin-panel/logout/" class="flex items-center gap-2 text-xs text-red-400/70 hover:text-red-400 transition-colors tracking-wider uppercase mb-3">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-          Cerrar Sesión
-        </a>
-        <a href="/" class="flex items-center gap-2 text-[10px] text-smoke/30 hover:text-gold transition-colors tracking-[0.2em] uppercase font-medium">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-          Volver al Sitio
-        </a>
+        <div class="admin-user-links">
+          <a href="/admin-panel/logout/" class="admin-user-link text-red-400/75 hover:text-red-400">
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+            Cerrar sesión
+          </a>
+          <a href="/" class="admin-user-link text-smoke/40 hover:text-gold">
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+            Ver sitio
+          </a>
+        </div>
       </div>
     </aside>
 
     <!-- ═══ OVERLAY (mobile) ═══ -->
-    <div id="sidebar-overlay" class="fixed inset-0 bg-black/60 z-40 hidden lg:hidden" onclick="toggleSidebar()"></div>
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black/60 z-40 hidden lg:hidden" onclick="setSidebar(false)"></div>
 
     <!-- ═══ MAIN CONTENT ═══ -->
     <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-      <!-- Top bar (mobile) -->
-      <header class="flex items-center justify-between px-4 py-3 bg-jet-card border-b border-white/5 lg:justify-end">
-        <div class="lg:hidden flex items-center gap-3">
-          <button onclick="toggleSidebar()" class="text-gold p-1">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <!-- Barra superior: en celular/tablet lleva menú, logo y perfil; en escritorio
+           solo existe si hay campana (socios), así no queda una franja vacía. -->
+      <header class="admin-topbar shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 bg-jet-card border-b border-white/5 lg:justify-end{% if user_role != 'superadmin' %} lg:hidden{% endif %}">
+        <div class="lg:hidden flex items-center gap-1.5 min-w-0">
+          <button type="button" id="sidebar-toggle" onclick="toggleSidebar()" class="admin-icon-btn text-gold" aria-label="Abrir menú" aria-controls="sidebar" aria-expanded="false">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
-          <span class="text-lg font-serif font-bold tracking-widest text-gold">ÁREA 30</span>
+          <a href="/admin-panel/" class="shrink-0" title="Inicio del panel">
+            <img src="{% static 'images/logo_area30_panel.webp' %}" alt="Área 30 Barber Club" width="480" height="311" class="admin-topbar-logo" decoding="async">
+          </a>
         </div>
 
-        <div class="flex items-center gap-4">
-          <a href="/" class="text-xs text-smoke/50 hover:text-gold transition-colors tracking-wider uppercase lg:hidden">Sitio</a>
-          
+        <div class="flex items-center gap-1 sm:gap-3 min-w-0">
+          {% if panel_role %}
+          <span class="admin-topbar-role lg:hidden">{% include 'admin/_role_chip.html' with key=panel_role.key label=panel_role.label %}</span>
+          {% endif %}
+          <a href="/" class="admin-icon-btn text-[0.65rem] text-smoke/50 hover:text-gold transition-colors tracking-wider uppercase lg:hidden">Sitio</a>
+
           {% if user_role == 'superadmin' %}
           <!-- Notification Bell -->
           <div class="relative" id="notification-container">
-            <button onclick="toggleNotifications()" class="relative p-2 text-smoke/60 hover:text-gold transition-colors focus:outline-none">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+            <button type="button" onclick="toggleNotifications()" class="admin-icon-btn relative text-smoke/60 hover:text-gold transition-colors focus:outline-none" aria-label="Movimientos recientes">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
               <!-- Badge -->
-              <span id="notif-badge" class="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full hidden"></span>
+              <span id="notif-badge" class="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full hidden"></span>
             </button>
 
             <!-- Dropdown -->
-            <div id="notif-dropdown" class="absolute right-0 mt-2 w-80 bg-jet-card border border-white/10 shadow-2xl rounded-xl overflow-hidden hidden z-50">
+            <div id="notif-dropdown" class="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-jet-card border border-white/10 shadow-2xl rounded-xl overflow-hidden hidden z-50">
               <div class="p-3 border-b border-white/5 bg-jet-lighter flex justify-between items-center">
                 <h3 class="text-xs font-bold tracking-widest uppercase text-gold">Movimientos Recientes</h3>
                 <button onclick="fetchNotifications()" class="text-smoke/40 hover:text-gold" title="Actualizar">
@@ -247,11 +255,11 @@
       </header>
 
       <!-- Main Content -->
-    <main class="flex-1 overflow-y-auto bg-black relative">
-      
+    <main id="admin-main" class="admin-main flex-1 min-h-0 overflow-y-auto bg-black relative">
+
       <!-- Global Django Messages (Toasts) -->
       {% if messages %}
-      <div id="global-messages" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+      <div id="global-messages" class="admin-toasts fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[70] flex flex-col gap-2 pointer-events-none">
         {% for message in messages %}
         <div class="message-toast pointer-events-auto flex items-center justify-between gap-4 px-4 py-3 rounded-lg text-sm shadow-xl transition-all duration-300 translate-x-0 opacity-100
           {% if message.tags == 'success' %}bg-emerald-900/90 border border-emerald-500/50 text-emerald-100
@@ -275,10 +283,13 @@
       </script>
       {% endif %}
 
-      <div class="p-4 sm:p-8 min-h-full">
+      <!-- admin-content recorta en horizontal (admin.css): nada de una página
+           puede volver a correr el panel de lado. -->
+      <div class="admin-content p-4 sm:p-6 lg:p-8 min-h-full">
         {% block content %}{% endblock %}
       </div>
     </main>
+    </div>
   </div>
 
   <script>
@@ -336,7 +347,7 @@
       if (!cont) {
         cont = document.createElement('div');
         cont.id = 'global-messages';
-        cont.className = 'fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none';
+        cont.className = 'admin-toasts fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[70] flex flex-col gap-2 pointer-events-none';
         document.body.appendChild(cont);
       }
       const estilos = {
@@ -361,12 +372,45 @@
       return toast;
     };
 
-    function toggleSidebar() {
+    // Menú lateral: en celular/tablet es un cajón; desde 1024px queda fijo.
+    function setSidebar(open) {
       const sidebar = document.getElementById('sidebar');
       const overlay = document.getElementById('sidebar-overlay');
-      sidebar.classList.toggle('-translate-x-full');
-      overlay.classList.toggle('hidden');
+      const btn = document.getElementById('sidebar-toggle');
+      sidebar.classList.toggle('-translate-x-full', !open);
+      overlay.classList.toggle('hidden', !open);
+      document.documentElement.classList.toggle('sidebar-open', open);
+      if (btn) {
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        btn.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+      }
     }
+    function toggleSidebar() {
+      setSidebar(document.getElementById('sidebar').classList.contains('-translate-x-full'));
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && document.documentElement.classList.contains('sidebar-open')) setSidebar(false);
+    });
+    (function () {
+      // Al pasar a escritorio (girar la tablet, agrandar la ventana) el cajón
+      // abierto no puede dejar el velo oscuro encima.
+      const desk = window.matchMedia('(min-width: 1024px)');
+      const onChange = function (e) { if (e.matches) setSidebar(false); };
+      if (desk.addEventListener) desk.addEventListener('change', onChange);
+      else if (desk.addListener) desk.addListener(onChange);
+
+      // En pantallas bajas el menú se desplaza: deja visible la sección activa.
+      // (Sin scrollIntoView: también movería contenedores con overflow oculto.)
+      const nav = document.querySelector('#sidebar .admin-nav');
+      const active = nav && nav.querySelector('.sidebar-link.active');
+      if (active) {
+        const n = nav.getBoundingClientRect();
+        const a = active.getBoundingClientRect();
+        if (a.bottom > n.bottom || a.top < n.top) {
+          nav.scrollTop += (a.top - n.top) - (n.height - a.height) / 2;
+        }
+      }
+    })();
 
     {% if user_role == 'superadmin' %}
     function toggleNotifications() {
