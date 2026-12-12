@@ -6,11 +6,13 @@ from apps.services.serializers import ServiceSerializer
 class BarberListSerializer(serializers.ModelSerializer):
     """Serializer público para lista de barberos activos."""
     specialties = ServiceSerializer(many=True, read_only=True)
+    # Spec 005: la web lo usa para no contar al independiente en "El primero libre".
+    independiente = serializers.BooleanField(source='es_independiente', read_only=True)
 
     class Meta:
         model = Barber
         fields = ['id', 'display_name', 'avatar', 'bio', 'specialties',
-                  'is_available', 'color_tag', 'total_cuts', 'rating']
+                  'is_available', 'color_tag', 'total_cuts', 'rating', 'independiente']
 
 
 def es_huerfano_reemplazable(user):

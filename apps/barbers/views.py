@@ -367,6 +367,7 @@ def obtener_barberos_nativos(request):
             'nombre': b.display_name,
             'especialidad': especialidades,
             'avatar': b.avatar.url if b.avatar else None,
+            'independiente': b.es_independiente,   # spec 005: fuera de "El primero libre"
         })
     return JsonResponse({'barberos': barberos}, safe=False)
 

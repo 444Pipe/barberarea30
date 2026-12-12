@@ -193,12 +193,16 @@ Se sigue la tabla de `design.md` §3.5.
 
 ## Fase 7 — Agenda pública
 
-- [ ] **T7.1** "El primero libre" con `Barber.objects.locales()` (`bookings/views.py:167`) (P-D4c: no entra).
+- [x] **T7.1** "El primero libre" con `Barber.objects.locales()` (`bookings/views.py:167`) (P-D4c: no entra).
   - **Verificación:** `AgendaIndependienteTests.test_cualquiera_nunca_indep` y `PrimeroLibreTests` en verde.
-- [ ] **T7.2** Agregar `independiente` en `/api/barbers/` y `/api/barberos-nativos/` (`barbers/views.py:56-62`, `:320-337`).
-- [ ] **T7.3** `reserva.js:205-235` e `inicio.js:140` ignoran a los independientes en "El primero libre".
+  - Hecho (11-dic): candidatos con `Barber.objects.locales()`. `test_cualquiera_nunca_indep` y `PrimeroLibreTests` en verde.
+- [x] **T7.2** Agregar `independiente` en `/api/barbers/` y `/api/barberos-nativos/` (`barbers/views.py:56-62`, `:320-337`).
+  - Hecho (11-dic): `independiente` en `BarberListSerializer` (`/api/barbers/`) y en `/api/barberos-nativos/`. Prueba: `test_la_web_sabe_quien_es_independiente`.
+- [x] **T7.3** `reserva.js:205-235` e `inicio.js:140` ignoran a los independientes en "El primero libre".
   - **Verificación a mano:** en `/reservar/`, una hora libre solo para Indep no sale con "El primero libre" y sí eligiéndolo a él. Una hora ocupada por una cita vieja de CristianLocal no sale libre para Indep.
-- [ ] **T7.4** El modal de Servicios no permite a Indep como `exclusive_barber`. Keratina sigue la regla de CA-18 según cierre el spec 002.
+  - Hecho (11-dic): `slotFree()` de `reserva.js` no cuenta las horas del independiente con "El primero libre"; `inicio.js` lo saca de la próxima hora libre del hero.
+- [x] **T7.4** El modal de Servicios no permite a Indep como `exclusive_barber`. Keratina sigue la regla de CA-18 según cierre el spec 002.
+  - Hecho (11-dic, solo el lado 005): en este código el modal de Servicios no edita `exclusive_barber`; el único sitio es `/django-admin/`, y `ServiceAdmin` ofrece solo `Barber.objects.locales()`. El walk-in/caja del independiente ya rechaza servicios exclusivos de otro (fase 4). La regla de Keratina (CA-18) se resuelve al mergear el spec 002; si 002 agrega `exclusive_barber` al serializer de Servicios, hay que validar ahí que no sea independiente.
 
 ## Fase 8 — Seed y comando
 

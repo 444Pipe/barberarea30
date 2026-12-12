@@ -128,6 +128,8 @@
   // ─── Próxima hora libre (hero) ──────────────────────────────────
   function nextFreeSlot(svc, barbers, closed) {
     var list = svc.exclusive_barber_id ? barbers.filter(function (b) { return b.id === svc.exclusive_barber_id; }) : barbers;
+    // La hora del hero lleva a "El primero libre": el perfil independiente no cuenta (spec 005).
+    list = list.filter(function (b) { return !b.independiente; });
     if (!list.length) return Promise.resolve(null);
     var today = bogotaNow(); today.setHours(0, 0, 0, 0);
     var i = 0, MAX = 6;

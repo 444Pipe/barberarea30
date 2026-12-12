@@ -922,6 +922,45 @@ class AgendaIndependienteTests(TestCase):
         r = self.client.get('/api/admin/my-agenda/')
         self.assertEqual(r.status_code, 200)
 
+    # ── "El primero libre" (T7.1-T7.3) ──
+    def test_cualquiera_nunca_indep(self):
+        # Con Frank y Santiago ocupados a las 11:00, "cualquiera" no cae en el independiente.
+        for b in (self.esc.frank, self.esc.santiago):
+            Booking.objects.create(client_name='Ocupa', client_phone='3000000001', barber=b,
+                                   service=self.esc.servicio, date=self.esc.dia, time=time(11, 0),
+                                   duration_minutes=60, price=Decimal('40000'), status='confirmed')
+        r = self._reserva_web('any', hora='11:00')
+        self.assertNotEqual(r.status_code, 201, r.content)
+        self.assertFalse(Booking.objects.filter(barber=self.esc.indep, time=time(11, 0)).exists())
+        # Y con todos libres, reparte solo entre los del local.
+        asignados = set()
+        for hora in ('13:00', '13:00', '16:00'):
+            r = self._reserva_web('any', hora=hora)
+            self.assertEqual(r.status_code, 201, r.content)
+            asignados.add(Booking.objects.get(pk=r.json()['id']).barber_id)
+        self.assertNotIn(self.esc.indep.pk, asignados)
+        # Pedido directo a él sí entra (la web lo muestra).
+        r = self._reserva_web(self.esc.indep.pk, hora='13:00')
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_la_web_sabe_quien_es_independiente(self):
+        self.client.logout()
+        por_id = {b['id']: b for b in self.client.get('/api/barbers/').json()}
+        self.assertIs(por_id[self.esc.indep.pk]['independiente'], True)
+        self.assertIs(por_id[self.esc.frank.pk]['independiente'], False)
+        nativos = {b['id']: b for b in self.client.get('/api/barberos-nativos/').json()['barberos']}
+        self.assertIs(nativos[self.esc.indep.pk]['independiente'], True)
+        self.assertIs(nativos[self.esc.frank.pk]['independiente'], False)
+
+    def test_servicio_no_puede_ser_exclusivo_del_independiente(self):
+        """T7.4 (lado 005): en /django-admin/ el independiente no sale como exclusivo."""
+        self.client.force_login(self.esc.soporte)
+        r = self.client.get('/django-admin/services/service/add/')
+        opciones = set(r.context['adminform'].form.fields['exclusive_barber'].queryset
+                       .values_list('pk', flat=True))
+        self.assertNotIn(self.esc.indep.pk, opciones)
+        self.assertIn(self.esc.frank.pk, opciones)
+
     # ── encuesta ──
     def test_la_encuesta_excluye_al_independiente(self):
         from django.core import mail

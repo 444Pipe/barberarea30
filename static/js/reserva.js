@@ -243,7 +243,9 @@
   function slotFree(entry, date, t) {
     if (isPast(date, t)) return false;
     var ids = entry.times[t] || [];
-    return S.barber === 'any' ? ids.length > 0 : ids.indexOf(S.barber) !== -1;
+    // "El primero libre" nunca asigna al perfil independiente (spec 005): su hora no cuenta.
+    return S.barber === 'any' ? ids.some(function (id) { var b = barberById(id); return !(b && b.independiente); })
+      : ids.indexOf(S.barber) !== -1;
   }
   function hasFree(entry, date) {
     for (var i = 0; i < entry.listed.length; i++) if (slotFree(entry, date, entry.listed[i])) return true;

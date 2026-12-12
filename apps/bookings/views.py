@@ -189,7 +189,8 @@ def _create_booking(request, data, *, is_walk_in, force=False):
     any_barber = not barber_id or str(barber_id).lower() == 'any'
 
     if any_barber:
-        candidates = Barber.objects.filter(is_available=True).order_by('display_order', 'id')
+        # Spec 005 (P-D4c): el perfil independiente nunca entra en "El primero libre".
+        candidates = Barber.objects.locales().filter(is_available=True).order_by('display_order', 'id')
         if service.exclusive_barber:
             candidates = candidates.filter(id=service.exclusive_barber.id)
             if not candidates.exists():
