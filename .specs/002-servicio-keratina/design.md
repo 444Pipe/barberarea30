@@ -1,6 +1,6 @@
 # 002 · Servicio de keratina — Diseño
 
-- **Estado:** Borrador
+- **Estado:** Implementada en la rama `feat/keratina` (11-dic-2026, falta merge). **Ojo:** el cuerpo todavía describe el diseño anterior al cambio P-5 (Juan, 11-dic-2026: Keratina a consulta como Color, sin `price_to_define`). Ponerlo al día quedó en pausa (12-dic-2026); mientras tanto valen `requirements.md` y las notas de `tasks.md`.
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp 11-dic-2026 (Cristian → Juan). Requisitos en `requirements.md`.
 - **Actualización (11-dic-2026, noche):** P-1 y P-2 respondidas (Cristian, confirmado por Juan): keratina y Color son **solo de Frank** y Color se queda. Se quitó la opción "varios barberos" (`specialists_only`) y el cambio de duración de Frank pasó de opcional a obligatorio.
