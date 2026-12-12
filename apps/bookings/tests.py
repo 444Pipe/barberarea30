@@ -754,3 +754,185 @@ class MismaSillaTests(TestCase):
         self.esc.cita_local.refresh_from_db()
         self.assertEqual((self.esc.cita_local.status, self.esc.cita_local.time),
                          ('cancelled', time(12, 0)))
+
+
+# ─── Spec 005: agenda del perfil independiente ─────────────────────────────────
+
+LOCAL_INBOX = 'localarea30barberclub@gmail.com'
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class AgendaIndependienteTests(TestCase):
+    """Spec 005 (CA-03, CA-10, CA-19, CA-20, CA-21, CA-22): quién maneja las
+    citas del independiente, que no aparezca en el panel del local y que sus
+    reservas y cancelaciones no avisen al buzón del local ni a la bitácora."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente, HiloEnLinea
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+        hilos = mock.patch('threading.Thread', HiloEnLinea)
+        hilos.start()
+        self.addCleanup(hilos.stop)
+
+    # ── correos ──
+    def _reserva_web(self, barber_id, hora='12:00', email='cliente@example.com'):
+        self.client.logout()
+        return self.client.post('/api/bookings/', {
+            'client_name': 'Cliente Web', 'client_phone': '3005556677', 'client_email': email,
+            'service_id': self.esc.servicio.pk, 'barber_id': barber_id,
+            'date': self.esc.dia.isoformat(), 'time': hora, 'privacy_accepted': True,
+        }, content_type='application/json')
+
+    def test_correos_reserva_web_con_indep_solo_al_cliente(self):
+        from django.core import mail
+        r = self._reserva_web(self.esc.indep.pk)
+        self.assertEqual(r.status_code, 201, r.content)
+        destinos = [d for m in mail.outbox for d in m.to]
+        self.assertIn('cliente@example.com', destinos)
+        self.assertNotIn(LOCAL_INBOX, destinos)
+        self.assertEqual(destinos, ['cliente@example.com'])
+        from apps.independientes.models import EventoIndependiente
+        self.assertTrue(EventoIndependiente.objects.filter(
+            barber=self.esc.indep, accion='cita_creada', objeto_id=r.json()['id']).exists())
+
+    def test_correos_reserva_web_del_local_si_avisa_al_buzon(self):
+        from django.core import mail
+        r = self._reserva_web(self.esc.santiago.pk)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertIn(LOCAL_INBOX, [d for m in mail.outbox for d in m.to])
+
+    def test_correos_cancelacion_del_cliente_queda_privada(self):
+        from django.core import mail
+        from django.core.signing import Signer
+        from apps.analytics.models import AuditLog
+        from apps.independientes.models import EventoIndependiente
+        r = self._reserva_web(self.esc.indep.pk)
+        cita = Booking.objects.get(pk=r.json()['id'])
+        mail.outbox.clear()
+        logs_antes = AuditLog.objects.count()
+        r = self.client.post(f'/reserva/{Signer().sign(cita.pk)}/', {'action': 'cancel'})
+        self.assertIn(r.status_code, (200, 302))
+        cita.refresh_from_db()
+        self.assertEqual(cita.status, 'cancelled')
+        self.assertEqual(AuditLog.objects.count(), logs_antes)
+        self.assertNotIn(LOCAL_INBOX, [d for m in mail.outbox for d in m.to])
+        ev = EventoIndependiente.objects.get(accion='cita_cancelada', objeto_id=cita.pk)
+        self.assertEqual(ev.datos.get('por'), 'cliente')
+
+    # ── quién maneja la cita ──
+    def test_quien_maneja_el_local_recibe_404(self):
+        cita = self.esc.cita_indep
+        for user in (self.esc.camilo, self.esc.cristian_admin, self.esc.frank_user,
+                     self.esc.admin_user, self.esc.santiago_user, self.esc.soporte_tecnico):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(f'/api/admin/bookings/{cita.pk}/').status_code, 404, user)
+            r = self.client.patch(f'/api/admin/bookings/{cita.pk}/', {'status': 'cancelled'},
+                                  content_type='application/json')
+            self.assertIn(r.status_code, (403, 404), user)
+            r = self.client.post(f'/api/admin/bookings/{cita.pk}/reschedule/', {
+                'date': self.esc.dia.isoformat(), 'time': '16:00'}, content_type='application/json')
+            self.assertIn(r.status_code, (403, 404), user)
+        cita.refresh_from_db()
+        self.assertEqual((cita.status, cita.time), ('confirmed', time(15, 0)))
+        # Walk-in a nombre del independiente: 404 para los administradores del local.
+        for user in (self.esc.camilo, self.esc.frank_user, self.esc.admin_user):
+            self.client.force_login(user)
+            r = self.client.post('/api/admin/bookings/walk-in/', {
+                'service_id': self.esc.servicio.pk, 'barber_id': self.esc.indep.pk,
+                'date': self.esc.dia.isoformat(), 'time': '17:00', 'client_name': 'X'},
+                content_type='application/json')
+            self.assertEqual(r.status_code, 404, (user, r.content))
+
+    def test_quien_maneja_el_dueno_y_soporte_si(self):
+        from apps.independientes.models import EventoIndependiente
+        cita = self.esc.cita_indep
+        self.client.force_login(self.esc.indep_user)
+        self.assertEqual(self.client.get(f'/api/admin/bookings/{cita.pk}/').status_code, 200)
+        r = self.client.post(f'/api/admin/bookings/{cita.pk}/reschedule/', {
+            'date': self.esc.dia.isoformat(), 'time': '16:00'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.client.force_login(self.esc.soporte)
+        self.assertEqual(self.client.get(f'/api/admin/bookings/{cita.pk}/').status_code, 200)
+        r = self.client.patch(f'/api/admin/bookings/{cita.pk}/', {'notes': 'nota de soporte'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.client.post('/api/admin/bookings/walk-in/', {
+            'service_id': self.esc.servicio.pk, 'barber_id': self.esc.indep.pk,
+            'date': self.esc.dia.isoformat(), 'time': '18:00', 'client_name': 'Por soporte'},
+            content_type='application/json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertTrue(EventoIndependiente.objects.filter(
+            accion='cita_creada_por_soporte', objeto_id=r.json()['id'], user=self.esc.soporte).exists())
+        self.assertTrue(EventoIndependiente.objects.filter(accion='cita_reagendada', objeto_id=cita.pk).exists())
+        self.assertTrue(EventoIndependiente.objects.filter(accion='cita_editada', objeto_id=cita.pk).exists())
+
+    def test_dueno_no_cobra_ni_borra_desde_reservas(self):
+        cita = self.esc.cita_indep
+        self.client.force_login(self.esc.indep_user)
+        r = self.client.patch(f'/api/admin/bookings/{cita.pk}/', {'status': 'completed'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(f'/api/admin/bookings/{cita.pk}/', {'price': 1000},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(f'/api/admin/bookings/{cita.pk}/', {'barber': self.esc.frank.pk},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.client.delete(f'/api/admin/bookings/{cita.pk}/').status_code, 403)
+        cita.refresh_from_db()
+        self.assertEqual((cita.status, cita.barber_id), ('confirmed', self.esc.indep.pk))
+
+    def test_dueno_reagenda_encima_de_su_cita_vieja_del_local_409(self):
+        """La silla es una sola: no puede mover su cita privada encima de la
+        cita vieja de CristianLocal (10:00)."""
+        self.client.force_login(self.esc.indep_user)
+        r = self.client.patch(f'/api/admin/bookings/{self.esc.cita_indep.pk}/', {'time': '10:30'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 409, r.content)
+
+    # ── no aparece en el panel del local ──
+    def test_indep_no_aparece_en_el_panel_del_local(self):
+        indep = self.esc.indep
+        for user in (self.esc.camilo, self.esc.frank_user, self.esc.admin_user):
+            self.client.force_login(user)
+            ids = [b['id'] for b in self.client.get('/api/barbers/?panel=1').json()]
+            self.assertNotIn(indep.pk, ids, user)
+            self.assertIn(self.esc.frank.pk, ids)
+            r = self.client.get('/api/admin/barbers/')
+            datos = r.json()
+            filas = datos.get('results', datos) if isinstance(datos, dict) else datos
+            self.assertNotIn(indep.pk, [b['id'] for b in filas], user)
+            self.assertEqual(self.client.get(f'/api/admin/barbers/{indep.pk}/').status_code, 404)
+            self.assertEqual(self.client.get(f'/api/admin/my-agenda/?barber={indep.pk}').status_code, 404)
+            r = self.client.get('/api/admin/bookings/')
+            datos = r.json()
+            filas = datos.get('results', datos) if isinstance(datos, dict) else datos
+            self.assertNotIn(self.esc.cita_indep.pk, [b['id'] for b in filas], user)
+            self.assertIn(self.esc.cita_local.pk, [b['id'] for b in filas], user)
+        # La web pública sí lo muestra (los clientes reservan con él).
+        self.client.logout()
+        self.assertIn(indep.pk, [b['id'] for b in self.client.get('/api/barbers/').json()])
+
+    def test_soporte_y_el_dueno_si_ven_la_agenda(self):
+        self.client.force_login(self.esc.soporte)
+        self.assertEqual(self.client.get(f'/api/admin/my-agenda/?barber={self.esc.indep.pk}').status_code, 200)
+        self.client.force_login(self.esc.indep_user)
+        r = self.client.get('/api/admin/my-agenda/')
+        self.assertEqual(r.status_code, 200)
+
+    # ── encuesta ──
+    def test_la_encuesta_excluye_al_independiente(self):
+        from django.core import mail
+        from django.core.management import call_command
+        hace = timezone.now() - timedelta(hours=3)
+        Booking.objects.filter(pk=self.esc.cita_indep.pk).update(
+            status='completed', completed_at=hace, client_email='zz_priv@example.com')
+        Booking.objects.filter(pk=self.esc.cita_local.pk).update(
+            status='completed', completed_at=hace, client_email='local@example.com')
+        mail.outbox.clear()
+        call_command('send_post_sale_surveys', stdout=__import__('io').StringIO())
+        destinos = [d for m in mail.outbox for d in m.to]
+        self.assertIn('local@example.com', destinos)
+        self.assertNotIn('zz_priv@example.com', destinos)

@@ -90,7 +90,7 @@ function buildColors(base, n) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-  fetch('/api/barbers/').then(r => r.json()).then(barbers => {
+  fetch('/api/barbers/?panel=1').then(r => r.json()).then(barbers => {
     const sel = document.getElementById('revenue-barber-filter');
     barbers.forEach(b => {
       const opt = document.createElement('option');

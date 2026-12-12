@@ -132,32 +132,39 @@
 
 Se sigue la tabla de `design.md` §3.5.
 
-- [ ] **T5.1** Reservas (filas 1-5), usando `puede_manejar_cita` (RF-8):
+- [x] **T5.1** Reservas (filas 1-5), usando `puede_manejar_cita` (RF-8):
   - lista y exportación sin Indep;
   - detalle, reagendar y walk-in: local → 404, dueño y soporte → OK;
   - el modal de walk-in no lista a Indep para el local.
   - **Verificación:** `AgendaIndependienteTests.test_quien_maneja_*` (CA-10, CA-20).
-- [ ] **T5.2** Indep no aparece en el panel del local (P-D4a, Juan: "no aparece"):
+  - Hecho (11-dic): lista y exportación con `citas_visibles` (soporte ve todo, el dueño lo suyo); detalle, PATCH, reagendar y walk-in → 404 para el local; el dueño edita solo notas, datos del cliente, día/hora y cancela (cobrar, precio, servicio, barbero y borrar → 400/403). En Mi agenda, la ficha de la cita trae "Mover cita" y "Cancelar cita" (dos toques) para el dueño y soporte.
+- [x] **T5.2** Indep no aparece en el panel del local (P-D4a, Juan: "no aparece"):
   - selectores de Mi agenda, walk-in, calendario e inicio con `Barber.objects.locales()`;
   - citas del calendario (`calendar.html:150`), Mi agenda, inicio (`users/views.py:66`) y kanban (`analytics/views.py:151`) con `del_local()`;
   - `?barber=<indep>` → 404;
   - **no** se crea `ocupados/` ni `bloque_ocupado` (`design.md` §3.7).
   - **Verificación:** `AgendaIndependienteTests.test_indep_no_aparece` (CA-19).
-- [ ] **T5.3** Barberos (filas 11-14), en `apps/barbers/views.py` y `serializers.py`:
+  - Hecho (11-dic): selectores con `/api/barbers/?panel=1` (filtra con `barberos_visibles`), `resolve_target_barber` → 404 con `?barber=<indep>`; inicio, kanban, clientes, reseñas y reels con `del_local()`/`locales()`; Reservas, Calendario y Mis reservas mandan al independiente a su agenda. No se creó `ocupados/`.
+- [x] **T5.3** Barberos (filas 11-14), en `apps/barbers/views.py` y `serializers.py`:
   - estadísticas, bloqueos y horario de Indep → 404 para el local;
   - el modal no lista a Indep y rechaza los nombres de `SOPORTE_USERNAMES` (CA-24).
-- [ ] **T5.4** Estadísticas y datos del local (filas 19-23):
+  - Hecho (11-dic): lista/detalle/estadísticas de Barberos con `barberos_visibles` (404); horario y bloqueos ya en la fase 4 (`HorarioDelBarbero`); `SOPORTE_USERNAMES` rechazado en el serializer desde la fase 1. Borrar un barbero con historial protegido → 400 en vez de 500.
+- [x] **T5.4** Estadísticas y datos del local (filas 19-23):
   - `clients/views.py` con `del_local()`;
   - `analytics/views.py` con `del_local()` y `locales()`;
   - `?barber=<indep>` → 404.
   - **Verificación:** `IndependienteFueraDeEstadisticasTests`.
-- [ ] **T5.5** Bitácora y correo (filas 24-27):
+  - Hecho (11-dic): `IndependienteFueraDeEstadisticasTests` (`apps/analytics/tests.py`, 3 pruebas); `/stats/revenue/?barber=<indep>` → 404.
+- [x] **T5.5** Bitácora y correo (filas 24-27):
   - en `bookings/views.py:823`, `:977` y `:1114`, `EventoIndependiente` en vez de `AuditLog`;
   - sin aviso al buzón del local en `:249` ni en `:1135-1150`. Se decide **antes** del hilo.
   - **Verificación:** `AgendaIndependienteTests.test_correos_*` (CA-21, CA-22).
-- [ ] **T5.6** Encuesta (`send_post_sale_surveys.py:17`) sin Indep **[si P-D6b = no]**, y filtro defensivo en las reseñas.
-- [ ] **T5.7** Escribir `FugasIndependienteTests`: recorre todas las URLs y todo `admin.site._registry` como Camilo, `cristian.admin`, Frank y admin, y revisa `mail.outbox` y `AuditLog` (CA-27).
+  - Hecho (11-dic): `_evento_cita()` en walk-in, web, PATCH, reagendar y cancelación del cliente (soporte → `cita_creada_por_soporte`); `aviso_al_local` se decide antes del hilo. Verificación: `AgendaIndependienteTests` (`apps/bookings/tests.py`, 10 pruebas: `test_correos_*`, `test_quien_maneja_*`, `test_indep_no_aparece_en_el_panel_del_local`, encuesta).
+- [x] **T5.6** Encuesta (`send_post_sale_surveys.py:17`) sin Indep **[si P-D6b = no]**, y filtro defensivo en las reseñas.
+  - Hecho (11-dic, P-D6b propuesta base: sin encuesta): `send_post_sale_surveys` con `del_local()`; reseñas públicas y del panel sin las del independiente.
+- [x] **T5.7** Escribir `FugasIndependienteTests`: recorre todas las URLs y todo `admin.site._registry` como Camilo, `cristian.admin`, Frank y admin, y revisa `mail.outbox` y `AuditLog` (CA-27).
   - Correrla primero sin la fase 5 para ver que detecta las fugas de hoy.
+  - Hecho (11-dic): `FugasIndependienteTests` (3 pruebas) recorre todas las rutas GET (con `?barber=`) y todo `admin.site._registry`; antes de los cambios detectó fugas en reservas, exportación, Mi agenda, estadísticas, clientes y el changelist de citas de `/django-admin/`. Para que la fase quede en verde se adelantó el `BookingAdmin` con `del_local()` de T6.3.
 
 ## Fase 6 — Soporte y `/django-admin/` (D8, D9)
 

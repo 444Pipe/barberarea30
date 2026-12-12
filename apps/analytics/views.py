@@ -34,6 +34,11 @@ def revenue_stats_view(request):
 
     barber_id = request.query_params.get('barber')
     if barber_id:
+        # Spec 005: el perfil independiente no tiene estadísticas del local.
+        from apps.barbers.models import Barber
+        if Barber.objects.filter(pk=barber_id if str(barber_id).isdigit() else None,
+                                 es_independiente=True).exists():
+            return Response({'error': 'Barbero no encontrado.'}, status=404)
         queryset = queryset.filter(barber_id=barber_id)
 
     # Group by month (dimensión temporal: fecha de la venta)
@@ -60,7 +65,7 @@ def services_stats_view(request):
     profile = getattr(request.user, 'profile', None)
     if profile and profile.is_barber and not profile.is_admin:
         return Response({'error': 'Disponible solo para administradores.'}, status=403)
-    queryset = Booking.objects.filter(status='completed')
+    queryset = Booking.objects.del_local().filter(status='completed')   # spec 005
 
     services = (
         queryset.values('service__name')
@@ -75,7 +80,7 @@ def services_stats_view(request):
 @permission_classes([IsAdminOrAbove])
 def barber_performance_view(request):
     """GET /api/admin/stats/barbers/performance/ — rendimiento por barbero."""
-    barbers = Barber.objects.all()
+    barbers = Barber.objects.locales()   # spec 005: sin el independiente
     result = []
 
     for barber in barbers:
@@ -106,7 +111,7 @@ def barber_performance_view(request):
 @permission_classes([IsAdminOrAbove])
 def heatmap_view(request):
     """GET /api/admin/stats/heatmap/ — horas pico (día × hora)."""
-    bookings = Booking.objects.exclude(status='cancelled')
+    bookings = Booking.objects.del_local().exclude(status='cancelled')   # spec 005
     heatmap = defaultdict(lambda: defaultdict(int))
 
     for b in bookings:
@@ -148,7 +153,7 @@ def dashboard_stats_view(request):
     week_start = today - timedelta(days=today.weekday())
     month_start = today.replace(day=1)
 
-    base = Booking.objects.all()
+    base = Booking.objects.del_local()   # spec 005: el inicio es del local
 
     # Barbers see only their own
     if profile and profile.is_barber and not profile.is_admin:
@@ -441,7 +446,7 @@ def monthly_report_view(request):
 
     # Barber ranking for the month
     barber_ranking = []
-    for barber in Barber.objects.all():
+    for barber in Barber.objects.locales():   # spec 005
         barber_sales = sales.filter(barber=barber)
         barber_commissions = commissions.filter(barber=barber)
         b_income = float(barber_sales.aggregate(t=Sum('final_price'))['t'] or 0)

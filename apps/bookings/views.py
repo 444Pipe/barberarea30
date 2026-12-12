@@ -112,6 +112,21 @@ def _slot_problem(barber, service, req_d, req_t, *, is_walk_in):
     return None
 
 
+def _es_cita_indep(booking):
+    return bool(booking.barber_id and booking.barber.es_independiente)
+
+
+def _evento_cita(booking, request, accion, **datos):
+    """Spec 005: lo que pasa con una cita del independiente va a SU bitácora
+    privada, nunca al AuditLog del local. Si la crea soporte, queda dicho."""
+    from apps.independientes.acceso import es_soporte
+    from apps.independientes.services import registrar_evento
+    user = getattr(request, 'user', None) if request is not None else None
+    if accion == 'cita_creada' and es_soporte(user):
+        accion = 'cita_creada_por_soporte'
+    registrar_evento(booking.barber, user, accion, booking.pk, **datos)
+
+
 def _es_dueno_indep(user, barber):
     from apps.independientes.acceso import es_dueno
     return es_dueno(user, barber)
@@ -255,12 +270,19 @@ def _create_booking(request, data, *, is_walk_in, force=False):
     # correos, para que la consulta desde el otro hilo/conexión sí encuentre la
     # reserva. Antes, dentro del atomic, el correo podía correr antes del commit.
     import threading
+    # Spec 005: la cita de un independiente no avisa al buzón del local (se
+    # decide ANTES del hilo) y queda en su bitácora privada.
+    aviso_al_local = not barber.es_independiente
+    if barber.es_independiente:
+        _evento_cita(booking, request, 'cita_creada', walk_in=is_walk_in)
+
     def send_emails_async():
         try:
             from .emails import send_booking_confirmation_email, send_admin_new_booking_notification, send_barber_new_booking_notification
             send_booking_confirmation_email(booking)
             # Enviar notificación al admin local directamente para evitar el reenviador de Hostinger
-            send_admin_new_booking_notification(booking)
+            if aviso_al_local:
+                send_admin_new_booking_notification(booking)
             send_barber_new_booking_notification(booking)
         except Exception as e:
             print("Error enviando email:", e)
@@ -330,6 +352,14 @@ def admin_walkin_booking_view(request):
                          'el cliente a otro barbero, pídeselo a un administrador.',
             }, status=403)
         data['barber_id'] = own.id
+    else:
+        # Spec 005 (CA-10): para el local el independiente no existe. Soporte sí
+        # puede agendarle (RF-8).
+        from apps.independientes.acceso import puede_ver_privado
+        pedido = str(data.get('barber_id') or '').strip()
+        destino = Barber.objects.filter(pk=pedido).first() if pedido.isdigit() else None
+        if destino is not None and not puede_ver_privado(request.user, destino):
+            return Response({'ok': False, 'error': 'Barbero no disponible'}, status=404)
     force = str(data.get('force', '')).lower() == 'true'
     return _create_booking(request, data, is_walk_in=True, force=force)
 
@@ -359,6 +389,8 @@ def cancel_booking_view(request, signed_id):
         
     booking.status = 'cancelled'
     booking.save()
+    if _es_cita_indep(booking):
+        _evento_cita(booking, None, 'cita_cancelada', por='cliente')
     
     return Response({'ok': True, 'message': 'Cita cancelada exitosamente.'})
 
@@ -446,7 +478,7 @@ def public_reviews_view(request):
         'booking__barber', 'booking__service'
     ).filter(
         is_public=True, barber_rating__gte=4
-    ).order_by('-created_at')[:6]
+    ).exclude(booking__barber__es_independiente=True).order_by('-created_at')[:6]   # spec 005 (defensivo)
 
     data = []
     for r in reviews:
@@ -668,7 +700,9 @@ def admin_my_agenda_view(request):
 def admin_bookings_list_view(request):
     """GET /api/admin/bookings/ — lista con filtros avanzados."""
     profile = getattr(request.user, 'profile', None)
-    queryset = Booking.objects.select_related('barber', 'service').all()
+    # Spec 005: el local no recibe las citas del independiente (CA-19).
+    from apps.independientes.acceso import citas_visibles
+    queryset = citas_visibles(request.user, Booking.objects.select_related('barber', 'service').all())
 
     # Barbers can only see their own bookings. Admins and operational_admins see all.
     if profile and profile.role not in ('admin', 'superadmin', 'operational_admin'):
@@ -725,6 +759,60 @@ def admin_bookings_list_view(request):
     return Response(serializer.data)
 
 
+def _editar_cita_independiente(request, booking):
+    """PATCH/DELETE de una cita del independiente (spec 005, RF-8), por el dueño
+    o soporte. Se puede cancelar o reactivar, cambiar datos del cliente, nota,
+    fecha y hora (con el chequeo de silla y bloqueos). No se pasa a otro
+    barbero, no se marca atendida aquí (se cobra en "Mi caja") y no se borra.
+    Todo queda en su bitácora privada, no en el AuditLog del local."""
+    if request.method == 'DELETE':
+        return Response({'error': 'Las citas de la agenda independiente se cancelan, no se borran.'}, status=403)
+
+    data = request.data
+    if booking.status == 'completed':
+        return Response({'error': 'Esta cita ya está cobrada. Para cambiarla, anula el cobro en "Mi caja".'},
+                        status=400)
+    if 'barber' in data and str(data.get('barber') or '') not in ('', str(booking.barber_id)):
+        return Response({'ok': False, 'error': 'Una cita de la agenda independiente no se pasa a otro barbero.'},
+                        status=400)
+    if any(k in data for k in ('service', 'price')):
+        return Response({'error': 'El servicio y el precio de esta cita no se cambian aquí.'}, status=400)
+
+    old_status = booking.status
+    new_status = data.get('status', old_status)
+    if new_status == 'completed':
+        return Response({'error': 'Las citas de la agenda independiente se cobran desde "Mi caja".'}, status=400)
+    if new_status not in ('pending', 'confirmed', 'cancelled'):
+        return Response({'error': 'Estado no válido.'}, status=400)
+
+    antes = f'{booking.date} {booking.time}'
+    booking.status = new_status
+    for campo in ('notes', 'client_name', 'client_phone', 'client_email', 'date', 'time'):
+        if campo in data:
+            setattr(booking, campo, data[campo])
+
+    changed_slot = any(k in data for k in ('date', 'time'))
+    reactivating = old_status == 'cancelled' and new_status in ('pending', 'confirmed')
+    if (changed_slot or reactivating) and new_status != 'cancelled':
+        from .validators import check_booking_conflict
+        err = check_booking_conflict(
+            barber=booking.barber, date=booking.date, time=booking.time,
+            duration_minutes=booking.duration_minutes or 60, exclude_booking_id=booking.pk,
+        )
+        if err:
+            return Response({'ok': False, 'error': err}, status=409)
+    booking.save()
+    booking.refresh_from_db()
+
+    if new_status == 'cancelled' and old_status != 'cancelled':
+        _evento_cita(booking, request, 'cita_cancelada', por=request.user.username)
+    elif changed_slot:
+        _evento_cita(booking, request, 'cita_reagendada', antes=antes, despues=f'{booking.date} {booking.time}')
+    else:
+        _evento_cita(booking, request, 'cita_editada', campos=sorted(k for k in data.keys()))
+    return Response(BookingAdminSerializer(booking, context={'request': request}).data)
+
+
 @api_view(['GET', 'PATCH', 'DELETE'])
 @permission_classes([IsBarberOrAbove])
 def admin_booking_detail_view(request, booking_id):
@@ -733,6 +821,14 @@ def admin_booking_detail_view(request, booking_id):
         booking = Booking.objects.select_related('barber', 'service').get(pk=booking_id)
     except Booking.DoesNotExist:
         return Response({'error': 'Reserva no encontrada'}, status=404)
+
+    # Spec 005 (CA-10): una cita del independiente es solo de él y de soporte.
+    if _es_cita_indep(booking):
+        from apps.independientes.acceso import puede_manejar_cita
+        if not puede_manejar_cita(request.user, booking):
+            return Response({'error': 'Reserva no encontrada'}, status=404)
+        if request.method != 'GET':
+            return _editar_cita_independiente(request, booking)
 
     # Barber can only modify their own bookings. Admins and operational_admins can modify all.
     profile = getattr(request.user, 'profile', None)
@@ -879,6 +975,14 @@ def admin_reschedule_booking_view(request, booking_id):
     """POST /api/admin/bookings/{id}/reschedule/ — Reagendar fecha y/u hora de una reserva."""
     profile = getattr(request.user, 'profile', None)
     is_operational_or_super = profile and profile.role in ('superadmin', 'operational_admin')
+    # Spec 005 (RF-8): la cita del independiente la reagendan él y soporte; para
+    # el local no existe.
+    cita_indep = Booking.objects.filter(pk=booking_id, barber__es_independiente=True).select_related('barber').first()
+    if cita_indep is not None:
+        from apps.independientes.acceso import puede_manejar_cita
+        if not puede_manejar_cita(request.user, cita_indep):
+            return Response({'error': 'Reserva no encontrada'}, status=404)
+        is_operational_or_super = True
     if not is_operational_or_super:
         return Response({'error': 'Solo Franko y los super administradores pueden reagendar reservas.'}, status=403)
 
@@ -1006,8 +1110,11 @@ def admin_reschedule_booking_view(request, booking_id):
         booking.time = req_time
         booking.save(update_fields=['date', 'time'])
 
-    # Registrar en auditoría
-    if profile and profile.is_admin:
+    # Registrar en auditoría (spec 005: la del independiente va a su bitácora)
+    if cita_indep is not None:
+        _evento_cita(booking, request, 'cita_reagendada', antes=f'{old_date} {old_time}',
+                     despues=f'{new_date} {new_time}')
+    elif profile and profile.is_admin:
         try:
             from apps.analytics.models import log_audit
             log_audit(
@@ -1029,7 +1136,8 @@ def admin_reschedule_booking_view(request, booking_id):
 @permission_classes([IsAdminOrAbove])
 def admin_bookings_export_csv(request):
     """GET /api/admin/bookings/export/ — exportar a CSV."""
-    bookings = Booking.objects.select_related('barber', 'service').all()
+    from apps.independientes.acceso import citas_visibles
+    bookings = citas_visibles(request.user, Booking.objects.select_related('barber', 'service').all())
 
     # BIZ-17: incluir 'operational_admin' (Frank) junto a admin/superadmin para que
     # exporte todo lo que ve en el listado JSON (allí ya ve todas las reservas).
@@ -1141,7 +1249,14 @@ def client_booking_detail_view(request, signed_id):
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'cancel':
-            if booking.can_cancel:
+            if booking.can_cancel and _es_cita_indep(booking):
+                # Spec 005: sin AuditLog ni correo al local; queda en su bitácora
+                # privada (él no tiene correo: lo ve en su agenda).
+                booking.status = 'cancelled'
+                booking.save()
+                _evento_cita(booking, None, 'cita_cancelada', por='cliente')
+                messages.success(request, "Tu reserva ha sido cancelada correctamente. Ya notificamos a tu barbero.")
+            elif booking.can_cancel:
                 booking.status = 'cancelled'
                 booking.save()
                 

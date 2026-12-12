@@ -62,6 +62,15 @@ class BarberPublicListView(generics.ListAPIView):
     permission_classes = [AllowAny]
     pagination_class = None
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        # Spec 005: los selectores del panel piden ?panel=1 y ahí el
+        # independiente no aparece para el local (en la web pública sí).
+        if self.request.query_params.get('panel'):
+            from apps.independientes.acceso import barberos_visibles
+            qs = barberos_visibles(self.request.user, qs)
+        return qs
+
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -241,6 +250,11 @@ class BarberAdminListCreateView(generics.ListCreateAPIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     pagination_class = None
 
+    def get_queryset(self):
+        # Spec 005 (CA-24): el modal del local no lista al independiente.
+        from apps.independientes.acceso import barberos_visibles
+        return barberos_visibles(self.request.user, super().get_queryset())
+
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -267,6 +281,22 @@ class BarberAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAdminOrAboveWithWriteBatman]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    def get_queryset(self):
+        # Spec 005 (CA-24): el detalle del independiente → 404 para el local.
+        from apps.independientes.acceso import barberos_visibles
+        return barberos_visibles(self.request.user, super().get_queryset())
+
+    def destroy(self, request, *args, **kwargs):
+        # Spec 005 (I-4): el independiente (con cobros) y el barbero del local
+        # enlazado a él no se borran: se perdería historial.
+        from django.db.models import ProtectedError
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response({'error': 'Este barbero tiene historial enlazado (perfil independiente, cobros '
+                                      'o citas) y no se puede eliminar. Desactívalo en su lugar.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
     def perform_destroy(self, instance):
         # Borrar el perfil no borra su usuario: sin esto la cuenta seguía entrando
         # al panel sin agenda y dejaba ocupado el nombre de usuario.
@@ -283,7 +313,9 @@ class BarberAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
 def barber_stats_view(request, barber_id):
     """GET /api/admin/barbers/{id}/stats/ — estadísticas individuales."""
     try:
-        barber = Barber.objects.get(pk=barber_id)
+        # Spec 005: el independiente no existe para el local (404).
+        from apps.independientes.acceso import barberos_visibles
+        barber = barberos_visibles(request.user).get(pk=barber_id)
     except Barber.DoesNotExist:
         return Response({'error': 'Barbero no encontrado'}, status=404)
 
@@ -939,7 +971,8 @@ def reservas_generales(request):
         return redirect('barbers_pages:dashboard_barbero')
 
     barbero = getattr(request.user, 'barber_profile', None)
-    barbers = Barber.objects.all().order_by('display_name')
+    from apps.independientes.acceso import barberos_visibles
+    barbers = barberos_visibles(request.user).order_by('display_name')   # spec 005
 
     return render(request, 'barberos/reservas_generales.html', {
         'barbero': barbero,

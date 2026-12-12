@@ -1,4 +1,7 @@
-"""Clients API — aggregated from bookings."""
+"""Clients API — aggregated from bookings.
+
+Spec 005: los clientes del perfil independiente no son del local (del_local()).
+"""
 from django.db.models import Count, Sum, Max
 
 from rest_framework.decorators import api_view, permission_classes
@@ -12,7 +15,7 @@ from apps.bookings.models import Booking
 @permission_classes([IsAdminOrAbove])
 def clients_list_view(request):
     """GET /api/admin/clients/ — lista de clientes únicos."""
-    queryset = Booking.objects.exclude(status='cancelled')
+    queryset = Booking.objects.del_local().exclude(status='cancelled')
 
     search = request.query_params.get('search')
     if search:
@@ -41,7 +44,7 @@ def clients_list_view(request):
     # más reciente.
     names = {}
     for row in (
-        Booking.objects.filter(client_phone__in=phones)
+        Booking.objects.del_local().filter(client_phone__in=phones)
         .order_by('client_phone', '-date', '-time')
         .values('client_phone', 'client_name', 'client_email')
     ):
@@ -54,7 +57,7 @@ def clients_list_view(request):
     # de mayor conteo.
     preferred = {}
     for row in (
-        Booking.objects.filter(client_phone__in=phones)
+        Booking.objects.del_local().filter(client_phone__in=phones)
         .exclude(status='cancelled')
         .values('client_phone', 'barber__display_name')
         .annotate(count=Count('id'))
@@ -86,7 +89,7 @@ def clients_list_view(request):
 def client_history_view(request, phone):
     """GET /api/admin/clients/{phone}/history/ — historial por teléfono."""
     bookings = (
-        Booking.objects.filter(client_phone=phone)
+        Booking.objects.del_local().filter(client_phone=phone)
         .select_related('barber', 'service')
         .order_by('-date', '-time')
     )

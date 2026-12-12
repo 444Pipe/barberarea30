@@ -33,6 +33,7 @@
 {% endblock %}
 
 {% block content %}
+{% csrf_token %}
 <div class="max-w-5xl mx-auto -mt-1">
 
   <!-- Encabezado -->
@@ -89,9 +90,11 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'admin/_independiente_js.html' %}
 <script>
 (function () {
   const esc = window.esc;
+  const ES_DUENO_INDEP = {{ es_independiente|yesno:"true,false" }};   // spec 005
   const params = new URLSearchParams(window.location.search);
   const state = {
     barberId: params.get('barber') || '',
@@ -138,7 +141,53 @@
     if (!isIndep()) {
       return '<a href="/admin-panel/bookings/" class="h-11 rounded-lg border border-white/10 text-smoke/70 text-xs uppercase tracking-widest flex items-center justify-center hover:text-gold">Ir a Reservas</a>';
     }
+    if (!ES_DUENO_INDEP) return '';   // soporte: Mi caja es solo del dueño
     return '<a href="/admin-panel/independiente/caja/" class="h-11 rounded-lg border border-gold/40 text-gold text-xs uppercase tracking-widest flex items-center justify-center hover:bg-gold/10">Ir a Mi caja</a>';
+  }
+  // Spec 005: el independiente (y soporte) mueve o cancela sus citas desde aquí;
+  // no tiene la página de Reservas del local.
+  function indepManage(b, d) {
+    if (!isIndep() || !['pending', 'confirmed'].includes(b.status)) return '';
+    const field = 'h-11 w-full min-w-0 rounded-lg bg-jet border border-white/10 px-3 text-sm text-white';
+    return `<div class="mt-5 pt-4 border-t border-white/5">
+        <p class="text-smoke/40 text-xs uppercase tracking-wider mb-2">Cambiar día y hora</p>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="min-w-0"><span class="sr-only">Día</span><input id="ag-mv-date" type="date" value="${esc(d.date)}" class="${field}"></label>
+          <label class="min-w-0"><span class="sr-only">Hora</span><input id="ag-mv-time" type="time" step="900" value="${esc(String(b.time).slice(0, 5))}" class="${field}"></label>
+        </div>
+        <div class="grid grid-cols-2 gap-2 mt-2">
+          <button type="button" data-indep-move="${b.id}" class="h-11 rounded-lg border border-gold/40 text-gold text-xs font-semibold uppercase tracking-widest">Mover cita</button>
+          <button type="button" data-indep-cancel="${b.id}" class="h-11 px-2 rounded-lg border border-red-500/40 text-red-300 text-xs font-semibold uppercase tracking-widest">Cancelar cita</button>
+        </div>
+      </div>`;
+  }
+  async function indepMove(btn) {
+    const date = document.getElementById('ag-mv-date').value;
+    const time = document.getElementById('ag-mv-time').value;
+    if (!date || !time) { window.showToast('Elige el día y la hora.', 'error'); return; }
+    btn.disabled = true;
+    try {
+      await window.A30Indep.api(`/api/admin/bookings/${btn.dataset.indepMove}/reschedule/`, { method: 'POST', body: { date, time } });
+      window.showToast('Cita movida.', 'success');
+      closeSheet();
+      state.date = date;
+      load();
+    } catch (err) { window.A30Indep.toastError(err); btn.disabled = false; }
+  }
+  async function indepCancel(btn) {
+    if (btn.dataset.armed !== '1') {   // dos toques: sin ventanas del navegador
+      btn.dataset.armed = '1';
+      btn.textContent = '¿Seguro? Toca otra vez';
+      btn.classList.add('bg-red-500/15');
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await window.A30Indep.api(`/api/admin/bookings/${btn.dataset.indepCancel}/`, { method: 'PATCH', body: { status: 'cancelled' } });
+      window.showToast('Cita cancelada.', 'success');
+      closeSheet();
+      load();
+    } catch (err) { window.A30Indep.toastError(err); btn.disabled = false; }
   }
   function customOnly() { return !!(state.week && state.week.barber.only_custom_hours); }
   function earnText(b) {
@@ -513,6 +562,7 @@
       ${b.is_walk_in ? row('Tipo', 'Walk-in (presencial)') : ''}
       ${b.client_email ? row('Correo', `<a class="hover:text-gold break-all" href="mailto:${esc(b.client_email)}">${esc(b.client_email)}</a>`) : ''}
       ${b.notes ? `<div class="mt-3"><p class="text-smoke/40 text-xs uppercase tracking-wider mb-1">Notas</p><p class="text-sm text-smoke/80 whitespace-pre-wrap break-words">${esc(b.notes)}</p></div>` : ''}
+      ${indepManage(b, d)}
       <div class="grid grid-cols-2 gap-2 mt-5">
         ${indepActions(b)}
         <button type="button" data-close class="h-11 rounded-lg bg-gold text-jet text-xs font-bold uppercase tracking-widest">Cerrar</button>
@@ -541,6 +591,10 @@
     const card = e.target.closest('[data-booking]');
     if (card && !e.target.closest('a')) { openSheet(card.dataset.booking, card.dataset.date); return; }
     if (e.target.closest('#ag-sheet [data-close]')) { closeSheet(); return; }
+    const mv = e.target.closest('#ag-sheet [data-indep-move]');
+    if (mv) { indepMove(mv); return; }
+    const cx = e.target.closest('#ag-sheet [data-indep-cancel]');
+    if (cx) { indepCancel(cx); return; }
     const vb = e.target.closest('.ag-view-btn');
     if (vb) { state.view = vb.dataset.view; syncUrl(); render(); return; }
     const pick = e.target.closest('#ag-barber-picker [data-barber]');

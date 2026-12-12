@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded', function() {
       });
     }
 
-    fetch('/api/barbers/')
+    fetch('/api/barbers/?panel=1')
       .then(r => r.json())
       .then(barbers => {
         barbers.forEach(b => {

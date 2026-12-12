@@ -146,3 +146,16 @@ class EscenarioIndependiente:
             'santiago': self.santiago_user,
             'soporte_tecnico': self.soporte_tecnico,
         }
+
+
+class HiloEnLinea:
+    """Sustituto de threading.Thread: corre el hilo en línea, pero sin el
+    `connection.close()` del final (cerraría la conexión de la prueba)."""
+
+    def __init__(self, target=None, args=(), kwargs=None, daemon=None, **_):
+        self.target, self.args, self.kwargs = target, args, kwargs or {}
+
+    def start(self):
+        from unittest import mock
+        with mock.patch('django.db.connection.close'):
+            self.target(*self.args, **self.kwargs)

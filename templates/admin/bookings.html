@@ -413,7 +413,7 @@ const userIsSuperAdmin = {% if user_role == 'superadmin' %}true{% else %}false{%
 const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational_admin' %}true{% else %}false{% endif %};
 
   document.addEventListener('DOMContentLoaded', function () {
-    fetch('/api/barbers/').then(r => r.json()).then(barbers => {
+    fetch('/api/barbers/?panel=1').then(r => r.json()).then(barbers => {
       const sel = document.getElementById('filter-barber');
       if (sel && sel.tagName === 'SELECT') {
         barbers.forEach(b => {
@@ -960,7 +960,7 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     // data-solo: barbero sin rol de admin → solo su nombre, no se carga la lista.
     const walkinBarber = document.getElementById('walkin-barber');
     if (!walkinBarber.dataset.solo && walkinBarber.options.length <= 1) {
-      fetch('/api/barbers/')
+      fetch('/api/barbers/?panel=1')
         .then(r => r.json())
         .then(barbers => {
           // La opción "Cualquier Barbero Disponible" ya viene del servidor: se
@@ -1258,7 +1258,7 @@ function _loadEditBarbers(currentBarberId) {
     if (currentBarberId) sel.value = currentBarberId;
     return;
   }
-  fetch('/api/barbers/')
+  fetch('/api/barbers/?panel=1')
     .then(r => r.json())
     .then(barbers => {
       sel.innerHTML = '<option value="">Sin asignar</option>';

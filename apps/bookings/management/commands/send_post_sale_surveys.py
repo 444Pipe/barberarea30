@@ -14,7 +14,8 @@ class Command(BaseCommand):
         threshold_time = timezone.now() - timedelta(hours=2)
         
         # Consider ONLY bookings that actually specify an email and have a filled completed_at
-        bookings_to_survey = Booking.objects.filter(
+        # Spec 005 (P-D6b, propuesta base): sin encuesta para las citas del perfil independiente.
+        bookings_to_survey = Booking.objects.del_local().filter(
             status='completed',
             review__isnull=True,
             survey_sent=False,

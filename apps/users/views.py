@@ -67,7 +67,7 @@ def admin_dashboard_view(request):
     next_date = today + datetime.timedelta(days=1)
     is_today = (today == timezone.localtime(timezone.now()).date())
 
-    base = Booking.objects.all()
+    base = Booking.objects.del_local()   # spec 005: el inicio es del local
     is_barber_only = profile and profile.is_barber and not profile.is_admin
     barber_profile = getattr(request.user, 'barber_profile', None) if is_barber_only else None
     if is_barber_only:
@@ -157,8 +157,20 @@ def admin_dashboard_view(request):
     return render(request, 'admin/dashboard.html', context)
 
 
+def _independiente_a_su_agenda(request):
+    """Spec 005: las páginas del local (Calendario, Reservas) no son del
+    perfil independiente; lo mandan a su agenda."""
+    from apps.independientes.acceso import perfil_independiente
+    if perfil_independiente(request.user) is not None:
+        return redirect('admin_barber_agenda')
+    return None
+
+
 @staff_required
 def admin_calendar_view(request):
+    fuera = _independiente_a_su_agenda(request)
+    if fuera:
+        return fuera
     context = {
         'user_role': getattr(request.user, 'profile', None) and request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
@@ -189,6 +201,9 @@ def _walkin_context(request):
 
 @staff_required
 def admin_bookings_view(request):
+    fuera = _independiente_a_su_agenda(request)
+    if fuera:
+        return fuera
     payment_methods = PaymentMethod.objects.filter(is_active=True)
     profile = getattr(request.user, 'profile', None)
     context = {
@@ -205,6 +220,9 @@ def admin_bookings_view(request):
 def admin_mis_reservas_view(request):
     """Reservas Personales: reutiliza la página de reservas pero pre-filtrada al
     perfil de barbero del usuario (Frank). Solo muestra sus propias citas."""
+    fuera = _independiente_a_su_agenda(request)
+    if fuera:
+        return fuera
     payment_methods = PaymentMethod.objects.filter(is_active=True)
     profile = getattr(request.user, 'profile', None)
     try:
@@ -325,7 +343,7 @@ def admin_gallery_view(request):
 @staff_required
 def admin_reels_view(request):
     from apps.barbers.models import Barber
-    barbers = Barber.objects.filter(is_available=True)
+    barbers = Barber.objects.locales().filter(is_available=True)   # spec 005
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
@@ -639,12 +657,14 @@ def admin_reviews_view(request):
     from apps.barbers.models import Barber
     from django.db.models import Avg, Count
     
-    barbers = Barber.objects.filter(is_available=True).annotate(
+    barbers = Barber.objects.locales().filter(is_available=True).annotate(
         review_count=Count('bookings__review'),
         avg_rating=Avg('bookings__review__barber_rating')
     ).order_by('-avg_rating')
     
-    reviews = Review.objects.select_related('booking__barber', 'booking__service').order_by('-created_at')[:50]
+    # Spec 005: filtro defensivo, las reseñas de citas del independiente no son del local.
+    reviews = Review.objects.select_related('booking__barber', 'booking__service').exclude(
+        booking__barber__es_independiente=True).order_by('-created_at')[:50]
     
     context = {
         'user_role': request.user.profile.role,

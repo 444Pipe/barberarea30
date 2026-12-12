@@ -185,3 +185,78 @@ class VideoPorPartesNoCierraLaConexionTests(SimpleTestCase):
             request_finished.disconnect(contar)
             request_started.connect(close_old_connections)
             request_finished.connect(close_old_connections)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class IndependienteFueraDeEstadisticasTests(TestCase):
+    """Spec 005: las citas, cobros y gastos del perfil independiente no mueven
+    ningún número del local (reporte, gráficas, kanban, `compute_barber_stats`),
+    y pedir sus estadísticas del local da 404."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+        hoy = timezone.localdate()
+        bk = Booking.objects.create(
+            client_name='Cliente Frank', client_phone='3001234000', barber=self.esc.frank,
+            service=self.esc.servicio, date=hoy, time=time(9, 0), price=Decimal('40000'),
+            status='completed')
+        sale = Sale.objects.create(booking=bk, barber=self.esc.frank, service=self.esc.servicio,
+                                   base_price=Decimal('40000'), approval_status=Sale.STATUS_APPROVED)
+        Commission.objects.create(sale=sale, barber=self.esc.frank, percentage=Decimal('50'))
+
+    def _numeros_del_local(self):
+        hoy = timezone.localdate()
+        self.client.force_login(self.esc.camilo)
+        urls = [
+            '/api/admin/stats/dashboard/',
+            '/api/admin/stats/revenue/',
+            '/api/admin/stats/services/',
+            '/api/admin/stats/barbers/performance/',
+            '/api/admin/stats/heatmap/',
+            f'/api/admin/reports/monthly/?year={hoy.year}&month={hoy.month}',
+            f'/api/admin/stats/barber/?barber={self.esc.frank.pk}',
+            f'/api/admin/stats/barber/?barber={self.esc.cristian_local.pk}',
+        ]
+        out = {}
+        for url in urls:
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, 200, (url, r.content[:300]))
+            out[url] = r.json()
+        inicio = hoy.replace(day=1)
+        for barber in (self.esc.frank, self.esc.cristian_local):
+            out[f'compute:{barber.pk}'] = compute_barber_stats(barber, inicio, hoy)
+        return out
+
+    def test_lo_del_independiente_no_mueve_los_numeros_del_local(self):
+        antes = self._numeros_del_local()
+        # Actividad privada: cobro, gasto y más citas (hoy, pasadas y completadas).
+        self.esc.armar_contabilidad()
+        hoy = timezone.localdate()
+        for h in (13, 14):
+            Booking.objects.create(
+                client_name='Privado', client_phone='3009990002', barber=self.esc.indep,
+                service=self.esc.servicio, date=hoy, time=time(h, 0), price=Decimal('40000'),
+                status='completed', completed_at=timezone.now())
+        despues = self._numeros_del_local()
+        for clave in antes:
+            self.assertEqual(antes[clave], despues[clave], clave)
+
+    def test_rendimiento_no_lista_al_independiente(self):
+        self.client.force_login(self.esc.camilo)
+        datos = self.client.get('/api/admin/stats/barbers/performance/').json()
+        filas = datos if isinstance(datos, list) else next(
+            (v for v in datos.values() if isinstance(v, list)), [])
+        ids = {f.get('id') or f.get('barber_id') for f in filas}
+        self.assertNotIn(self.esc.indep.pk, ids)
+
+    def test_pedir_las_estadisticas_del_independiente_da_404(self):
+        for user in (self.esc.camilo, self.esc.cristian_admin, self.esc.frank_user, self.esc.admin_user):
+            self.client.force_login(user)
+            for url in (f'/api/admin/stats/barber/?barber={self.esc.indep.pk}',
+                        f'/api/admin/stats/revenue/?barber={self.esc.indep.pk}',
+                        f'/api/admin/barbers/{self.esc.indep.pk}/stats/'):
+                r = self.client.get(url)
+                self.assertIn(r.status_code, (403, 404), (user.username, url))

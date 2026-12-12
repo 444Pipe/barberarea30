@@ -15,7 +15,12 @@ class BarberAccessError(Exception):
 
 
 def resolve_target_barber(request):
-    """Devuelve (barber, is_admin, barbers_para_elegir) o lanza BarberAccessError."""
+    """Devuelve (barber, is_admin, barbers_para_elegir) o lanza BarberAccessError.
+
+    Spec 005: el perfil independiente no existe para el local (ni en la lista
+    ni con ?barber=<id>, que responde 404); soporte sí lo ve.
+    """
+    from apps.independientes.acceso import barberos_visibles
     profile = getattr(request.user, 'profile', None)
     is_admin = bool(profile and profile.is_admin)
     own_barber = getattr(request.user, 'barber_profile', None)
@@ -23,7 +28,10 @@ def resolve_target_barber(request):
     barber = own_barber
     requested = request.query_params.get('barber')
     if requested and is_admin:
-        barber = Barber.objects.filter(pk=requested).first()
+        visibles = barberos_visibles(request.user)
+        barber = visibles.filter(pk=requested).first() if str(requested).isdigit() else None
+        if barber is None and str(requested).isdigit() and Barber.objects.filter(pk=requested).exists():
+            raise BarberAccessError('Barbero no encontrado.', 404)
     elif requested and own_barber is not None and str(own_barber.pk) != str(requested):
         raise BarberAccessError('Solo puedes ver tus propios datos.', 403)
 
@@ -31,7 +39,7 @@ def resolve_target_barber(request):
     if is_admin:
         barbers = [
             {'id': b.id, 'name': b.display_name, 'color': b.color_tag}
-            for b in Barber.objects.order_by('display_order', 'id')
+            for b in barberos_visibles(request.user).order_by('display_order', 'id')
         ]
     if barber is None:
         if is_admin and barbers:

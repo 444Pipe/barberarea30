@@ -2,6 +2,7 @@
 from django.contrib.auth.models import Group, User
 from django.test import TestCase, override_settings
 
+from apps.barbers.models import Barber
 from apps.bookings.models import Booking
 from apps.independientes.acceso import (
     barberos_visibles, citas_visibles, es_dueno, es_soporte, puede_manejar_cita,
@@ -311,3 +312,155 @@ class ContabilidadIndependienteTests(EscenarioIndependiente, TestCase):
         with self.assertRaises(services.ErrorIndependiente):
             services.cobrar(barber=self.indep, booking=self.cita_local, user=self.indep_user)
 
+
+def _rutas_get():
+    """Todas las rutas del proyecto (menos `/django-admin/`, que va aparte)."""
+    from django.urls import get_resolver
+    from django.urls.resolvers import URLResolver
+    rutas = []
+
+    def walk(pats, prefijo=''):
+        for p in pats:
+            if isinstance(p, URLResolver):
+                walk(p.url_patterns, prefijo + str(p.pattern))
+            else:
+                rutas.append(prefijo + str(p.pattern))
+    walk(get_resolver().url_patterns)
+    return [r for r in rutas if not r.startswith('django-admin') and not r.startswith('^')]
+
+
+# Rutas que no se recorren con GET: cierran la sesión o corren comandos.
+_SALTAR = ('logout', 'salir', 'init-soporte', 'eliminar', 'delete', 'limpiar', 'generar-snapshot',
+           'bloquear', 'fix-frank', '<str:signed_id>', '<str:token>', '<path:')
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class FugasIndependienteTests(EscenarioIndependiente, TestCase):
+    """CA-27: recorre TODAS las URLs (GET) y TODO `admin.site._registry` como
+    Camilo, `cristian.admin`, Frank y un admin, y busca los marcadores de los
+    datos privados del independiente (cliente, teléfono, nota, montos, gasto).
+    Si alguien agrega mañana una vista o un modelo sin filtro, esta prueba falla."""
+
+    def setUp(self):
+        from unittest import mock
+        self.armar_escenario()
+        # Los correos van en hilos: en la prueba corren en línea (sin cerrar la conexión).
+        self._hilos = mock.patch('threading.Thread', _HiloEnLinea)
+        self._hilos.start()
+        self.addCleanup(self._hilos.stop)
+
+    def _cuerpo(self, r):
+        if getattr(r, 'streaming', False):
+            return b''.join(r.streaming_content).decode('utf-8', 'ignore')
+        return r.content.decode('utf-8', 'ignore')
+
+    def _fugas(self, texto, donde):
+        from apps.independientes.escenario_pruebas import MARCADORES
+        return [f'"{m}" en {donde}' for m in MARCADORES if m in texto]
+
+    def _sin_marcadores(self, texto, donde):
+        fugas = self._fugas(texto, donde)
+        self.assertFalse(fugas, fugas)
+
+    def _urls(self):
+        from apps.independientes.escenario_pruebas import PRIV_TELEFONO
+        import re
+        ids = {
+            'booking_id': self.cita_indep.pk, 'barber_id': self.indep.pk, 'pk': self.indep.pk,
+            'cobro_id': self.cobro.pk, 'gasto_id': self.gasto.pk,
+        }
+        for ruta in _rutas_get():
+            if any(s in ruta for s in _SALTAR):
+                continue
+            url = '/' + re.sub(r'<str:phone>', PRIV_TELEFONO, ruta)
+            url = re.sub(r'<int:(\w+)>', lambda m: str(ids.get(m.group(1), self.cita_indep.pk)), url)
+            if '<' in url:
+                continue
+            yield url
+            if '<' not in ruta:
+                yield url + f'?barber={self.indep.pk}&barber_id={self.indep.pk}'
+            if '<int:pk>' in ruta:   # el mismo pk como cita
+                yield '/' + ruta.replace('<int:pk>', str(self.cita_indep.pk))
+
+    def test_ninguna_url_del_panel_ni_la_api_muestra_lo_privado(self):
+        from apps.independientes.escenario_pruebas import PRIV_TELEFONO
+        urls = list(self._urls())
+        self.assertGreater(len(urls), 100)
+        fugas = []
+        for user in (self.camilo, self.cristian_admin, self.frank_user, self.admin_user):
+            self.login(user)
+            for url in urls:
+                r = self.client.get(url)
+                if r.status_code == 200:
+                    cuerpo = self._cuerpo(r)
+                    if PRIV_TELEFONO in url:   # el teléfono de la URL se devuelve tal cual: no es fuga
+                        cuerpo = cuerpo.replace(f'"phone":"{PRIV_TELEFONO}"', '')
+                    fugas += self._fugas(cuerpo, f'{url} como {user.username}')
+        self.assertFalse(fugas, '\n'.join(fugas))
+
+    def test_django_admin_no_muestra_lo_privado(self):
+        from django.contrib import admin
+        from django.urls import reverse
+        fugas = []
+        for user in (self.camilo, self.cristian_admin):
+            self.login(user)
+            for model in admin.site._registry:
+                meta = model._meta
+                url = reverse(f'admin:{meta.app_label}_{meta.model_name}_changelist')
+                # (la búsqueda va con trozos que no son marcadores: el buscador repite lo escrito)
+                for q in ('', '?q=ZZ_PRIV', '?q=999000'):
+                    r = self.client.get(url + q)
+                    if r.status_code == 200:
+                        fugas += self._fugas(self._cuerpo(r), f'{url}{q} como {user.username}')
+        self.assertFalse(fugas, '\n'.join(fugas))
+
+    def test_bitacora_y_correo_del_local_sin_lo_privado(self):
+        from django.core import mail
+        from apps.analytics.models import AuditLog
+        from apps.independientes.escenario_pruebas import PRIV_CLIENTE, PRIV_TELEFONO
+        # Lo que hacen el dueño, soporte y el cliente con citas privadas.
+        self.login(self.indep_user)
+        r = self.client.post('/api/admin/bookings/walk-in/', {
+            'service_id': self.servicio.pk, 'barber_id': 'any', 'date': self.dia.isoformat(),
+            'time': '17:00', 'client_name': PRIV_CLIENTE, 'client_phone': PRIV_TELEFONO,
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 201, r.content)
+        nueva = Booking.objects.get(pk=r.json()['id'])
+        r = self.client.post(f'/api/admin/bookings/{nueva.pk}/reschedule/', {
+            'date': self.dia.isoformat(), 'time': '18:00'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.client.patch(f'/api/admin/bookings/{nueva.pk}/', {'status': 'cancelled'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.login(self.soporte)
+        r = self.client.patch(f'/api/admin/bookings/{self.cita_indep.pk}/', {'notes': 'ZZ_PRIV_NOTA 2'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        # Reserva web y cancelación del cliente por "Tu reserva".
+        self.client.logout()
+        r = self.client.post('/api/bookings/', {
+            'client_name': PRIV_CLIENTE, 'client_phone': PRIV_TELEFONO, 'client_email': 'zz_priv@example.com',
+            'service_id': self.servicio.pk, 'barber_id': self.indep.pk, 'date': self.dia.isoformat(),
+            'time': '12:00', 'privacy_accepted': True,
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 201, r.content)
+        web = Booking.objects.get(pk=r.json()['id'])
+        from django.core.signing import Signer
+        r = self.client.post(f'/reserva/{Signer().sign(web.pk)}/', {'action': 'cancel'})
+        self.assertIn(r.status_code, (200, 302))
+        web.refresh_from_db()
+        self.assertEqual(web.status, 'cancelled')
+
+        for log in AuditLog.objects.all():
+            self._sin_marcadores(f'{log.object_repr} {log.changes} {log.extra_data}', f'AuditLog #{log.pk}')
+        for m in mail.outbox:
+            if 'zz_priv@example.com' in m.to:
+                continue   # el correo al propio cliente sí lleva sus datos
+            self._sin_marcadores(f'{m.subject} {m.body} {m.alternatives}', f'correo a {m.to}')
+        # Y todo quedó en la bitácora privada.
+        from apps.independientes.models import EventoIndependiente
+        acciones = set(EventoIndependiente.objects.values_list('accion', flat=True))
+        self.assertTrue({'cita_creada', 'cita_reagendada', 'cita_cancelada'} <= acciones, acciones)
+
+
+from apps.independientes.escenario_pruebas import HiloEnLinea as _HiloEnLinea  # noqa: E402
