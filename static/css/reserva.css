@@ -113,6 +113,8 @@
 .rsv-svc-price { flex: none; font-family: var(--a30-display); font-size: 17px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; color: var(--a30-gold); }
 .rsv-svc:hover { border-color: var(--a30-gold); background: var(--a30-panel-2); }
 .rsv-svc.is-consult .rsv-svc-price { font-family: var(--a30-body); font-size: 12px; font-weight: 600; color: #6fcf8e; }
+/* Keratina: a consulta pero en crema neutro, como cejas y barba (Juan, 11-dic-2026) */
+.rsv-svc.is-consult.is-plain .rsv-svc-price { color: var(--a30-cream); }
 /* Color por nombre del servicio: Silver = plata, Gold = oro, Diamond = diamante (planos, sin brillo).
    Los que no llevan nivel (cejas, barba) quedan neutros. */
 .rsv .is-silver { --svc: #c9ced6; }

@@ -82,6 +82,11 @@
     if (n.indexOf('gold') !== -1 || n.indexOf('oro') !== -1) return ' is-gold';
     return '';
   }
+  // Los "a consulta" van en verde, salvo Keratina, que va en crema neutro como
+  // cejas y barba (Juan, 11-dic-2026). Mismo criterio que /services/ (paginas.js).
+  function consultClass(name) {
+    return String(name).toLowerCase().indexOf('keratina') !== -1 ? ' is-consult is-plain' : ' is-consult';
+  }
   function phoneDigits() { return el.phone.value.replace(/\D/g, ''); }
   function calmo() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
   function smooth() { return calmo() ? 'auto' : 'smooth'; }
@@ -316,7 +321,7 @@
     var anyConsult = false;
     var cards = S.services.map(function (s) {
       var c = !!s.requires_consultation; if (c) anyConsult = true;
-      return '<button type="button" class="rsv-svc' + (c ? ' is-consult' : tierClass(s.name)) + '" data-svc="' + s.id +
+      return '<button type="button" class="rsv-svc' + (c ? consultClass(s.name) : tierClass(s.name)) + '" data-svc="' + s.id +
         '" aria-pressed="' + !!(S.svc && S.svc.id === s.id) + '"><span class="rsv-svc-main"><b>' + esc(s.name) +
         '</b><small>' + (c ? 'A consulta' : s.duration_minutes + ' min') + '</small></span><span class="rsv-svc-price">' +
         (c ? 'WhatsApp' : money(s.price)) + '</span></button>';
