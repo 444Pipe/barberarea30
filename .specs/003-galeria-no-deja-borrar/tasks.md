@@ -1,0 +1,52 @@
+# 003 · "El panel no deja borrar las fotos de Trabajos" — Tareas
+
+- **Estado:** Borrador
+- **Fecha:** 2026-12-11
+- **Origen:** WhatsApp 11-dic-2026 (captura de Cristian). Ver `requirements.md` y `design.md`.
+
+> `gallery.html`, `reels.html`, `admin.css` y `base_admin.html` tienen cambios sin commitear de otro trabajo (panel responsivo e insignia). Hay que trabajar **sobre** ese estado, no revertirlo.
+> Pruebas: `python manage.py test apps.barbers` (nunca `manage.py test` sin etiqueta).
+
+## Fase 0 · Confirmar con Cristian (en paralelo, no bloquea)
+- [ ] **T0.1** Preguntarle P-1…P-3 (dispositivo, qué vio, dónde buscó) y P-4…P-6 (borrar o solo ocultar, Cloudinary, quién borra).
+  - Verificación: las respuestas quedan anotadas en `requirements.md`. Si dice "desde el computador y sí vi el botón", revisar la hipótesis secundaria (falla silenciosa) con la pestaña de red de su navegador antes de cerrar el caso.
+
+## Fase 1 · Prueba que falla primero
+- [ ] **T1.1** Escribir `GaleriaBorrarTests` en `apps/barbers/tests.py` con los casos 1–6 de `design.md` §5. Los casos 5 y 6 deben **fallar** con el código actual.
+  - Archivos: `apps/barbers/tests.py`.
+  - Verificación: `python manage.py test apps.barbers.tests.GaleriaBorrarTests` → 1–4 en verde, 5–6 en rojo.
+
+## Fase 2 · Galería
+- [ ] **T2.1** Tarjeta con barra de acciones siempre visible ("Eliminar" de al menos 44 px), eventos por delegación y textos escapados con `window.esc`.
+  - Archivos: `templates/admin/gallery.html` (función `loadGallery`, rejilla).
+  - Verificación: casos 5 en verde; revisión manual en celular.
+- [ ] **T2.2** `deleteGalleryImage()` con botón desactivado durante la solicitud, mensajes por estado (403, 404 y otros), `.catch` y `<p id="delete-gallery-error">` dentro de la confirmación.
+  - Archivos: `templates/admin/gallery.html` (confirmación y JS).
+  - Verificación: caso 6 en verde. A mano: borrar con la sesión cerrada en otra pestaña tiene que mostrar "No tienes permiso o tu sesión venció…".
+- [ ] **T2.3** `loadGallery()` distingue 403 ("No tienes permiso para administrar la galería") de "no hay fotos".
+  - Archivos: `templates/admin/gallery.html`.
+  - Verificación: entrar como barbero por URL y ver el mensaje correcto.
+- [ ] **T2.4** Nota en el encabezado: "Estas fotos salen en el inicio (Nuestros trabajos) y en /gallery/".
+  - Archivos: `templates/admin/gallery.html`.
+  - Verificación manual.
+
+## Fase 3 · Reels (mismo patrón)
+- [ ] **T3.1** Controles de cada reel visibles en pantallas táctiles y `deleteReel` con mensaje de error.
+  - Archivos: `templates/admin/reels.html`.
+  - Verificación: pruebas `test_pagina_reels_controles_sin_hover` y `test_reel_se_borra…`, más revisión manual en celular.
+
+## Fase 4 · Archivo en Cloudinary (solo si P-5 = sí)
+- [ ] **T4.1** `perform_destroy` en `GalleryAdminDetailView` y `ReelAdminDetailView`: borra la fila y, con `transaction.on_commit`, el archivo; si falla, lo registra en el log sin romper la respuesta.
+  - Archivos: `apps/barbers/views.py:841-848, 885-890`.
+  - Verificación: caso 7 de `design.md` §5 (archivo borrado de `MEDIA_ROOT` temporal; con el almacenamiento simulado fallando, la respuesta sigue siendo 204).
+
+## Fase 5 · Cierre
+- [ ] **T5.1** `python manage.py test apps` completo, todo en verde.
+- [ ] **T5.2** Revisión responsiva de Galería y Reels de 320 a 1920 px y con el celular acostado (regla del panel).
+- [ ] **T5.3** (Aparte, recomendado) Abrir una tarea para los controles que solo aparecen con el cursor en `settings.html`.
+
+## Lista de despliegue
+- [ ] No hay migraciones ni cambios en `seed.py`. El commit trae solo plantillas (y `views.py` si se hizo la Fase 4), **sin** `bookings.db`.
+- [ ] Coordinado con el trabajo pendiente del panel responsivo (mismos archivos): un solo commit limpio por tema.
+- [ ] Después del despliegue, con Cristian en su celular: abrir Galería, ver el botón "Eliminar" en cada foto, borrar **las fotos que él indique** (las de la captura) y comprobar que la fila "Nuestros trabajos" del inicio se actualiza al recargar (si se borran todas, la fila desaparece y quedan solo los botones).
+- [ ] Si la fila del inicio queda vacía y quieren otras fotos, que suban nuevas desde "+ Subir Foto".
