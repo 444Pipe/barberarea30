@@ -799,7 +799,7 @@ def admin_manual_service_view(request):
     # que no es el exclusivo. Los "a consulta" se sugieren al escribir.
     known_services = [
         {'name': s.name, 'duration': s.duration_minutes,
-         'consult': s.requires_consultation,
+         'consult': s.requires_consultation, 'ends_before_close': s.ends_before_close,
          'exclusive_id': s.exclusive_barber_id,
          'exclusive_name': s.exclusive_barber.display_name if s.exclusive_barber else ''}
         for s in Service.objects.filter(is_active=True).select_related('exclusive_barber')

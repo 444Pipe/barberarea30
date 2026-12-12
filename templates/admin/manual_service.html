@@ -27,7 +27,11 @@
         </div>
         <div>
           <label class="block text-[0.65rem] font-bold text-gold uppercase tracking-widest mb-2">Nombre del Servicio</label>
-          <input type="text" id="ms-service-name" class="w-full bg-jet border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-gold transition-colors" placeholder="Ej. Decoloración Completa" value="Servicio Manual">
+          <input type="text" id="ms-service-name" list="ms-service-options" autocomplete="off" class="w-full bg-jet border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-gold transition-colors" placeholder="Ej. Decoloración Completa" value="Servicio Manual">
+          {# Spec 002: los servicios a consulta (Color, Keratina) se agendan aquí; escritos tal cual usan el oficial. #}
+          <datalist id="ms-service-options">
+            {% for s in known_services %}{% if s.consult %}<option value="{{ s.name }}"></option>{% endif %}{% endfor %}
+          </datalist>
         </div>
       </div>
 
@@ -49,19 +53,22 @@
         <div>
           <label class="block text-[0.65rem] font-bold text-gold uppercase tracking-widest mb-2">Duración (minutos)</label>
           <div class="flex items-center gap-3">
-            <input type="number" id="ms-duration" class="w-full bg-jet border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-gold transition-colors" value="60" min="15" step="15" required>
+            <input type="number" id="ms-duration" class="w-full bg-jet border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-gold transition-colors read-only:opacity-70 read-only:cursor-not-allowed" value="60" min="15" step="15" required>
           </div>
-          <p class="text-[0.6rem] text-smoke/40 mt-1">Este tiempo quedará bloqueado en la agenda automáticamente.</p>
+          <p id="ms-duration-hint" class="text-[0.6rem] text-smoke/40 mt-1">Este tiempo quedará bloqueado en la agenda automáticamente.</p>
         </div>
         <div>
           <label class="block text-[0.65rem] font-bold text-gold uppercase tracking-widest mb-2">Asignar a Barbero</label>
           <select id="ms-barber" class="w-full bg-jet border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-gold transition-colors">
             {% for barber in barbers %}
-              <option value="{{ barber.id }}" {% if 'frank' in barber.display_name|lower %}selected{% endif %}>{{ barber.display_name }}</option>
+              <option value="{{ barber.id }}" {% if 'frank' in barber.display_name|lower %}selected data-frank="1"{% endif %}>{{ barber.display_name }}</option>
             {% endfor %}
           </select>
         </div>
       </div>
+
+      {# Aviso en vivo (spec 002): servicio exclusivo con otro barbero, o Keratina que debe terminar antes del cierre. El servidor lo exige igual. #}
+      <div id="ms-service-alert" role="status" aria-live="polite" class="hidden rounded-lg border px-4 py-3 text-xs leading-relaxed"></div>
 
 
       <!-- Work Description -->
@@ -110,8 +117,61 @@
 </div>
 
 {{ commission_rules|json_script:"ms-commission-rules" }}
+{{ known_services|json_script:"ms-known-services" }}
 <script>
 let materials = [];
+
+// Servicios que el servidor reconoce por nombre (spec 002): su duración es la
+// del servicio (Keratina 4 h, Color 2 h; Franko ocupa mínimo 2 h), los
+// exclusivos solo los hace su barbero y Keratina tiene que terminar antes del
+// cierre. El servidor aplica lo mismo: aquí solo se avisa antes de enviar.
+const MS_KNOWN = JSON.parse(document.getElementById('ms-known-services').textContent || '[]');
+const MS_DURATION_HINT = 'Este tiempo quedará bloqueado en la agenda automáticamente.';
+let msFreeDuration = null;   // lo que había escrito el usuario antes de fijarla
+function msDur(min) { return min % 60 === 0 ? (min / 60) + ' h' : min + ' min'; }
+function msHora(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'p. m.' : 'a. m.'}`;
+}
+function refreshServiceRules() {
+  const name = (document.getElementById('ms-service-name').value || '').trim().toLowerCase();
+  const sel = document.getElementById('ms-barber');
+  const opt = sel.options[sel.selectedIndex];
+  const barberId = String(sel.value || '');
+  const isFrank = !!(opt && opt.dataset.frank);
+  const svc = MS_KNOWN.find(s => s.name.trim().toLowerCase() === name);
+  const dur = document.getElementById('ms-duration');
+  const durHint = document.getElementById('ms-duration-hint');
+  if (svc) {
+    if (!dur.readOnly) msFreeDuration = dur.value;
+    const eff = isFrank ? Math.max(120, svc.duration) : svc.duration;
+    dur.value = eff;
+    dur.readOnly = true;
+    durHint.textContent = `Duración fija de ${svc.name}: ${msDur(eff)}. Ese tiempo queda bloqueado en la agenda.`;
+  } else {
+    if (dur.readOnly && msFreeDuration !== null) dur.value = msFreeDuration;
+    dur.readOnly = false;
+    durHint.textContent = MS_DURATION_HINT + (isFrank ? ' Franko ocupa mínimo 2 h por servicio.' : '');
+  }
+
+  const box = document.getElementById('ms-service-alert');
+  let msg = '', bad = false;
+  if (svc && svc.exclusive_id && String(svc.exclusive_id) !== barberId) {
+    msg = `El servicio ${svc.name} solo lo hace ${svc.exclusive_name}. Elige a ${svc.exclusive_name}: con otro barbero no se puede guardar.`;
+    bad = true;
+  } else if (svc && svc.ends_before_close) {
+    const eff = isFrank ? Math.max(120, svc.duration) : svc.duration;
+    msg = `${svc.name} dura ${msDur(eff)} y tiene que terminar antes del cierre: el domingo y los festivos (cierre 7:00 p. m.) empieza a más tardar a las ${msHora(19 * 60 - eff)}; entre semana, ${msDur(eff)} antes de cerrar.`;
+  }
+  box.textContent = msg;
+  box.classList.toggle('hidden', !msg);
+  box.classList.toggle('border-rose-500/40', bad);
+  box.classList.toggle('bg-rose-500/10', bad);
+  box.classList.toggle('text-rose-200', bad);
+  box.classList.toggle('border-gold/30', !bad);
+  box.classList.toggle('bg-gold/5', !bad);
+  box.classList.toggle('text-smoke/80', !bad);
+}
 
 // Excepción de comisión por servicio (spec 006): si el servicio escrito tiene
 // una para el barbero elegido (ej. "Color" de Frank al 60 %), la comisión va
@@ -170,7 +230,7 @@ function renderMaterials() {
     total += m.price;
     list.innerHTML += `
       <div class="flex justify-between items-center p-2 bg-white/5 rounded border border-white/5">
-        <span class="text-xs text-smoke/80">${m.name}</span>
+        <span class="text-xs text-smoke/80">${window.esc(m.name)}</span>
         <div class="flex items-center gap-3">
           <span class="text-xs text-gold">$${m.price.toLocaleString('es-CO')}</span>
           <button type="button" onclick="removeMaterial(${i})" class="text-red-400 hover:text-red-300 text-xs">✕</button>
@@ -189,6 +249,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('ms-service-name').addEventListener('input', refreshCommissionHints);
   document.getElementById('ms-barber').addEventListener('change', refreshCommissionHints);
   refreshCommissionHints();
+  document.getElementById('ms-service-name').addEventListener('input', refreshServiceRules);
+  document.getElementById('ms-barber').addEventListener('change', refreshServiceRules);
+  refreshServiceRules();
   
   document.getElementById('manual-service-form').addEventListener('submit', function(e) {
     e.preventDefault();

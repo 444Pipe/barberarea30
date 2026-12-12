@@ -207,6 +207,11 @@
           class="w-full bg-jet border border-white/10 rounded px-3 py-2 text-sm text-white focus:border-gold outline-none">
           <option value="">Cargando servicios...</option>
         </select>
+        {# Spec 002: Color y Keratina son a consulta; el servidor los rechaza en walk-in. #}
+        <p id="walkin-service-hint" class="text-[0.65rem] text-smoke/50 mt-1 leading-relaxed" hidden>
+          <span id="walkin-consult-names"></span> se agenda con día, hora y precio desde
+          {% if user_role == 'operational_admin' or user_role == 'superadmin' %}<a href="{% url 'admin_manual_service' %}" class="inline-flex items-center min-h-[44px] align-middle text-gold underline underline-offset-2 hover:text-white">Servicio manual</a>.{% else %}«Servicio manual» (Franko o un socio).{% endif %}
+        </p>
       </div>
       <div>
         <label class="block text-[0.65rem] text-smoke/60 uppercase tracking-widest mb-1">Barbero</label>
@@ -953,19 +958,20 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     document.getElementById('walkin-date').value = localISOTime.split('T')[0];
     document.getElementById('walkin-time').value = localISOTime.split('T')[1].substring(0, 5);
 
-    if (document.getElementById('walkin-service').options.length <= 1) {
+    if (!walkinServices) {
       fetch('/api/servicios-nativos/')
         .then(r => r.json())
-        .then(data => {
-          const sel = document.getElementById('walkin-service');
-          sel.innerHTML = '<option value="">Seleccione un servicio...</option>' + data.servicios.map(s =>
-            `<option value="${s.id}" data-price="${s.price}">${esc(s.name)} - $${parseInt(s.price).toLocaleString('es-CO')}</option>`
-          ).join('');
-        });
+        .then(data => { walkinServices = data.servicios || []; renderWalkinServices(); });
+    } else {
+      renderWalkinServices();
     }
 
     // data-solo: barbero sin rol de admin → solo su nombre, no se carga la lista.
     const walkinBarber = document.getElementById('walkin-barber');
+    if (!walkinBarber.dataset.svcBound) {
+      walkinBarber.dataset.svcBound = '1';
+      walkinBarber.addEventListener('change', renderWalkinServices);
+    }
     if (!walkinBarber.dataset.solo && walkinBarber.options.length <= 1) {
       fetch('/api/barbers/')
         .then(r => r.json())
@@ -979,6 +985,35 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
             sel.innerHTML += `<option value="${b.id}">${esc(b.display_name || b.nombre)}</option>`;
           });
         });
+    }
+  }
+
+  // Servicios del walk-in (spec 002): no se ofrecen los exclusivos de OTRO
+  // barbero (Keratina y Color solo los hace Franko; con "Cualquier barbero" el
+  // servidor se los asigna a él), y los "a consulta" salen apagados con el aviso
+  // de que se agendan desde "Servicio manual". El servidor aplica las dos reglas.
+  let walkinServices = null;
+  function renderWalkinServices() {
+    if (!walkinServices) return;
+    const sel = document.getElementById('walkin-service');
+    const barberVal = String(document.getElementById('walkin-barber').value || 'any');
+    const prev = sel.value;
+    const visibles = walkinServices.filter(s =>
+      !s.exclusive_barber_id || barberVal === 'any' || String(s.exclusive_barber_id) === barberVal);
+    sel.innerHTML = '<option value="">Seleccione un servicio...</option>' + visibles.map(s => s.requires_consultation
+      ? `<option value="${s.id}" disabled>${esc(s.name)} — a consulta (Servicio manual)</option>`
+      : `<option value="${s.id}" data-price="${s.price}">${esc(s.name)} - $${parseInt(s.price).toLocaleString('es-CO')}</option>`
+    ).join('');
+    if (prev && [...sel.options].some(o => o.value === prev && !o.disabled)) sel.value = prev;
+    const consult = visibles.filter(s => s.requires_consultation).map(s => s.name);
+    const hint = document.getElementById('walkin-service-hint');
+    if (hint) {
+      hint.hidden = !consult.length;
+      const names = consult.length > 1
+        ? consult.slice(0, -1).join(', ') + ' y ' + consult[consult.length - 1]
+        : (consult[0] || '');
+      document.getElementById('walkin-consult-names').textContent =
+        names + (consult.length > 1 ? ' son a consulta: cada uno' : ' es a consulta:');
     }
   }
 
