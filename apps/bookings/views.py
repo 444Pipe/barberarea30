@@ -112,6 +112,11 @@ def _slot_problem(barber, service, req_d, req_t, *, is_walk_in):
     return None
 
 
+def _es_dueno_indep(user, barber):
+    from apps.independientes.acceso import es_dueno
+    return es_dueno(user, barber)
+
+
 def _bloquear_silla(barber):
     """select_for_update de todos los Barber de la misma persona, por id."""
     list(Barber.objects.select_for_update().filter(id__in=sorted(barber.silla_ids())).order_by('id'))
@@ -524,6 +529,15 @@ def admin_my_agenda_view(request):
         .values_list('sale__booking_id', 'total_earnings')
     )
     pct = Decimal(barber.commission_percentage or 0) / Decimal('100')
+    if barber.es_independiente:
+        # Spec 005: el independiente gana el total de su cobro (o, si no ha
+        # cobrado, el precio vigente del servicio); no hay comisión del local.
+        from apps.independientes.models import CobroIndependiente
+        earned_by_booking = dict(
+            CobroIndependiente.objects.filter(
+                barber=barber, anulado=False, booking__date__range=(start, end),
+            ).values_list('booking_id', 'total')
+        )
     show_sold = is_admin
 
     def hhmm(t):
@@ -562,6 +576,9 @@ def admin_my_agenda_view(request):
             estimate = None
             if earned is not None:
                 totals['earned'] += int(earned)
+            elif active and barber.es_independiente:
+                estimate = int((bk.service.price if bk.service else bk.price) or 0)
+                totals['to_earn'] += estimate
             elif active:
                 estimate = int((Decimal(bk.price or 0) * pct).quantize(Decimal('1')))
                 totals['to_earn'] += estimate
@@ -635,7 +652,9 @@ def admin_my_agenda_view(request):
         },
         'can_pick_barber': is_admin,
         # Quien puede abrir/cerrar horarios ve el botón "Horario" en la agenda.
-        'can_edit_hours': is_admin,
+        # Spec 005: el independiente maneja su propio horario.
+        'can_edit_hours': is_admin or _es_dueno_indep(request.user, barber),
+        'independiente': barber.es_independiente,
         'show_sold': show_sold,
         'barbers': barbers,
         'start': start.strftime('%Y-%m-%d'),

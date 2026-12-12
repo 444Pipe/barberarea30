@@ -99,10 +99,11 @@
 
 ## Fase 4 — Contabilidad independiente
 
-- [ ] **T4.1** Crear en `apps/independientes/models.py` los modelos `CobroIndependiente`, `GastoIndependiente` y `EventoIndependiente` (`design.md` §3.4), más la migración `0001` y el respaldo `create_model` en `seed.py`.
+- [x] **T4.1** Crear en `apps/independientes/models.py` los modelos `CobroIndependiente`, `GastoIndependiente` y `EventoIndependiente` (`design.md` §3.4), más la migración `0001` y el respaldo `create_model` en `seed.py`.
   - `CobroIndependiente` lleva `booking` **obligatorio** (`PROTECT`), `precio` y `precio_reserva`, `descuento` de 0 al precio, y `total` calculado.
   - Los gastos van sin categoría `pago_local`.
-- [ ] **T4.2** Escribir `apps/independientes/services.py`:
+  - Hecho (11-dic): `booking` es FK `PROTECT` + `UniqueConstraint(booking)` con `anulado=False` (un OneToOne no dejaría volver a cobrar tras anular). Migración `independientes 0001`; respaldo `create_model` en `seed.py` verificado en una copia de `bookings.db` (se borraron las 3 tablas y el seed las recreó).
+- [x] **T4.2** Escribir `apps/independientes/services.py`:
   - `servicios_para(barber)` (CA-18);
   - `cobrar`, que toma el precio vigente del `Service` y no lo deja editar;
   - `anular_cobro`, `registrar_gasto` y `anular_gasto`;
@@ -110,18 +111,22 @@
 
   Todas escriben su `EventoIndependiente`.
   - **Verificación:** `ContabilidadIndependienteTests` (CA-12, CA-14 a CA-18).
-- [ ] **T4.3** Crear los endpoints `/api/admin/independiente/…` con la clase de permiso `EsDuenoIndependienteOSoporte`. Soporte solo hace `GET` **[salvo P-3]**.
+  - Hecho (11-dic): además `citas_por_cobrar()` y `registrar_evento()`. Métodos efectivo/transferencia/otro y "efectivo en mano" según el diseño (P-7 sigue abierta). Al anular, si la hora ya la ocupa otra cita de la silla, la cita queda `completed` y se avisa.
+- [x] **T4.3** Crear los endpoints `/api/admin/independiente/…` con la clase de permiso `EsDuenoIndependienteOSoporte`. Soporte solo hace `GET` **[salvo P-3]**.
   - **Verificación:** `AccesoIndependienteTests`.
-- [ ] **T4.4** Crear las páginas `/admin-panel/independiente/caja/`, `gastos/` y `resumen/` (decorador `independiente_required`, plantillas en `templates/admin/`).
+  - Hecho (11-dic): también `GET servicios/` (catálogo de `servicios_para`). Soporte: solo `GET`, elige perfil con `?barber=`; sus consultas quedan como `consulta_soporte`. Local → 403; objeto ajeno → 404.
+- [x] **T4.4** Crear las páginas `/admin-panel/independiente/caja/`, `gastos/` y `resumen/` (decorador `independiente_required`, plantillas en `templates/admin/`).
   - Menú de Indep en `base_admin.html`, y redirecciones de `/admin-panel/` y `mis-estadisticas`.
   - La caja muestra "Reservó a $X; precio actual $Y" cuando difieren.
   - **Verificación:** `PerfilIndependienteTests` (CA-02). A mano, de 320 a 1920 px y con el celular acostado.
-- [ ] **T4.5** Ajustar Mi agenda (`apps/bookings/views.py:457-635`):
+  - Hecho (11-dic): plantillas `indep_caja.html`, `indep_gastos.html`, `indep_resumen.html` + `_independiente_js.html` (JS en línea: un `.js` nuevo no estaría en el manifiesto de `staticfiles` de las pruebas). "Mi horario" reutiliza `barbers.html` en modo solo horario. Medición responsive: ver Fase 10.
+- [x] **T4.5** Ajustar Mi agenda (`apps/bookings/views.py:457-635`):
   - `can_edit_hours` para el dueño (`:631`);
   - "Ganas" desde `CobroIndependiente`, o desde el precio vigente si no ha cobrado (`:510-517`).
 
   Dar permiso a dueño y soporte en los endpoints de horario y bloqueos (`apps/barbers/views.py:340-660`, `:709-809`); el local recibe 404.
   - **Verificación:** `BarberoIndependienteTests` (CA-05).
+  - Hecho (11-dic): permiso `HorarioDelBarbero` (`apps/independientes/permissions.py`) en los 8 endpoints de horario/bloqueos. En la ficha de la cita, "Ir a Mi caja" en vez de "Ir a Reservas".
 
 ## Fase 5 — Privacidad en el panel, la API, la bitácora y el correo
 

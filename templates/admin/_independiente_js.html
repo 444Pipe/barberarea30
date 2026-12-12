@@ -1,0 +1,89 @@
+{# Spec 005: ayudas JS comunes de Mi caja, Mis gastos y Resumen (en línea, como el resto del panel). #}
+<script>
+/* Perfil independiente (spec 005): ayudas comunes de Mi caja, Mis gastos y
+   Resumen. Todo lo que viene del servidor se escapa con window.esc antes de
+   pintarse; los errores van a window.showToast(msg, 'error'). */
+(function () {
+  'use strict';
+  const API = '/api/admin/independiente/';
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+  function csrf() {
+    const c = document.cookie.split(';').find(x => x.trim().startsWith('csrftoken='));
+    if (c) return decodeURIComponent(c.split('=')[1]);
+    const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    return input ? input.value : '';
+  }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    const headers = { 'X-CSRFToken': csrf(), 'Accept': 'application/json' };
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    const url = path.startsWith('/') ? path : API + path;
+    const r = await fetch(url, {
+      method: opts.method || 'GET', headers, credentials: 'same-origin',
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(data.error || data.detail || data.warning || 'No se pudo completar.');
+      err.status = r.status; err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  function money(n) {
+    const v = Math.round(Number(n) || 0);
+    return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('es-CO');
+  }
+
+  function fecha(iso) {
+    if (!iso) return '';
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+    return `${d} ${MESES[m - 1]} ${y}`;
+  }
+
+  function hoyISO() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  function inicioMesISO() { return hoyISO().slice(0, 8) + '01'; }
+
+  /* Lee un valor en pesos escrito como "12.000", "12000" o "$12.000". */
+  function pesos(txt) {
+    const limpio = String(txt || '').replace(/[^\d]/g, '');
+    return limpio ? parseInt(limpio, 10) : 0;
+  }
+
+  function toastError(e) {
+    if (window.showToast) window.showToast(e && e.message ? e.message : String(e), 'error');
+  }
+
+  function abrir(modal) {
+    modal.classList.remove('hidden');
+    modal.setAttribute('aria-hidden', 'false');
+    const f = modal.querySelector('input, select, textarea, button');
+    if (f) setTimeout(() => f.focus(), 30);
+  }
+
+  function cerrar(modal) {
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  /* Cierra con Esc o tocando el velo; los botones [data-cerrar] también. */
+  function prepararModal(modal) {
+    modal.addEventListener('click', e => {
+      if (e.target === modal || e.target.closest('[data-cerrar]')) cerrar(modal);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) cerrar(modal);
+    });
+  }
+
+  window.A30Indep = { api, money, fecha, hoyISO, inicioMesISO, pesos, toastError, abrir, cerrar, prepararModal };
+})();
+</script>

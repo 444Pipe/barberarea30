@@ -50,7 +50,29 @@
       </div>
 
       <!-- Navigation -->
-      <nav class="admin-nav flex-1 min-h-0 px-3 py-4 space-y-1 overflow-y-auto">
+      <nav class="admin-nav flex-1 min-h-0 px-3 py-4 space-y-1 overflow-y-auto">
+        {% if es_independiente %}{# Spec 005: menú propio del perfil independiente; nada del local. #}
+        <a href="/admin-panel/barbers/my-agenda/" class="sidebar-link {% if active_section == 'my_agenda' %}active{% endif %}" data-section="my_agenda">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>Mi agenda</span>
+        </a>
+        <a href="/admin-panel/barbers/?horario={{ barbero_independiente_id }}" class="sidebar-link {% if active_section == 'my_hours' %}active{% endif %}" data-section="my_hours">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span>Mi horario</span>
+        </a>
+        <a href="/admin-panel/independiente/caja/" class="sidebar-link {% if active_section == 'indep_caja' %}active{% endif %}" data-section="indep_caja">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <span>Mi caja</span>
+        </a>
+        <a href="/admin-panel/independiente/gastos/" class="sidebar-link {% if active_section == 'indep_gastos' %}active{% endif %}" data-section="indep_gastos">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/></svg>
+          <span>Mis gastos</span>
+        </a>
+        <a href="/admin-panel/independiente/resumen/" class="sidebar-link {% if active_section == 'indep_resumen' %}active{% endif %}" data-section="indep_resumen">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>
+          <span>Resumen</span>
+        </a>
+        {% else %}
         <a href="/admin-panel/" class="sidebar-link {% if active_section == 'dashboard' %}active{% endif %}" data-section="dashboard">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/></svg>
           <span>Dashboard Diario</span>
@@ -176,6 +198,7 @@
           <span>Configuración</span>
         </a>
         {% endif %}
+        {% endif %}{# /es_independiente #}
       </nav>
 
       <!-- Usuario y tipo de perfil -->

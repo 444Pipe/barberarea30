@@ -34,7 +34,15 @@ def admin_role_badge(request):
         key, label = _ROLE_BADGES.get(profile.role, ('barbero', profile.get_role_display()))
 
     also_barber = key != 'barbero' and hasattr(user, 'barber_profile')
-    return {'panel_role': {'key': key, 'label': label, 'also_barber': also_barber}}
+    # Spec 005: el perfil independiente tiene su propio menú (Mi agenda, Mi
+    # caja, Mis gastos, Resumen) y nada del local.
+    from apps.independientes.acceso import perfil_independiente
+    indep = perfil_independiente(user)
+    return {
+        'panel_role': {'key': key, 'label': label, 'also_barber': also_barber},
+        'es_independiente': indep is not None,
+        'barbero_independiente_id': indep.pk if indep is not None else None,
+    }
 
 
 def admin_badges(request):

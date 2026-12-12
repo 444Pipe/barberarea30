@@ -1,0 +1,320 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Mi caja{% endblock %}
+
+{% block extra_head %}
+<style>
+  .ic-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (max-width: 639px) { .ic-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ic-kpis > :last-child { grid-column: 1 / -1; } }
+  .ic-kpi { background: #111; border: 1px solid rgba(255,255,255,0.05); border-radius: 0.75rem; padding: 0.9rem 1rem; min-width: 0; }
+  .ic-kpi b { display: block; font-size: 1.25rem; color: #fff; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .ic-kpi span { font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245,245,245,0.45); }
+  .ic-cita { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; padding: 0.9rem 1rem; }
+  .ic-cita + .ic-cita { border-top: 1px solid rgba(255,255,255,0.05); }
+  .ic-btn { min-height: 44px; padding: 0 1.1rem; border-radius: 0.5rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+  .ic-btn-gold { background: #D4AF37; color: #0a0a0a; }
+  .ic-btn-gold:hover { background: #f3d97f; }
+  .ic-btn-gold:disabled { opacity: 0.45; cursor: not-allowed; }
+  .ic-btn-ghost { border: 1px solid rgba(212,175,55,0.4); color: #D4AF37; }
+  .ic-btn-ghost:hover { background: rgba(212,175,55,0.1); }
+  .ic-btn-red { border: 1px solid rgba(248,113,113,0.4); color: #fca5a5; }
+  .ic-btn-red:hover { background: rgba(248,113,113,0.1); }
+  .ic-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  .ic-form .full { grid-column: 1 / -1; }
+  @media (max-width: 479px) { .ic-form { grid-template-columns: minmax(0, 1fr); } }
+  .ic-anulado { opacity: 0.5; }
+  .ic-anulado .ic-total { text-decoration: line-through; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Mi caja</h1>
+    <p class="text-xs text-smoke/45 mt-1 tracking-wider">Lo que cobras aquí es solo tuyo: el local no lo ve ni entra a su caja.</p>
+  </div>
+
+  <div class="ic-kpis" aria-live="polite">
+    <div class="ic-kpi"><span>Cobrado hoy</span><b id="ic-hoy">—</b></div>
+    <div class="ic-kpi"><span>Servicios hoy</span><b id="ic-servicios">—</b></div>
+    <div class="ic-kpi"><span>Efectivo en mano (mes)</span><b id="ic-efectivo">—</b></div>
+  </div>
+
+  <!-- Por cobrar -->
+  <section class="bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/5">
+      <h2 class="text-sm font-semibold text-white tracking-wider">Por cobrar</h2>
+      <button type="button" id="ic-nuevo" class="ic-btn ic-btn-ghost">+ Cliente sin cita</button>
+    </div>
+    <div id="ic-pendientes"><p class="px-4 py-6 text-xs text-smoke/40">Cargando…</p></div>
+  </section>
+
+  <!-- Cobros del mes -->
+  <section class="bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <div class="px-4 py-3 border-b border-white/5">
+      <h2 class="text-sm font-semibold text-white tracking-wider">Cobros de este mes</h2>
+      <p class="text-[0.7rem] text-smoke/40 mt-0.5">Un cobro no se edita: se anula y se registra de nuevo.</p>
+    </div>
+    <div id="ic-cobros"><p class="px-4 py-6 text-xs text-smoke/40">Cargando…</p></div>
+  </section>
+</div>
+
+<!-- Modal: cobrar -->
+<div id="ic-modal-cobro" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden p-3" role="dialog" aria-modal="true" aria-labelledby="ic-cobro-titulo" aria-hidden="true">
+  <form id="ic-form-cobro" class="bg-jet-card border border-white/10 rounded-xl w-full max-w-md p-5 space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h3 id="ic-cobro-titulo" class="text-lg font-serif text-white">Cobrar</h3>
+        <p id="ic-cobro-detalle" class="text-xs text-smoke/50 mt-1"></p>
+      </div>
+      <button type="button" data-cerrar class="ic-btn text-smoke/60 hover:text-white px-3" aria-label="Cerrar">✕</button>
+    </div>
+    <p id="ic-cobro-difiere" class="hidden text-xs text-amber-200 bg-amber-400/10 border border-amber-400/30 rounded-md px-3 py-2"></p>
+    <div class="ic-form">
+      <label class="block"><span class="admin-label">Precio del servicio</span>
+        <input id="ic-precio" class="admin-input mt-1" readonly tabindex="-1"></label>
+      <label class="block"><span class="admin-label">Descuento</span>
+        <input id="ic-descuento" class="admin-input mt-1" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+      <label class="block"><span class="admin-label">Propina</span>
+        <input id="ic-propina" class="admin-input mt-1" inputmode="numeric" placeholder="0" autocomplete="off"></label>
+      <label class="block"><span class="admin-label">Método</span>
+        <select id="ic-metodo" class="admin-input mt-1">
+          <option value="efectivo">Efectivo</option>
+          <option value="transferencia">Transferencia</option>
+          <option value="otro">Otro</option>
+        </select></label>
+      <label class="block full"><span class="admin-label">Referencia (opcional)</span>
+        <input id="ic-referencia" class="admin-input mt-1" maxlength="120" autocomplete="off"></label>
+      <label class="block full"><span class="admin-label">Nota (opcional)</span>
+        <input id="ic-notas" class="admin-input mt-1" maxlength="300" autocomplete="off"></label>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <div class="text-sm text-smoke/70">Total: <b id="ic-total" class="text-gold text-lg tabular-nums">$0</b></div>
+      <button type="submit" id="ic-cobrar-ok" class="ic-btn ic-btn-gold">Registrar cobro</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal: cliente sin cita (walk-in a mi nombre) -->
+<div id="ic-modal-walkin" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden p-3" role="dialog" aria-modal="true" aria-labelledby="ic-walkin-titulo" aria-hidden="true">
+  <form id="ic-form-walkin" class="bg-jet-card border border-white/10 rounded-xl w-full max-w-md p-5 space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h3 id="ic-walkin-titulo" class="text-lg font-serif text-white">Cliente sin cita</h3>
+        <p class="text-xs text-smoke/50 mt-1">Queda en tu agenda (así nadie más te reserva esa hora) y luego lo cobras.</p>
+      </div>
+      <button type="button" data-cerrar class="ic-btn text-smoke/60 hover:text-white px-3" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="ic-form">
+      <label class="block full"><span class="admin-label">Servicio</span>
+        <select id="ic-w-servicio" class="admin-input mt-1" required></select></label>
+      <label class="block"><span class="admin-label">Fecha</span>
+        <input id="ic-w-fecha" type="date" class="admin-input mt-1" required></label>
+      <label class="block"><span class="admin-label">Hora</span>
+        <input id="ic-w-hora" type="time" class="admin-input mt-1" required></label>
+      <label class="block"><span class="admin-label">Nombre</span>
+        <input id="ic-w-nombre" class="admin-input mt-1" maxlength="150" placeholder="Cliente" autocomplete="off"></label>
+      <label class="block"><span class="admin-label">Celular (opcional)</span>
+        <input id="ic-w-telefono" class="admin-input mt-1" inputmode="tel" maxlength="20" autocomplete="off"></label>
+    </div>
+    <div class="flex justify-end">
+      <button type="submit" class="ic-btn ic-btn-gold">Agregar a mi agenda</button>
+    </div>
+  </form>
+</div>
+
+<!-- Modal: anular -->
+<div id="ic-modal-anular" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden p-3" role="dialog" aria-modal="true" aria-labelledby="ic-anular-titulo" aria-hidden="true">
+  <form id="ic-form-anular" class="bg-jet-card border border-white/10 rounded-xl w-full max-w-md p-5 space-y-4">
+    <h3 id="ic-anular-titulo" class="text-lg font-serif text-white">Anular cobro</h3>
+    <p class="text-xs text-smoke/50">El cobro no se borra: queda anulado en tu historial y la cita vuelve a "por cobrar".</p>
+    <label class="block"><span class="admin-label">Motivo</span>
+      <input id="ic-motivo" class="admin-input mt-1" maxlength="255" required autocomplete="off"></label>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button type="button" data-cerrar class="ic-btn ic-btn-ghost">Volver</button>
+      <button type="submit" class="ic-btn ic-btn-red">Anular</button>
+    </div>
+  </form>
+</div>
+
+{% include "admin/_independiente_js.html" %}
+<script>
+(function () {
+  'use strict';
+  const I = window.A30Indep, esc = window.esc;
+  const $ = id => document.getElementById(id);
+  const mCobro = $('ic-modal-cobro'), mWalk = $('ic-modal-walkin'), mAnular = $('ic-modal-anular');
+  [mCobro, mWalk, mAnular].forEach(I.prepararModal);
+  let pendientes = [], citaActual = null, cobroAnular = null;
+
+  async function cargarKpis() {
+    try {
+      const hoy = I.hoyISO();
+      const [d, m] = await Promise.all([
+        I.api(`resumen/?desde=${hoy}&hasta=${hoy}`),
+        I.api(`resumen/?desde=${I.inicioMesISO()}&hasta=${hoy}`),
+      ]);
+      $('ic-hoy').textContent = I.money(d.totales.ingresos);
+      $('ic-servicios').textContent = d.totales.servicios;
+      $('ic-efectivo').textContent = I.money(m.efectivo_en_mano);
+    } catch (e) { I.toastError(e); }
+  }
+
+  function pintarPendientes() {
+    const box = $('ic-pendientes');
+    if (!pendientes.length) {
+      box.innerHTML = '<p class="px-4 py-6 text-xs text-smoke/40">No tienes citas por cobrar.</p>';
+      return;
+    }
+    box.innerHTML = pendientes.map(c => `
+      <div class="ic-cita">
+        <div class="min-w-0">
+          <div class="text-sm text-white font-medium truncate">${esc(c.cliente || 'Cliente')}</div>
+          <div class="text-xs text-smoke/50 mt-0.5">${esc(I.fecha(c.fecha))} · ${esc(c.hora)} · ${esc(c.servicio)}</div>
+          ${c.precio_difiere ? `<div class="text-[0.7rem] text-amber-200/90 mt-1">Reservó a ${I.money(c.precio_reserva)}; precio actual ${I.money(c.precio)}</div>` : ''}
+          ${c.cobrable ? '' : '<div class="text-[0.7rem] text-red-300/80 mt-1">Este servicio no se cobra aquí (a consulta o exclusivo de otro barbero).</div>'}
+        </div>
+        <div class="text-right">
+          <div class="text-sm text-gold tabular-nums mb-1">${I.money(c.precio)}</div>
+          <button type="button" class="ic-btn ic-btn-gold" data-cobrar="${c.id}" ${c.cobrable ? '' : 'disabled'}>Cobrar</button>
+        </div>
+      </div>`).join('');
+  }
+
+  async function cargarPendientes() {
+    try {
+      pendientes = (await I.api('citas-por-cobrar/')).citas;
+      pintarPendientes();
+    } catch (e) { I.toastError(e); }
+  }
+
+  async function cargarCobros() {
+    const box = $('ic-cobros');
+    try {
+      const cobros = (await I.api(`cobros/?desde=${I.inicioMesISO()}&hasta=${I.hoyISO()}`)).cobros;
+      if (!cobros.length) {
+        box.innerHTML = '<p class="px-4 py-6 text-xs text-smoke/40">Todavía no hay cobros este mes.</p>';
+        return;
+      }
+      box.innerHTML = cobros.map(c => `
+        <div class="ic-cita ${c.anulado ? 'ic-anulado' : ''}">
+          <div class="min-w-0">
+            <div class="text-sm text-white font-medium truncate">${esc(c.cliente || 'Cliente')} · ${esc(c.servicio)}</div>
+            <div class="text-xs text-smoke/50 mt-0.5">${esc(I.fecha(c.fecha))} · ${esc(c.metodo_display)}${c.descuento ? ` · desc. ${I.money(c.descuento)}` : ''}${c.propina ? ` · propina ${I.money(c.propina)}` : ''}</div>
+            ${c.anulado ? `<div class="text-[0.7rem] text-red-300/80 mt-1">Anulado${c.motivo_anulacion ? ': ' + esc(c.motivo_anulacion) : ''}</div>` : ''}
+          </div>
+          <div class="text-right">
+            <div class="ic-total text-sm text-gold tabular-nums mb-1">${I.money(c.total)}</div>
+            ${c.anulado ? '' : `<button type="button" class="ic-btn ic-btn-red" data-anular="${c.id}">Anular</button>`}
+          </div>
+        </div>`).join('');
+    } catch (e) { I.toastError(e); }
+  }
+
+  function totalCobro() {
+    if (!citaActual) return 0;
+    const desc = Math.min(I.pesos($('ic-descuento').value), citaActual.precio);
+    return citaActual.precio - desc + I.pesos($('ic-propina').value);
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-cobrar]');
+    if (b) {
+      citaActual = pendientes.find(c => String(c.id) === b.dataset.cobrar);
+      if (!citaActual) return;
+      $('ic-cobro-detalle').textContent = `${citaActual.cliente || 'Cliente'} · ${citaActual.servicio} · ${I.fecha(citaActual.fecha)} ${citaActual.hora}`;
+      const dif = $('ic-cobro-difiere');
+      dif.classList.toggle('hidden', !citaActual.precio_difiere);
+      dif.textContent = citaActual.precio_difiere
+        ? `Reservó a ${I.money(citaActual.precio_reserva)}; precio actual ${I.money(citaActual.precio)}. Si quieres respetar lo que vio el cliente, usa el descuento.`
+        : '';
+      $('ic-precio').value = I.money(citaActual.precio);
+      ['ic-descuento', 'ic-propina', 'ic-referencia', 'ic-notas'].forEach(id => { $(id).value = ''; });
+      $('ic-metodo').value = 'efectivo';
+      $('ic-total').textContent = I.money(totalCobro());
+      I.abrir(mCobro);
+      return;
+    }
+    const a = e.target.closest('[data-anular]');
+    if (a) {
+      cobroAnular = a.dataset.anular;
+      $('ic-motivo').value = '';
+      I.abrir(mAnular);
+    }
+  });
+
+  ['ic-descuento', 'ic-propina'].forEach(id => $(id).addEventListener('input', () => {
+    $('ic-total').textContent = I.money(totalCobro());
+  }));
+
+  $('ic-form-cobro').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!citaActual) return;
+    const btn = $('ic-cobrar-ok');
+    btn.disabled = true;
+    try {
+      await I.api('cobros/', { method: 'POST', body: {
+        booking_id: citaActual.id, descuento: I.pesos($('ic-descuento').value),
+        propina: I.pesos($('ic-propina').value), metodo: $('ic-metodo').value,
+        referencia: $('ic-referencia').value, notas: $('ic-notas').value,
+      } });
+      I.cerrar(mCobro);
+      window.showToast && window.showToast('Cobro registrado', 'success');
+      refrescar();
+    } catch (err) { I.toastError(err); } finally { btn.disabled = false; }
+  });
+
+  $('ic-form-anular').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      const r = await I.api(`cobros/${cobroAnular}/anular/`, { method: 'POST', body: { motivo: $('ic-motivo').value } });
+      I.cerrar(mAnular);
+      window.showToast && window.showToast(r.aviso || 'Cobro anulado', r.aviso ? 'info' : 'success');
+      refrescar();
+    } catch (err) { I.toastError(err); }
+  });
+
+  // Cliente sin cita: walk-in a mi nombre (el servidor lo pone a mi nombre).
+  let servicios = null;
+  $('ic-nuevo').addEventListener('click', async () => {
+    try {
+      if (!servicios) servicios = (await I.api('servicios/')).servicios;
+      $('ic-w-servicio').innerHTML = servicios.map(s =>
+        `<option value="${s.id}">${esc(s.nombre)} · ${I.money(s.precio)}</option>`).join('');
+      $('ic-w-fecha').value = I.hoyISO();
+      const now = new Date();
+      $('ic-w-hora').value = `${String(now.getHours()).padStart(2, '0')}:${now.getMinutes() < 30 ? '00' : '30'}`;
+      $('ic-w-nombre').value = '';
+      $('ic-w-telefono').value = '';
+      I.abrir(mWalk);
+    } catch (err) { I.toastError(err); }
+  });
+
+  async function crearWalkin(force) {
+    const body = {
+      barber_id: 'any', service_id: $('ic-w-servicio').value, date: $('ic-w-fecha').value,
+      time: $('ic-w-hora').value, client_name: $('ic-w-nombre').value || 'Cliente General',
+      client_phone: $('ic-w-telefono').value,
+    };
+    if (force) body.force = true;
+    try {
+      await I.api('/api/admin/bookings/walk-in/', { method: 'POST', body });
+      I.cerrar(mWalk);
+      window.showToast && window.showToast('Agregado a tu agenda', 'success');
+      refrescar();
+    } catch (err) {
+      if (err.data && err.data.requires_override && !force) {
+        if (window.confirm(err.data.warning || 'Esa hora está bloqueada. ¿Agendar de todos modos?')) crearWalkin(true);
+        return;
+      }
+      const errores = err.data && err.data.errors;
+      I.toastError(errores ? new Error(Object.values(errores).flat().join(' ')) : err);
+    }
+  }
+  $('ic-form-walkin').addEventListener('submit', e => { e.preventDefault(); crearWalkin(false); });
+
+  function refrescar() { cargarKpis(); cargarPendientes(); cargarCobros(); }
+  refrescar();
+})();
+</script>
+{% endblock %}

@@ -52,6 +52,8 @@ urlpatterns = [
     path('api/admin/', include('apps.analytics.urls')),
     path('api/admin/', include('apps.cashflow.urls')),
     path('api/admin/inventory/', include('apps.inventory.urls_admin')),
+    # Perfil independiente (spec 005): contabilidad privada del dueño y soporte.
+    path('api/admin/independiente/', include('apps.independientes.urls_admin')),
 ]
 
 # Serve media files (uploaded barber photos, etc.)

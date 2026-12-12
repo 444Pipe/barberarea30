@@ -48,6 +48,10 @@ def admin_dashboard_view(request):
     import datetime
 
     profile = getattr(request.user, 'profile', None)
+    # Spec 005: el inicio sale de la plata del local; el independiente va a su agenda.
+    from apps.independientes.acceso import perfil_independiente
+    if perfil_independiente(request.user) is not None:
+        return redirect('admin_barber_agenda')
     
     date_str = request.GET.get('date')
     if date_str:
@@ -219,12 +223,21 @@ def admin_mis_reservas_view(request):
     return render(request, 'admin/bookings.html', context)
 
 
-@admin_required
+@staff_required
 def admin_barbers_view(request):
+    # Spec 005: el perfil independiente entra solo a "Mi horario" (su modal de
+    # bloqueos y horario); el resto de barberos sigue siendo de los admins.
+    from apps.independientes.acceso import perfil_independiente
+    propio = perfil_independiente(request.user)
+    if propio is None and not request.user.profile.is_admin:
+        messages.error(request, 'No tienes permisos para acceder a esta sección.')
+        return redirect('admin_barber_agenda')
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
-        'active_section': 'barbers',
+        'active_section': 'my_hours' if propio else 'barbers',
+        'solo_horario': propio is not None,
+        'barbero_propio': propio,
     }
     return render(request, 'admin/barbers.html', context)
 
@@ -243,6 +256,10 @@ def admin_barber_agenda_view(request):
 @staff_required
 def admin_barber_stats_view(request):
     """Mis Estadísticas — cuánto vende y cuánto gana el barbero (o el que elija un admin)."""
+    # Spec 005: sale de las comisiones del local; el independiente tiene su Resumen.
+    from apps.independientes.acceso import perfil_independiente
+    if perfil_independiente(request.user) is not None:
+        return redirect('admin_indep_resumen')
     context = {
         'user_role': getattr(request.user, 'profile', None) and request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
@@ -787,3 +804,31 @@ def admin_manual_service_view(request):
         'barbers': barbers,
     }
     return render(request, 'admin/manual_service.html', context)
+
+
+# ── Perfil independiente (spec 005) ──────────────────────────────────────
+from .decorators import independiente_required  # noqa: E402
+
+
+def _contexto_independiente(request, seccion):
+    return {
+        'user_role': request.user.profile.role,
+        'user_name': request.user.get_full_name() or request.user.username,
+        'active_section': seccion,
+    }
+
+
+@independiente_required
+def admin_indep_caja_view(request):
+    """Mi caja: citas por cobrar, cliente sin cita y cobros del mes."""
+    return render(request, 'admin/indep_caja.html', _contexto_independiente(request, 'indep_caja'))
+
+
+@independiente_required
+def admin_indep_gastos_view(request):
+    return render(request, 'admin/indep_gastos.html', _contexto_independiente(request, 'indep_gastos'))
+
+
+@independiente_required
+def admin_indep_resumen_view(request):
+    return render(request, 'admin/indep_resumen.html', _contexto_independiente(request, 'indep_resumen'))

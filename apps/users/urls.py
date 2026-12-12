@@ -33,4 +33,8 @@ urlpatterns = [
     path('audit-log/', views.admin_audit_log_view, name='admin_audit_log'),
     path('reviews/', views.admin_reviews_view, name='admin_reviews'),
     path('manual-service/', views.admin_manual_service_view, name='admin_manual_service'),
+    # Perfil independiente (spec 005)
+    path('independiente/caja/', views.admin_indep_caja_view, name='admin_indep_caja'),
+    path('independiente/gastos/', views.admin_indep_gastos_view, name='admin_indep_gastos'),
+    path('independiente/resumen/', views.admin_indep_resumen_view, name='admin_indep_resumen'),
 ]

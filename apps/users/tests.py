@@ -152,3 +152,68 @@ class SeedNoPisaIndependienteTests(TestCase):
         otro.refresh_from_db()
         self.assertEqual(admin.email, 'cristiangome930@gmail.com')
         self.assertEqual(otro.email, '')
+
+
+from django.test import override_settings  # noqa: E402
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PerfilIndependienteTests(TestCase):
+    """Spec 005 (CA-02): el perfil independiente entra a su agenda, con su
+    menú propio (Mi agenda, Mi horario, Mi caja, Mis gastos, Resumen) y nada
+    del local; el local no entra a sus páginas."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario()
+
+    def test_login_lleva_a_su_agenda(self):
+        r = self.client.post('/admin-panel/login/', {'username': 'cristian.barber', 'password': 'x'})
+        self.assertRedirects(r, '/admin-panel/barbers/my-agenda/', fetch_redirect_response=False)
+
+    def test_menu_propio_sin_nada_del_local(self):
+        self.client.force_login(self.esc.indep_user)
+        html = self.client.get('/admin-panel/barbers/my-agenda/').content.decode()
+        html = html[html.index('<nav class="admin-nav'):html.index('</nav>')]   # el menú lateral
+        for texto in ('Mi caja', 'Mis gastos', 'Resumen', 'Mi horario', '/admin-panel/independiente/caja/'):
+            self.assertIn(texto, html)
+        for ruta in ('/admin-panel/calendar/', '/admin-panel/bookings/', '/admin-panel/mis-estadisticas/'):
+            self.assertNotIn(f'href="{ruta}"', html)
+
+    def test_redirecciones(self):
+        self.client.force_login(self.esc.indep_user)
+        self.assertRedirects(self.client.get('/admin-panel/'), '/admin-panel/barbers/my-agenda/',
+                             fetch_redirect_response=False)
+        self.assertRedirects(self.client.get('/admin-panel/mis-estadisticas/'),
+                             '/admin-panel/independiente/resumen/', fetch_redirect_response=False)
+
+    def test_paginas_propias(self):
+        self.client.force_login(self.esc.indep_user)
+        for url in ('/admin-panel/independiente/caja/', '/admin-panel/independiente/gastos/',
+                    '/admin-panel/independiente/resumen/'):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        r = self.client.get(f'/admin-panel/barbers/?horario={self.esc.indep.pk}')
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'Mi horario')
+
+    def test_el_local_y_soporte_no_entran_a_mi_caja(self):
+        for user in list(self.esc.cuentas_del_local.values()) + [self.esc.soporte]:
+            self.client.force_login(user)
+            for url in ('/admin-panel/independiente/caja/', '/admin-panel/independiente/gastos/',
+                        '/admin-panel/independiente/resumen/'):
+                r = self.client.get(url)
+                self.assertEqual(r.status_code, 302, (user.username, url))
+
+    def test_barbero_del_local_sigue_sin_entrar_a_barberos(self):
+        self.client.force_login(self.esc.santiago_user)
+        self.assertEqual(self.client.get('/admin-panel/barbers/').status_code, 302)
+
+    def test_cristian_admin_intacto(self):
+        # CA-31: su cuenta de socio sigue igual (superadmin, superusuario, socio).
+        self.client.force_login(self.esc.cristian_admin)
+        self.assertEqual(self.client.get('/admin-panel/').status_code, 200)
+        u = User.objects.get(username='cristian.admin')
+        self.assertTrue(u.is_superuser)
+        self.assertEqual(u.profile.role, 'superadmin')

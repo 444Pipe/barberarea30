@@ -1,0 +1,168 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Mis gastos{% endblock %}
+
+{% block extra_head %}
+<style>
+  .ig-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+  .ig-form .ig-desc { grid-column: span 2 / span 2; }
+  @media (max-width: 1023px) { .ig-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 479px) { .ig-form { grid-template-columns: minmax(0, 1fr); } .ig-form .ig-desc { grid-column: auto; } }
+  .ig-btn { min-height: 44px; padding: 0 1.1rem; border-radius: 0.5rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+  .ig-btn-gold { background: #D4AF37; color: #0a0a0a; }
+  .ig-btn-gold:hover { background: #f3d97f; }
+  .ig-btn-gold:disabled { opacity: 0.45; cursor: wait; }
+  .ig-btn-ghost { border: 1px solid rgba(212,175,55,0.4); color: #D4AF37; }
+  .ig-btn-red { border: 1px solid rgba(248,113,113,0.4); color: #fca5a5; }
+  .ig-btn-red:hover { background: rgba(248,113,113,0.1); }
+  .ig-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: center; padding: 0.85rem 1rem; }
+  .ig-fila + .ig-fila { border-top: 1px solid rgba(255,255,255,0.05); }
+  .ig-anulado { opacity: 0.5; }
+  .ig-anulado .ig-monto { text-decoration: line-through; }
+  .ig-rango { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 0.5rem; align-items: end; }
+  @media (max-width: 479px) { .ig-rango { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ig-rango button { grid-column: 1 / -1; } }
+</style>
+{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Mis gastos</h1>
+    <p class="text-xs text-smoke/45 mt-1 tracking-wider">Productos, herramientas y otros gastos de tu trabajo. Solo tú los ves.</p>
+  </div>
+
+  <form id="ig-form" class="bg-jet-card border border-white/5 rounded-xl p-4 space-y-3">
+    <h2 class="text-sm font-semibold text-white tracking-wider">Registrar gasto</h2>
+    <div class="ig-form">
+      <label class="block"><span class="admin-label">Fecha</span>
+        <input id="ig-fecha" type="date" class="admin-input" required></label>
+      <label class="block"><span class="admin-label">Categoría</span>
+        <select id="ig-categoria" class="admin-input">
+          <option value="productos">Productos</option>
+          <option value="herramientas">Herramientas</option>
+          <option value="otros">Otros</option>
+        </select></label>
+      <label class="block ig-desc"><span class="admin-label">Descripción</span>
+        <input id="ig-descripcion" class="admin-input" maxlength="255" required placeholder="Ej: cuchillas, cera…" autocomplete="off"></label>
+      <label class="block"><span class="admin-label">Monto</span>
+        <input id="ig-monto" class="admin-input" inputmode="numeric" required placeholder="0" autocomplete="off"></label>
+      <label class="block"><span class="admin-label">Método</span>
+        <select id="ig-metodo" class="admin-input">
+          <option value="efectivo">Efectivo</option>
+          <option value="transferencia">Transferencia</option>
+          <option value="otro">Otro</option>
+        </select></label>
+      <div class="ig-desc flex justify-end">
+        <button type="submit" id="ig-ok" class="ig-btn ig-btn-gold w-full sm:w-auto">Guardar gasto</button>
+      </div>
+    </div>
+  </form>
+
+  <section class="bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <div class="px-4 py-3 border-b border-white/5 space-y-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-sm font-semibold text-white tracking-wider">Gastos</h2>
+        <span class="text-xs text-smoke/60">Total: <b id="ig-total" class="text-gold tabular-nums">$0</b></span>
+      </div>
+      <div class="ig-rango">
+        <label class="block"><span class="admin-label">Desde</span><input id="ig-desde" type="date" class="admin-input"></label>
+        <label class="block"><span class="admin-label">Hasta</span><input id="ig-hasta" type="date" class="admin-input"></label>
+        <button type="button" id="ig-ver" class="ig-btn ig-btn-ghost">Ver</button>
+      </div>
+    </div>
+    <div id="ig-lista"><p class="px-4 py-6 text-xs text-smoke/40">Cargando…</p></div>
+  </section>
+</div>
+
+<div id="ig-modal-anular" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden p-3" role="dialog" aria-modal="true" aria-labelledby="ig-anular-titulo" aria-hidden="true">
+  <form id="ig-form-anular" class="bg-jet-card border border-white/10 rounded-xl w-full max-w-md p-5 space-y-4">
+    <h3 id="ig-anular-titulo" class="text-lg font-serif text-white">Anular gasto</h3>
+    <p class="text-xs text-smoke/50">El gasto no se borra: queda anulado en tu historial.</p>
+    <label class="block"><span class="admin-label">Motivo</span>
+      <input id="ig-motivo" class="admin-input mt-1" maxlength="255" required autocomplete="off"></label>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button type="button" data-cerrar class="ig-btn ig-btn-ghost">Volver</button>
+      <button type="submit" class="ig-btn ig-btn-red">Anular</button>
+    </div>
+  </form>
+</div>
+
+{% include "admin/_independiente_js.html" %}
+<script>
+(function () {
+  'use strict';
+  const I = window.A30Indep, esc = window.esc;
+  const $ = id => document.getElementById(id);
+  const modal = $('ig-modal-anular');
+  I.prepararModal(modal);
+  let anular = null;
+
+  $('ig-fecha').value = I.hoyISO();
+  $('ig-desde').value = I.inicioMesISO();
+  $('ig-hasta').value = I.hoyISO();
+
+  async function cargar() {
+    const box = $('ig-lista');
+    try {
+      const r = await I.api(`gastos/?desde=${$('ig-desde').value}&hasta=${$('ig-hasta').value}`);
+      const vivos = r.gastos.filter(g => !g.anulado);
+      $('ig-total').textContent = I.money(vivos.reduce((s, g) => s + g.monto, 0));
+      if (!r.gastos.length) {
+        box.innerHTML = '<p class="px-4 py-6 text-xs text-smoke/40">No hay gastos en estas fechas.</p>';
+        return;
+      }
+      box.innerHTML = r.gastos.map(g => `
+        <div class="ig-fila ${g.anulado ? 'ig-anulado' : ''}">
+          <div class="min-w-0">
+            <div class="text-sm text-white font-medium break-words">${esc(g.descripcion)}</div>
+            <div class="text-xs text-smoke/50 mt-0.5">${esc(I.fecha(g.fecha))} · ${esc(g.categoria_display)} · ${esc(g.metodo_display)}</div>
+            ${g.anulado ? `<div class="text-[0.7rem] text-red-300/80 mt-1">Anulado${g.motivo_anulacion ? ': ' + esc(g.motivo_anulacion) : ''}</div>` : ''}
+          </div>
+          <div class="text-right">
+            <div class="ig-monto text-sm text-gold tabular-nums mb-1">${I.money(g.monto)}</div>
+            ${g.anulado ? '' : `<button type="button" class="ig-btn ig-btn-red" data-anular="${g.id}">Anular</button>`}
+          </div>
+        </div>`).join('');
+    } catch (e) { I.toastError(e); }
+  }
+
+  $('ig-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('ig-ok');
+    btn.disabled = true;
+    try {
+      await I.api('gastos/', { method: 'POST', body: {
+        fecha: $('ig-fecha').value, categoria: $('ig-categoria').value,
+        descripcion: $('ig-descripcion').value, monto: I.pesos($('ig-monto').value),
+        metodo: $('ig-metodo').value,
+      } });
+      $('ig-descripcion').value = '';
+      $('ig-monto').value = '';
+      window.showToast && window.showToast('Gasto guardado', 'success');
+      cargar();
+    } catch (err) { I.toastError(err); } finally { btn.disabled = false; }
+  });
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-anular]');
+    if (!b) return;
+    anular = b.dataset.anular;
+    $('ig-motivo').value = '';
+    I.abrir(modal);
+  });
+
+  $('ig-form-anular').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      await I.api(`gastos/${anular}/anular/`, { method: 'POST', body: { motivo: $('ig-motivo').value } });
+      I.cerrar(modal);
+      window.showToast && window.showToast('Gasto anulado', 'success');
+      cargar();
+    } catch (err) { I.toastError(err); }
+  });
+
+  $('ig-ver').addEventListener('click', cargar);
+  cargar();
+})();
+</script>
+{% endblock %}

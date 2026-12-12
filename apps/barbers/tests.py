@@ -306,3 +306,44 @@ class BarberoIndependienteTests(TestCase):
         r = self.client.patch(url, {'is_available': True}, content_type='application/json')
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(Barber.objects.get(pk=self.esc.cristian_local.pk).is_available)
+
+    # ── CA-05: el dueño maneja su horario y bloqueos; el local no lo ve ──
+    def _horario(self, user, barber, metodo='get', ruta='work-hours/', data=None):
+        self.client.force_login(user)
+        url = f'/api/admin/barbers/{barber.pk}/{ruta}'
+        if metodo == 'get':
+            return self.client.get(url)
+        return self.client.post(url, data or {}, content_type='application/json')
+
+    def test_dueno_maneja_franjas_modo_y_bloqueos(self):
+        from datetime import timedelta
+        indep, user = self.esc.indep, self.esc.indep_user
+        dia = self.esc.dia + timedelta(days=7)
+        r = self._horario(user, indep, 'post', 'work-hours/mode/', {'only_custom_hours': True})
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self._horario(user, indep, 'post', 'work-hours/', {
+            'date_from': dia.isoformat(), 'date_to': dia.isoformat(),
+            'start_time': '09:00', 'end_time': '13:00'})
+        self.assertIn(r.status_code, (200, 201), r.content)
+        r = self._horario(user, indep, 'post', 'unavailability/', {
+            'date': dia.isoformat(), 'start_time': '14:00', 'end_time': '15:00', 'reason': 'x'})
+        self.assertIn(r.status_code, (200, 201), r.content)
+        for ruta in ('work-hours/', 'work-hours/mode/', 'unavailability/', 'unavailability/conflicts/'):
+            self.assertEqual(self._horario(user, indep, 'get', ruta).status_code, 200, ruta)
+        # Soporte también.
+        self.assertEqual(self._horario(self.esc.soporte, indep, 'get', 'work-hours/').status_code, 200)
+
+    def test_el_local_recibe_404_en_el_horario_del_independiente(self):
+        for user in (self.esc.camilo, self.esc.cristian_admin, self.esc.frank_user, self.esc.admin_user):
+            for ruta in ('work-hours/', 'work-hours/mode/', 'unavailability/', 'unavailability/conflicts/'):
+                r = self._horario(user, self.esc.indep, 'get', ruta)
+                self.assertEqual(r.status_code, 404, (user.username, ruta))
+            r = self._horario(user, self.esc.indep, 'post', 'work-hours/mode/', {'only_custom_hours': False})
+            self.assertEqual(r.status_code, 404)
+
+    def test_el_dueno_no_toca_el_horario_de_otros(self):
+        r = self._horario(self.esc.indep_user, self.esc.santiago, 'get', 'work-hours/')
+        self.assertEqual(r.status_code, 403)
+        r = self._horario(self.esc.indep_user, self.esc.cristian_local, 'post', 'work-hours/mode/',
+                          {'only_custom_hours': True})
+        self.assertEqual(r.status_code, 403)

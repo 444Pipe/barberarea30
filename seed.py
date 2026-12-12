@@ -82,6 +82,21 @@ for _campo, _consulta in (('misma_persona', {'misma_persona__isnull': True}),
         except Exception as _e:
             print(f"⚠ No se pudo crear la columna '{_campo}' manualmente:", _e)
 
+# --- Autocuración de la contabilidad independiente (spec 005): 3 tablas nuevas ---
+try:
+    from apps.independientes.models import (
+        CobroIndependiente as _Cobro, EventoIndependiente as _Evento, GastoIndependiente as _Gasto,
+    )
+    for _model in (_Cobro, _Gasto, _Evento):
+        try:
+            _model.objects.exists()
+        except Exception:
+            with _conn_indep.schema_editor() as schema_editor:
+                schema_editor.create_model(_model)
+            print(f"✓ Tabla {_model._meta.db_table} creada vía Schema Editor")
+except Exception as _e:
+    print("⚠ No se pudo verificar/crear las tablas de la contabilidad independiente:", _e)
+
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
 

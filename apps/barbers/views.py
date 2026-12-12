@@ -17,6 +17,8 @@ from apps.bookings.models import Booking
 from apps.services.models import Service
 from .models import Barber, GalleryImage, Reel, BarberUnavailability, BarberWorkHours
 from .serializers import BarberListSerializer, BarberAdminSerializer, GalleryImageSerializer, ReelSerializer
+# Spec 005: horario y bloqueos de un independiente → solo el dueño y soporte.
+from apps.independientes.permissions import HorarioDelBarbero
 
 
 # ─── Validación de archivos subidos (SEC-12) ─────────────
@@ -340,7 +342,7 @@ def obtener_barberos_nativos(request):
 # ─── Barber Unavailability ────────────────────────────────
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_unavailability_list(request, barber_id):
     """
     GET  /api/admin/barbers/{id}/unavailability/ — lista bloqueos
@@ -436,7 +438,7 @@ def barber_unavailability_list(request, barber_id):
 
 
 @api_view(['POST'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_unavailability_bulk_create(request, barber_id):
     """
     POST /api/admin/barbers/{id}/unavailability/bulk/
@@ -588,7 +590,7 @@ def barber_unavailability_bulk_create(request, barber_id):
 
 
 @api_view(['DELETE'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_unavailability_delete(request, barber_id, unavail_id):
     """DELETE /api/admin/barbers/{id}/unavailability/{uid}/"""
     u = get_object_or_404(BarberUnavailability, pk=unavail_id, barber_id=barber_id)
@@ -602,7 +604,7 @@ def _is_all_day_block(u):
 
 
 @api_view(['POST'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_unavailability_bulk_delete(request, barber_id):
     """POST /api/admin/barbers/{id}/unavailability/bulk-delete/  Body: {ids: [...]}
 
@@ -624,7 +626,7 @@ def barber_unavailability_bulk_delete(request, barber_id):
 
 
 @api_view(['GET'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_unavailability_conflicts(request, barber_id):
     """GET /api/admin/barbers/{id}/unavailability/conflicts/
 
@@ -709,7 +711,7 @@ def _work_hours_json(wh):
 
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_work_hours_list(request, barber_id):
     """
     GET  /api/admin/barbers/{id}/work-hours/ — horarios vigentes (de hoy en adelante)
@@ -784,7 +786,7 @@ def barber_work_hours_list(request, barber_id):
 
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_work_hours_mode(request, barber_id):
     """GET/POST /api/admin/barbers/{id}/work-hours/mode/  Body: {only_custom_hours: bool}
 
@@ -803,7 +805,7 @@ def barber_work_hours_mode(request, barber_id):
 
 
 @api_view(['DELETE'])
-@permission_classes([IsAdminOrAbove])
+@permission_classes([HorarioDelBarbero])
 def barber_work_hours_delete(request, barber_id, wh_id):
     """DELETE /api/admin/barbers/{id}/work-hours/{wid}/"""
     wh = get_object_or_404(BarberWorkHours, pk=wh_id, barber_id=barber_id)

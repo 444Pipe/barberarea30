@@ -1,0 +1,142 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Resumen{% endblock %}
+
+{% block extra_head %}
+<style>
+  .ir-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (max-width: 1023px) { .ir-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .ir-kpi { background: #111; border: 1px solid rgba(255,255,255,0.05); border-radius: 0.75rem; padding: 0.9rem 1rem; min-width: 0; }
+  .ir-kpi b { display: block; font-size: 1.2rem; color: #fff; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .ir-kpi span { font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245,245,245,0.45); }
+  .ir-kpi.is-neto b { color: #D4AF37; }
+  .ir-rango { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; gap: 0.5rem; align-items: end; }
+  @media (max-width: 767px) { .ir-rango { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ir-rango .ir-agrupar { grid-column: 1 / -1; } }
+  .ir-btn { min-height: 44px; padding: 0 1.1rem; border-radius: 0.5rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; display: inline-flex; align-items: center; justify-content: center; }
+  .ir-btn-gold { background: #D4AF37; color: #0a0a0a; }
+  .ir-btn-gold:hover { background: #f3d97f; }
+  .ir-btn-ghost { border: 1px solid rgba(212,175,55,0.4); color: #D4AF37; }
+  .ir-btn-ghost:hover { background: rgba(212,175,55,0.1); }
+  .ir-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (max-width: 639px) { .ir-dos { grid-template-columns: minmax(0, 1fr); } }
+  .ir-linea { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; font-size: 0.8rem; }
+  .ir-linea + .ir-linea { border-top: 1px solid rgba(255,255,255,0.05); }
+</style>
+{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Resumen</h1>
+    <p class="text-xs text-smoke/45 mt-1 tracking-wider">Tus ingresos y gastos (sin lo anulado). Nada de esto entra a la contabilidad del local.</p>
+  </div>
+
+  <div class="bg-jet-card border border-white/5 rounded-xl p-4">
+    <div class="ir-rango">
+      <label class="block"><span class="admin-label">Desde</span><input id="ir-desde" type="date" class="admin-input"></label>
+      <label class="block"><span class="admin-label">Hasta</span><input id="ir-hasta" type="date" class="admin-input"></label>
+      <label class="block ir-agrupar"><span class="admin-label">Ver por</span>
+        <select id="ir-agrupar" class="admin-input"><option value="dia">Día</option><option value="mes">Mes</option></select></label>
+      <button type="button" id="ir-ver" class="ir-btn ir-btn-ghost">Ver</button>
+      <a id="ir-csv" href="#" class="ir-btn ir-btn-gold" download>Exportar CSV</a>
+    </div>
+  </div>
+
+  <div class="ir-kpis" aria-live="polite">
+    <div class="ir-kpi"><span>Servicios cobrados</span><b id="ir-servicios">—</b></div>
+    <div class="ir-kpi"><span>Ingresos</span><b id="ir-ingresos">—</b></div>
+    <div class="ir-kpi"><span>Gastos</span><b id="ir-gastos">—</b></div>
+    <div class="ir-kpi is-neto"><span>Neto</span><b id="ir-neto">—</b></div>
+    <div class="ir-kpi"><span>Bruto (precio)</span><b id="ir-bruto">—</b></div>
+    <div class="ir-kpi"><span>Descuentos</span><b id="ir-descuentos">—</b></div>
+    <div class="ir-kpi"><span>Propinas</span><b id="ir-propinas">—</b></div>
+    <div class="ir-kpi"><span>Efectivo en mano</span><b id="ir-efectivo">—</b></div>
+  </div>
+
+  <div class="ir-dos">
+    <div class="bg-jet-card border border-white/5 rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white tracking-wider mb-2">Ingresos por método</h2>
+      <div id="ir-metodos"></div>
+    </div>
+    <div class="bg-jet-card border border-white/5 rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white tracking-wider mb-2">Gastos por categoría</h2>
+      <div id="ir-categorias"></div>
+    </div>
+  </div>
+
+  <div class="rtable-card bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <div class="rtable-wrap overflow-x-auto">
+      <table class="rtable min-w-full text-xs">
+        <thead>
+          <tr class="text-left text-smoke/40 uppercase tracking-widest text-[0.6rem] border-b border-white/5">
+            <th class="px-4 py-3">Periodo</th><th class="px-4 py-3 text-right">Servicios</th>
+            <th class="px-4 py-3 text-right">Ingresos</th><th class="px-4 py-3 text-right">Descuentos</th>
+            <th class="px-4 py-3 text-right">Propinas</th><th class="px-4 py-3 text-right">Gastos</th>
+            <th class="px-4 py-3 text-right">Neto</th>
+          </tr>
+        </thead>
+        <tbody id="ir-filas"><tr><td class="px-4 py-6 text-smoke/40" colspan="7">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% include "admin/_independiente_js.html" %}
+<script>
+(function () {
+  'use strict';
+  const I = window.A30Indep, esc = window.esc;
+  const $ = id => document.getElementById(id);
+  const METODOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
+  const CATEGORIAS = { productos: 'Productos', herramientas: 'Herramientas', otros: 'Otros' };
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+  $('ir-desde').value = I.inicioMesISO();
+  $('ir-hasta').value = I.hoyISO();
+
+  function rango() { return `desde=${$('ir-desde').value}&hasta=${$('ir-hasta').value}`; }
+  function lineas(obj, nombres) {
+    return Object.keys(obj).map(k => `<div class="ir-linea"><span class="text-smoke/70">${esc(nombres[k] || k)}</span><b class="text-white tabular-nums">${I.money(obj[k])}</b></div>`).join('');
+  }
+  function periodo(p) {
+    if (p.length === 7) { const [y, m] = p.split('-').map(Number); return `${MESES[m - 1]} ${y}`; }
+    return I.fecha(p);
+  }
+
+  async function cargar() {
+    $('ir-csv').href = `/api/admin/independiente/exportar.csv?${rango()}`;
+    try {
+      const r = await I.api(`resumen/?${rango()}&agrupar=${$('ir-agrupar').value}`);
+      const t = r.totales;
+      $('ir-servicios').textContent = t.servicios;
+      $('ir-ingresos').textContent = I.money(t.ingresos);
+      $('ir-gastos').textContent = I.money(t.gastos);
+      $('ir-neto').textContent = I.money(t.neto);
+      $('ir-bruto').textContent = I.money(t.bruto);
+      $('ir-descuentos').textContent = I.money(t.descuentos);
+      $('ir-propinas').textContent = I.money(t.propinas);
+      $('ir-efectivo').textContent = I.money(r.efectivo_en_mano);
+      $('ir-metodos').innerHTML = lineas(r.por_metodo, METODOS);
+      $('ir-categorias').innerHTML = lineas(r.gastos_por_categoria, CATEGORIAS);
+      $('ir-filas').innerHTML = r.filas.length ? r.filas.map(f => `
+        <tr class="border-b border-white/5">
+          <td class="rtable-title px-4 py-3 text-white font-medium">${esc(periodo(f.periodo))}</td>
+          <td data-label="Servicios" class="px-4 py-3 text-right tabular-nums">${f.servicios}</td>
+          <td data-label="Ingresos" class="px-4 py-3 text-right tabular-nums">${I.money(f.ingresos)}</td>
+          <td data-label="Descuentos" class="px-4 py-3 text-right tabular-nums">${I.money(f.descuentos)}</td>
+          <td data-label="Propinas" class="px-4 py-3 text-right tabular-nums">${I.money(f.propinas)}</td>
+          <td data-label="Gastos" class="px-4 py-3 text-right tabular-nums">${I.money(f.gastos)}</td>
+          <td data-label="Neto" class="px-4 py-3 text-right tabular-nums text-gold">${I.money(f.neto)}</td>
+        </tr>`).join('') : '<tr><td class="px-4 py-6 text-smoke/40" colspan="7">Sin movimientos en estas fechas.</td></tr>';
+    } catch (e) { I.toastError(e); }
+  }
+
+  $('ir-ver').addEventListener('click', cargar);
+  $('ir-agrupar').addEventListener('change', cargar);
+  ['ir-desde', 'ir-hasta'].forEach(id => $(id).addEventListener('change', () => {
+    $('ir-csv').href = `/api/admin/independiente/exportar.csv?${rango()}`;
+  }));
+  cargar();
+})();
+</script>
+{% endblock %}
