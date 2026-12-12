@@ -689,8 +689,12 @@ def admin_manual_service_view(request):
                 if not barber:
                     barber = getattr(request.user, 'barber_profile', None)
 
-            # Buscamos o creamos el servicio personalizado
-            service = Service.objects.filter(name__iexact=custom_service_name).first()
+            # Buscamos o creamos el servicio personalizado. Si hay varios con el
+            # mismo nombre gana el ACTIVO (el oficial): "Keratina" escrita tal
+            # cual usa la Keratina oficial aunque exista una manual vieja e
+            # inactiva con ese nombre (spec 002, T4.6).
+            service = (Service.objects.filter(name__iexact=custom_service_name)
+                       .order_by('-is_active', 'id').first())
             if not service:
                 base_slug = slugify(custom_service_name) or 'servicio-manual'
                 unique_slug = f"{base_slug}-{uuid.uuid4().hex[:6]}"
@@ -717,12 +721,26 @@ def admin_manual_service_view(request):
                     mat_price = float(mat.get('price', 0))
                     notes += f"\n- {mat.get('name', 'Material')}: ${mat_price:,.0f}".replace(',', '.')
 
-            # Frank ocupa 2h por servicio, sin importar lo que mande el form;
-            # el resto de barberos usa el valor enviado (o el del servicio).
+            # Keratina, Color… solo los hace su barbero exclusivo (spec 002).
+            # No se puede forzar: es quién sabe hacer el servicio.
+            from apps.bookings.validators import closing_problem, exclusive_barber_problem
+            not_his = exclusive_barber_problem(service, barber)
+            if not_his:
+                return JsonResponse({'error': not_his}, status=400)
+
+            # La duración sale del servicio (Keratina = 4 h fijas, Color = 2 h),
+            # no del formulario; Frank ocupa mínimo 2 h por servicio. Un servicio
+            # nuevo se crea con la duración enviada.
             effective_duration = (
                 barber.effective_duration_minutes(service)
                 if barber is not None else duration_minutes
             )
+
+            # Keratina tiene que terminar antes del cierre, también el domingo
+            # (último inicio 3:00 p. m.). Tampoco se puede forzar.
+            late = closing_problem(barber, service, date, time, effective_duration)
+            if late:
+                return JsonResponse({'error': late}, status=409)
 
             # Validar bloqueos antes de crear. Como en el walk-in, el bloqueo de
             # inactividad del BARBERO se puede forzar (con confirmación previa); el
@@ -776,6 +794,17 @@ def admin_manual_service_view(request):
             return JsonResponse({'error': str(e)}, status=400)
 
     barbers = Barber.objects.filter(is_available=True)
+    # Servicios activos que el formulario reconoce por nombre (spec 002): fija
+    # su duración (Keratina 4 h, Color 2 h) y avisa si se elige a un barbero
+    # que no es el exclusivo. Los "a consulta" se sugieren al escribir.
+    known_services = [
+        {'name': s.name, 'duration': s.duration_minutes,
+         'consult': s.requires_consultation,
+         'exclusive_id': s.exclusive_barber_id,
+         'exclusive_name': s.exclusive_barber.display_name if s.exclusive_barber else ''}
+        for s in Service.objects.filter(is_active=True).select_related('exclusive_barber')
+        .order_by('display_order', 'name')
+    ]
     # Excepciones de comisión por servicio (spec 006): si el nombre escrito es
     # el de un servicio con excepción para el barbero elegido (ej. "Color" de
     # Frank), la página avisa que va sobre el total y no 50/50.
@@ -791,5 +820,6 @@ def admin_manual_service_view(request):
         'active_section': 'manual_service',
         'barbers': barbers,
         'commission_rules': commission_rules,
+        'known_services': known_services,
     }
     return render(request, 'admin/manual_service.html', context)

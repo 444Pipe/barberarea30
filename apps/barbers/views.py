@@ -113,7 +113,9 @@ def barber_availability_view(request, barber_id):
     # (BlockedDate). Local cerrado, o barbero que no atiende ese día → day_off.
     # `last_start` (si viene) es la hora de la ÚLTIMA cita agendable: el
     # servicio puede terminar después del cierre.
-    window = barber.booking_window(target_date)
+    # Un servicio que debe terminar antes del cierre (Keratina) no usa la
+    # "última cita" del domingo/festivo (spec 002, P-3).
+    window = barber.window_for_service(target_date, svc)
     if not window:
         return Response({
             'barber_id': barber.id,

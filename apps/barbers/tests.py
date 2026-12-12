@@ -399,3 +399,58 @@ class ReglasDeComisionTests(TestCase):
                                   {'service': 'B', 'percentage': 45},
                                   {'service': 'C', 'percentage': 62.5}]),
             '40% (62,5% en A y C; 45% en B)')
+
+
+@mock.patch('threading.Thread')
+class DuracionFrankTests(TestCase):
+    """Frank ocupa MÍNIMO 2 h: una Keratina de 4 h lo bloquea 4 h (spec 002)."""
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.frank = Barber.objects.create(
+            user=User.objects.create_user('frank_dur', password='x'),
+            barbershop=self.shop, display_name='Franko')
+        self.carlos = Barber.objects.create(
+            user=User.objects.create_user('carlos_dur', password='x'),
+            barbershop=self.shop, display_name='Carlos')
+        self.larga = Service.objects.create(name='Larga', slug='larga-dur', price=Decimal('0'),
+                                            duration_minutes=240, ends_before_close=True)
+        self.corta = Service.objects.create(name='Corta', slug='corta-dur', price=Decimal('30000'),
+                                            duration_minutes=60)
+
+    def test_frank_dura_minimo_2_horas_y_lo_largo_dura_lo_que_dura(self, _thread):
+        self.assertEqual(self.frank.effective_duration_minutes(self.larga), 240)
+        self.assertEqual(self.frank.effective_duration_minutes(self.corta), 120)
+        self.assertEqual(self.frank.effective_duration_minutes(None), 120)
+        self.assertEqual(self.frank.occupied_minutes(240), 240)
+        self.assertEqual(self.frank.occupied_minutes(60), 120)
+        self.assertEqual(self.frank.occupied_minutes(None), 120)
+        # Los demás barberos no cambian.
+        self.assertEqual(self.carlos.effective_duration_minutes(self.larga), 240)
+        self.assertEqual(self.carlos.effective_duration_minutes(self.corta), 60)
+        self.assertEqual(self.carlos.occupied_minutes(60), 60)
+
+    def test_disponibilidad_entre_semana_cabe_hasta_el_cierre(self, _thread):
+        day = _next_working_wednesday()   # cierre 8:00 p. m.
+        slots = self.client.get(
+            f'/api/barbers/{self.frank.id}/availability/',
+            {'date': day.strftime('%Y-%m-%d'), 'service_id': self.larga.id},
+        ).json()['slots']
+        libres = [s['time'] for s in slots if s['available']]
+        self.assertEqual(libres[-1], '16:00')
+
+    def test_el_domingo_lo_que_debe_terminar_antes_del_cierre_empieza_a_las_3(self, _thread):
+        day = timezone.localdate() + timedelta(days=7)
+        while day.weekday() != 6:
+            day += timedelta(days=1)
+
+        def libres(service):
+            slots = self.client.get(
+                f'/api/barbers/{self.frank.id}/availability/',
+                {'date': day.strftime('%Y-%m-%d'), 'service_id': service.id},
+            ).json()['slots']
+            return [s['time'] for s in slots if s['available']]
+
+        self.assertEqual(libres(self.larga)[-1], '15:00')
+        # Los demás servicios siguen con la "última cita" de las 6:30 p. m.
+        self.assertEqual(libres(self.corta)[-1], '18:30')

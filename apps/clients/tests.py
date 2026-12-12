@@ -73,6 +73,20 @@ class TarjetaDeSellosTests(TestCase):
         self.assertEqual(card['active'], 1)
         self.assertEqual(card['stamps'][0]['price'], 30000)
 
+    def test_una_keratina_cobrada_y_aprobada_suma_sello(self):
+        # Spec 002 (P-8, regla actual): la Keratina es a consulta (precio de
+        # lista $0); se agenda desde "Servicio manual" con el precio acordado.
+        keratina = Service.objects.get(slug='keratina')
+        bk = self._booking(TODAY - timedelta(days=1), keratina)
+        Booking.objects.filter(pk=bk.pk).update(price=Decimal('180000'))
+        Sale.objects.create(booking=bk, barber=self.barber, service=keratina,
+                            base_price=Decimal('180000'), approval_status='pending')
+        self.assertIsNone(build_card(PHONE))
+        Sale.objects.filter(booking=bk).update(approval_status='approved')
+        card = build_card(PHONE)
+        self.assertEqual(card['active'], 1)
+        self.assertEqual(card['stamps'][0]['price'], 180000)
+
     def test_el_mismo_celular_escrito_distinto_es_la_misma_tarjeta(self):
         self._paid(phone='311 265 1032')
         self._paid(phone='+57 311-265-1032')

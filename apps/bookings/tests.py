@@ -607,3 +607,214 @@ class UnaSolaSedeTests(TestCase):
         bk = Booking.objects.get(client_name='Carlos')
         self.assertEqual(self.client.post(f'/api/admin/bookings/{bk.id}/attend/').status_code, 404)
         self.assertEqual(self.client.get(f'/api/admin/barbers/{self.santi.id}/transfers/').status_code, 404)
+
+
+def _next_sunday():
+    d = timezone.localdate() + timedelta(days=7)
+    while d.weekday() != 6:
+        d += timedelta(days=1)
+    return d
+
+
+class _KeratinaBase(TestCase):
+    """Catálogo real (seed): Keratina a consulta, 240 min, solo de Frank."""
+
+    def setUp(self):
+        from apps.services.catalog import sync_canonical_services
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.frank_user = User.objects.create_user('frank_k', password='x')
+        UserProfile.objects.create(user=self.frank_user, role='operational_admin', barbershop=self.shop)
+        self.frank = Barber.objects.create(user=self.frank_user, barbershop=self.shop,
+                                           display_name='Franko', display_order=0)
+        self.carlos_user = User.objects.create_user('carlos_k', password='x')
+        UserProfile.objects.create(user=self.carlos_user, role='barber', barbershop=self.shop)
+        self.carlos = Barber.objects.create(user=self.carlos_user, barbershop=self.shop,
+                                            display_name='Carlos', display_order=1)
+        self.socio = User.objects.create_user('socio_k', password='x')
+        UserProfile.objects.create(user=self.socio, role='superadmin', barbershop=self.shop)
+        sync_canonical_services()   # lo que hace seed.py en cada arranque
+        self.keratina = Service.objects.get(slug='keratina')
+        self.color = Service.objects.get(slug='color-cabello')
+        self.silver = Service.objects.get(slug='silver-premium')
+        self.day = _next_working_wednesday()
+        self.sunday = _next_sunday()
+
+    def _manual(self, name='Keratina', barber=None, day=None, t='11:00', user=None, **extra):
+        self.client.force_login(user or self.frank_user)
+        body = {
+            'client_name': 'Cliente Keratina', 'service_name': name,
+            'barber_id': (barber or self.frank).id,
+            'date': (day or self.day).strftime('%Y-%m-%d'), 'time': t,
+            'duration_minutes': 60, 'manual_labor_cost': 150000, 'manual_materials_cost': 30000,
+        }
+        body.update(extra)
+        return self.client.post('/admin-panel/manual-service/', body, content_type='application/json')
+
+    def _public(self, service, barber, day=None, t='11:00'):
+        self.client.logout()
+        return self.client.post('/api/bookings/', {
+            'client_name': 'Cliente', 'client_phone': '3001234567',
+            'service_id': service.id, 'barber_id': barber if barber == 'any' else barber.id,
+            'date': (day or self.day).strftime('%Y-%m-%d'), 'time': t, 'privacy_accepted': True,
+        }, content_type='application/json')
+
+
+@mock.patch('threading.Thread')
+class KeratinaTests(_KeratinaBase):
+    def test_la_web_no_reserva_keratina_y_manda_a_whatsapp(self, _thread):
+        for barber in (self.frank, 'any'):
+            r = self._public(self.keratina, barber)
+            self.assertEqual(r.status_code, 400)
+            self.assertTrue(r.json()['requires_consultation'])
+        self.assertFalse(Booking.objects.exists())
+
+    def test_servicio_manual_crea_keratina_de_4_horas_que_bloquea_a_frank(self, _thread):
+        r = self._manual()   # el formulario manda 60 min: manda el servicio
+        self.assertEqual(r.status_code, 200, r.content)
+        bk = Booking.objects.get()
+        self.assertEqual(bk.service, self.keratina)
+        self.assertEqual(bk.duration_minutes, 240)
+        self.assertEqual(bk.price, Decimal('180000'))
+        self.assertEqual(bk.status, 'confirmed')
+        # 11:00–15:00 ocupado para cualquier otra cita de Frank.
+        self.assertEqual(self._public(self.silver, self.frank, t='13:00').status_code, 409)
+        self.assertEqual(self._public(self.silver, self.frank, t='15:00').status_code, 201)
+        slots = {s['time']: s['available'] for s in self.client.get(
+            f'/api/barbers/{self.frank.id}/availability/',
+            {'date': self.day.strftime('%Y-%m-%d'), 'service_id': self.silver.id}).json()['slots']}
+        self.assertFalse(slots['14:30'])
+        # Y la agenda pinta el bloque de 4 horas.
+        self.client.force_login(self.frank_user)
+        agenda = self.client.get('/api/admin/my-agenda/', {
+            'start': self.day.strftime('%Y-%m-%d'), 'barber': self.frank.id}).json()
+        item = next(b for b in agenda['days'][0]['bookings'] if b['id'] == bk.id)
+        self.assertEqual((item['duration'], item['end_time']), (240, '15:00'))
+
+    def test_el_domingo_la_keratina_empieza_a_mas_tardar_a_las_3(self, _thread):
+        r = self._manual(day=self.sunday, t='15:30')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('3:00 p. m.', r.json()['error'])
+        self.assertIn('7:00 p. m.', r.json()['error'])
+        self.assertEqual(self._manual(day=self.sunday, t='15:00').status_code, 200)
+        # Los demás servicios siguen con la última cita de las 6:30 p. m.
+        self.assertEqual(self._public(self.silver, self.carlos, day=self.sunday, t='18:30').status_code, 201)
+
+    def test_entre_semana_tiene_que_terminar_antes_del_cierre(self, _thread):
+        r = self._manual(t='16:30')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('4:00 p. m.', r.json()['error'])
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(self._manual(t='16:00').status_code, 200)
+
+    def test_un_dia_que_frank_no_atiende_usa_el_cierre_del_local(self, _thread):
+        sched = dict(self.frank.schedule)
+        sched['wednesday'] = None
+        Barber.objects.filter(pk=self.frank.pk).update(schedule=sched)
+        self.assertEqual(self._manual(t='17:00').status_code, 409)   # terminaría 9 p. m.
+        self.assertEqual(self._manual(t='16:00').status_code, 200)
+
+    def test_reagendar_y_editar_la_keratina_tambien_respetan_el_cierre(self, _thread):
+        self._manual()
+        bk = Booking.objects.get()
+        self.client.force_login(self.frank_user)
+        url = f'/api/admin/bookings/{bk.id}/reschedule/'
+        r = self.client.post(url, {'date': self.sunday.strftime('%Y-%m-%d'), 'time': '16:00'},
+                             content_type='application/json')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('3:00 p. m.', r.json()['error'])
+        r = self.client.post(url, {'date': self.sunday.strftime('%Y-%m-%d'), 'time': '15:00'},
+                             content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        # PATCH (operativo / socios) que la mueve a las 5 p. m. de un miércoles.
+        self.client.force_login(self.socio)
+        r = self.client.patch(f'/api/admin/bookings/{bk.id}/',
+                              {'date': self.day.strftime('%Y-%m-%d'), 'time': '17:00'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 409)
+        bk.refresh_from_db()
+        self.assertEqual((bk.date, bk.time), (self.sunday, time(15, 0)))
+        self.assertEqual(bk.duration_minutes, 240)
+
+    def test_color_sigue_igual(self, _thread):
+        r = self._public(self.color, self.frank)
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(r.json()['requires_consultation'])
+        self.assertEqual(self._manual(name='Color', day=self.sunday, t='17:30').status_code, 200)
+        bk = Booking.objects.get()
+        self.assertEqual((bk.service, bk.duration_minutes), (self.color, 120))
+
+    def test_servicio_manual_prefiere_la_keratina_activa(self, _thread):
+        # Una "Keratina" manual vieja e inactiva: con el orden por defecto
+        # (display_order 0) el .first() de antes la tomaba en vez de la oficial.
+        Service.objects.create(name='Keratina', slug='keratina-a1b2c3', price=Decimal('0'),
+                               duration_minutes=60, is_active=False, display_order=0)
+        self.assertEqual(self._manual(name='keratina').status_code, 200)
+        self.assertEqual(Booking.objects.get().service, self.keratina)
+        self.assertEqual(Service.objects.filter(name__iexact='keratina').count(), 2)
+
+    def test_walkin_rechaza_keratina_en_el_servidor(self, _thread):
+        self.client.force_login(self.frank_user)
+        r = self.client.post('/api/admin/bookings/walk-in/', {
+            'client_name': 'Walk', 'service_id': self.keratina.id, 'barber_id': self.frank.id,
+            'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00',
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(r.json()['requires_consultation'])
+
+
+@mock.patch('threading.Thread')
+class SoloFrankTests(_KeratinaBase):
+    """Keratina y Color solo los hace Frank, por cualquier camino (spec 002, P-1)."""
+
+    def setUp(self):
+        super().setUp()
+        # Un servicio exclusivo que sí se reserva en línea (los de Dama son de Frank).
+        self.dama = Service.objects.get(slug='servicio-gold-dama')
+        Service.objects.filter(pk=self.dama.pk).update(exclusive_barber=self.frank)
+
+    def test_el_catalogo_deja_keratina_y_color_a_frank(self, _thread):
+        self.assertEqual(self.keratina.exclusive_barber, self.frank)
+        self.assertEqual(self.color.exclusive_barber, self.frank)
+
+    def test_reserva_web_con_otro_barbero_da_400(self, _thread):
+        r = self._public(self.dama, self.carlos)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['error'], 'El servicio Servicio Gold Dama solo lo hace Franko.')
+        r = self._public(self.dama, 'any')
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Booking.objects.get().barber, self.frank)
+
+    def test_servicio_manual_de_keratina_o_color_para_otro_barbero_da_400(self, _thread):
+        for name in ('Keratina', 'Color'):
+            r = self._manual(name=name, barber=self.carlos)
+            self.assertEqual(r.status_code, 400)
+            self.assertEqual(r.json()['error'], f'El servicio {name} solo lo hace Franko.')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(self._manual(name='Keratina').status_code, 200)
+
+    def test_editar_la_cita_no_se_la_pasa_a_otro_barbero(self, _thread):
+        self._manual()
+        keratina = Booking.objects.get()
+        corte = Booking.objects.create(
+            client_name='Corte', barber=self.carlos, service=self.silver, date=self.day,
+            time=time(17, 0), duration_minutes=60, price=self.silver.price, status='confirmed')
+        self.client.force_login(self.socio)
+        r = self.client.patch(f'/api/admin/bookings/{keratina.id}/', {'barber': self.carlos.id},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('solo lo hace Franko', r.json()['error'])
+        r = self.client.patch(f'/api/admin/bookings/{corte.id}/', {'service': self.color.id},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        keratina.refresh_from_db(); corte.refresh_from_db()
+        self.assertEqual(keratina.barber, self.frank)
+        self.assertEqual(corte.service, self.silver)
+
+    def test_walkin_de_otro_barbero_con_servicio_exclusivo_da_400(self, _thread):
+        self.client.force_login(self.carlos_user)
+        r = self.client.post('/api/admin/bookings/walk-in/', {
+            'client_name': 'Walk', 'service_id': self.dama.id, 'barber_id': self.carlos.id,
+            'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00',
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Booking.objects.exists())

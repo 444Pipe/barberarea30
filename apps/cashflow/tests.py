@@ -975,8 +975,9 @@ class ComisionPorServicioTests(TestCase):
         )
         self.color, _ = Service.objects.update_or_create(
             slug='color-cabello', defaults={'name': 'Color', 'price': Decimal('0')})
-        self.keratina = Service.objects.create(
-            name='Keratina', slug='keratina', price=Decimal('250000'))
+        # La Keratina ya existe (la crea services 0010, spec 002).
+        self.keratina, _ = Service.objects.update_or_create(
+            slug='keratina', defaults={'name': 'Keratina', 'price': Decimal('250000')})
         self.corte = Service.objects.create(
             name='Corte', slug='corte-cps', price=Decimal('30000'))
         self.efectivo, _ = PaymentMethod.objects.get_or_create(

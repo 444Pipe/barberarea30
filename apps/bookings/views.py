@@ -84,7 +84,7 @@ def _slot_problem(barber, service, req_d, req_t, *, is_walk_in):
     dentro de la transacción, ya con el barbero bloqueado con select_for_update.
     """
     from datetime import datetime as _dt, timedelta as _td
-    from .validators import check_booking_conflict, unavailability_conflict
+    from .validators import check_booking_conflict, closing_problem, unavailability_conflict
 
     dur = barber.effective_duration_minutes(service)
     err = check_booking_conflict(
@@ -94,6 +94,12 @@ def _slot_problem(barber, service, req_d, req_t, *, is_walk_in):
     if err:
         return ('conflict', err)
 
+    # Servicios que deben terminar antes del cierre (Keratina): también en
+    # walk-in, que no revisa el horario.
+    late = closing_problem(barber, service, req_d, req_t, dur)
+    if late:
+        return ('schedule', late)
+
     # Horario del barbero (festivo → dominical, horario de trabajo, "a
     # elección"), recortado por el horario especial del local si lo hay: un día
     # con horario especial ya no deja reservar a quien descansa. Los walk-in
@@ -101,7 +107,7 @@ def _slot_problem(barber, service, req_d, req_t, *, is_walk_in):
     if not is_walk_in:
         req_end = _dt.combine(req_d, req_t) + _td(minutes=barber.occupied_minutes(dur))
         violation = barber.window_violation(
-            req_d, req_t, req_end.time(), window=barber.booking_window(req_d),
+            req_d, req_t, req_end.time(), window=barber.window_for_service(req_d, service),
         )
         if violation:
             return ('schedule', violation)
@@ -189,8 +195,10 @@ def _create_booking(request, data, *, is_walk_in, force=False):
             barber = Barber.objects.get(pk=barber_id, is_available=True)
         except (Barber.DoesNotExist, ValueError, TypeError):
             return Response({'error': 'Barbero no disponible'}, status=400)
-        if service.exclusive_barber and service.exclusive_barber.id != barber.id:
-            return Response({'error': 'Este servicio exclusivo solo puede ser realizado por otro barbero.'}, status=400)
+        from .validators import exclusive_barber_problem
+        not_his = exclusive_barber_problem(service, barber)
+        if not_his:
+            return Response({'error': not_his}, status=400)
 
     # ── Nivel 2: chequeo final + creación, serializados por barbero ─────────
     # BIZ-06: select_for_update dentro de la transacción ordena dos requests
@@ -790,6 +798,16 @@ def admin_booking_detail_view(request, booking_id):
         changed_slot = is_operational_or_super and any(
             k in data for k in ('date', 'time', 'barber', 'service')
         )
+        # Keratina, Color… solo los hace su barbero exclusivo (spec 002): no se
+        # le pueden pasar a otro barbero ni cambiar el servicio por uno de ellos.
+        if is_operational_or_super and ('barber' in data or 'service' in data):
+            from .validators import exclusive_barber_problem
+            try:
+                not_his = exclusive_barber_problem(booking.service, booking.barber)
+            except (Barber.DoesNotExist, Service.DoesNotExist, ValueError, TypeError):
+                return Response({'ok': False, 'error': 'Barbero o servicio no válido.'}, status=400)
+            if not_his:
+                return Response({'ok': False, 'error': not_his}, status=400)
         # Recalcular duración efectiva si cambió barbero o servicio (Frank → 2h).
         if changed_slot and booking.barber:
             new_eff = booking.barber.effective_duration_minutes(booking.service)
@@ -817,6 +835,15 @@ def admin_booking_detail_view(request, booking_id):
             )
             if err:
                 return Response({'ok': False, 'error': err}, status=409)
+        if changed_slot and booking.status not in ('cancelled', 'completed'):
+            from .validators import closing_problem
+            try:
+                late = closing_problem(booking.barber, booking.service, booking.date,
+                                       booking.time, effective_dur_for_check)
+            except ValueError as exc:
+                return Response({'ok': False, 'error': str(exc)}, status=400)
+            if late:
+                return Response({'ok': False, 'error': late}, status=409)
 
         booking.save()
         
@@ -910,11 +937,18 @@ def admin_reschedule_booking_view(request, booking_id):
                 )
             }, status=409)
     if booking.barber:
+        # Keratina: tiene que terminar antes del cierre, también el domingo.
+        from .validators import closing_problem
+        late = closing_problem(booking.barber, booking.service, req_date, req_time,
+                               booking.duration_minutes)
+        if late:
+            return Response({'ok': False, 'error': late}, status=409)
         # Horario del barbero (festivo → dominical, horario de trabajo), recortado
         # por el horario especial del local: ese día tampoco se puede mover la
         # cita a un barbero que no atiende.
         violation = booking.barber.window_violation(
-            req_date, req_time, req_end.time(), window=booking.barber.booking_window(req_date),
+            req_date, req_time, req_end.time(),
+            window=booking.barber.window_for_service(req_date, booking.service),
         )
         if violation:
             return Response({'ok': False, 'error': violation}, status=409)
