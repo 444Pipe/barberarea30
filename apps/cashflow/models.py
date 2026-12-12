@@ -133,7 +133,9 @@ class Commission(models.Model):
     """Comisiones de los barberos.
 
     Se genera automáticamente cada vez que se crea una Sale.
-    Frank / Barberos ganan un % configurado en su perfil (o default 50%).
+    El % lo decide `cashflow.services.resolve_commission_rate` en el cobro: una
+    excepción por servicio del barbero si la hay (ej. Frank 60 % en Color), si
+    no el % de su perfil. Queda congelado aquí (`percentage`, `rate_source`).
     """
     sale = models.OneToOneField(
         Sale, on_delete=models.CASCADE, related_name='commission'
@@ -142,6 +144,20 @@ class Commission(models.Model):
         'barbers.Barber', on_delete=models.CASCADE, related_name='commissions'
     )
     percentage = models.DecimalField(max_digits=5, decimal_places=2, default=50.00)
+    # De dónde salió `percentage` (spec 006): 'profile' = el % del perfil del
+    # barbero; 'service' = una excepción por servicio (BarberServiceCommission,
+    # ej. Frank 60 % en Color). Las de 'service' van sobre el total cobrado y
+    # quedan fuera del detector de diferencias y de "Recalcular pendientes",
+    # que comparan contra el % del perfil. Las filas viejas son 'profile'.
+    RATE_PROFILE = 'profile'
+    RATE_SERVICE = 'service'
+    RATE_SOURCE_CHOICES = [
+        (RATE_PROFILE, 'Perfil'),
+        (RATE_SERVICE, 'Excepción por servicio'),
+    ]
+    rate_source = models.CharField(
+        max_length=10, choices=RATE_SOURCE_CHOICES, default=RATE_PROFILE
+    )
     # Base real sobre la que se calcula (ej. si el barbero asume descuento)
     basis_amount = models.DecimalField(max_digits=10, decimal_places=0, default=0)
     commission_amount = models.DecimalField(max_digits=10, decimal_places=0, default=0)

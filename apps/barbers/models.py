@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 from apps.users.models import Barbershop
 from apps.services.models import Service
@@ -336,6 +337,82 @@ class BarberWorkHours(models.Model):
         if not (self.date_from <= target_date <= self.date_to):
             return False
         return not self.weekdays or target_date.weekday() in self.weekdays
+
+
+class BarberServiceCommission(models.Model):
+    """Excepción de comisión por servicio (spec 006, dic-2026).
+
+    Por defecto un barbero gana el `commission_percentage` de su perfil en todo.
+    Una fila aquí dice "en ESTE servicio gana X %". Primer caso: Frank, 60 % en
+    Color y Keratina y 50 % en lo demás (Cristian, 11-dic-2026).
+
+    El porcentaje va sobre el TOTAL cobrado (la base de `Commission.save()`):
+    en esos servicios los materiales no bajan la base. Lo aplica el cobro
+    (`cashflow.services.resolve_commission_rate`) y queda congelado en la
+    comisión, así que crear, cambiar o borrar una excepción no toca lo ya
+    cobrado. Solo los socios las cambian.
+    """
+    barber = models.ForeignKey(
+        Barber, on_delete=models.CASCADE, related_name='service_commissions'
+    )
+    service = models.ForeignKey(
+        Service, on_delete=models.CASCADE, related_name='barber_commissions'
+    )
+    percentage = models.DecimalField(
+        max_digits=5, decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text='Porcentaje sobre el total cobrado (0-100)',
+    )
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    updated_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Comisión por servicio'
+        verbose_name_plural = 'Comisiones por servicio'
+        ordering = ['service__name', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['barber', 'service'], name='uniq_comision_barbero_servicio'
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.barber.display_name}: {self.service.name} {format_pct(self.percentage)}%'
+
+
+def format_pct(value):
+    """Porcentaje para los textos del panel: 60.00 → '60'; 62.50 → '62,5'."""
+    from decimal import Decimal
+    d = Decimal(str(value or 0))
+    if d == d.to_integral_value():
+        return str(int(d))
+    return f'{d.normalize():f}'.replace('.', ',')
+
+
+def commission_label(profile_percentage, rules):
+    """Texto del porcentaje de un barbero con sus excepciones por servicio.
+
+    `rules` = [{'service': 'Color', 'percentage': 60}, ...]. Sin excepciones →
+    '50%'. Con excepciones → '50% (60% en Color y Keratina)'; si hay varios
+    porcentajes distintos se separan con punto y coma.
+    """
+    base = f'{format_pct(profile_percentage)}%'
+    if not rules:
+        return base
+    grouped = {}
+    for rule in rules:
+        grouped.setdefault(format_pct(rule['percentage']), []).append(rule['service'])
+    parts = []
+    for pct, names in grouped.items():
+        joined = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' y ' + names[-1]
+        parts.append(f'{pct}% en {joined}')
+    return f'{base} ({"; ".join(parts)})'
 
 
 class BarberUnavailability(models.Model):

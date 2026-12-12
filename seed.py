@@ -63,6 +63,42 @@ if _conn_sede.vendor == 'postgresql':
     except Exception as _e:
         print("⚠ No se pudo quitar la tabla de traslados:", _e)
 
+# --- Autocuración para la comisión por servicio (spec 006) ---
+# Va ARRIBA, antes de todo lo que borra barberos o servicios (más abajo se
+# limpian los de prueba): ese borrado arrastra en cascada la tabla de
+# excepciones y, si falta, el arranque se cae. Sin la columna `rate_source`
+# falla además todo cobro y toda pantalla que cargue comisiones (Caja, cierre,
+# pagos). Las filas viejas quedan en 'profile'. Las excepciones de Frank NO se
+# crean aquí (migración barbers 0021): si un socio borra una, no debe volver.
+from django.db import connection as _conn_006
+try:
+    from apps.barbers.models import BarberServiceCommission as _BarberSvcCommission
+    try:
+        _BarberSvcCommission.objects.exists()
+    except Exception:
+        with _conn_006.schema_editor() as schema_editor:
+            schema_editor.create_model(_BarberSvcCommission)
+        print("✓ Tabla barbers_barberservicecommission creada vía Schema Editor")
+except Exception as e:
+    print("⚠ No se pudo verificar/crear barbers_barberservicecommission:", e)
+from apps.cashflow.models import Commission as _Commission006
+try:
+    _Commission006.objects.filter(rate_source='profile').exists()
+except Exception:
+    print("· Columna 'rate_source' no encontrada en cashflow_commission. Creándola...")
+    try:
+        from django.db import models as _dj_models
+        with _conn_006.schema_editor() as schema_editor:
+            _f = _dj_models.CharField(
+                max_length=10, default='profile',
+                choices=[('profile', 'Perfil'), ('service', 'Excepción por servicio')],
+            )
+            _f.set_attributes_from_name('rate_source')
+            schema_editor.add_field(_Commission006, _f)
+        print("✓ Columna 'rate_source' creada exitosamente.")
+    except Exception as e:
+        print("⚠ No se pudo crear la columna 'rate_source' manualmente:", e)
+
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
 
