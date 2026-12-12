@@ -515,7 +515,10 @@ def admin_my_agenda_view(request):
         ).exclude(sale__approval_status='rejected')
         .values_list('sale__booking_id', 'total_earnings')
     )
-    pct = Decimal(barber.commission_percentage or 0) / Decimal('100')
+    # El % del estimado sale de la misma regla que el cobro (spec 006): la
+    # excepción por servicio del barbero (ej. Frank 60 % en Color) o su perfil.
+    from apps.cashflow.services import commission_rules_for, resolve_commission_rate
+    rules = commission_rules_for(barber)
     show_sold = is_admin
 
     def hhmm(t):
@@ -555,6 +558,7 @@ def admin_my_agenda_view(request):
             if earned is not None:
                 totals['earned'] += int(earned)
             elif active:
+                pct = resolve_commission_rate(barber, bk.service_id, rules)[0] / Decimal('100')
                 estimate = int((Decimal(bk.price or 0) * pct).quantize(Decimal('1')))
                 totals['to_earn'] += estimate
             items.append({

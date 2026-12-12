@@ -270,6 +270,35 @@ class BookingBlockTests(TestCase):
         r = self.client.get(f'/api/admin/my-agenda/?barber={self.frank.id}')
         self.assertEqual(r.status_code, 403)
 
+    def test_agenda_estima_con_la_comision_por_servicio(self, _thread):
+        """Spec 006: el "Ganas" estimado de un Color de Frank usa su 60 %."""
+        from apps.barbers.models import BarberServiceCommission
+        color = Service.objects.create(name='Color', slug='color-ag', price=Decimal('0'))
+        BarberServiceCommission.objects.create(
+            barber=self.frank, service=color, percentage=Decimal('60'))
+        Barber.objects.filter(pk=self.frank.pk).update(commission_percentage=Decimal('50'))
+        Booking.objects.create(
+            client_name='Ana', client_phone='3009998877', barber=self.frank,
+            service=color, date=self.day, time=time(10, 0),
+            duration_minutes=120, price=Decimal('200000'), status='confirmed',
+        )
+        Booking.objects.create(
+            client_name='Luis', client_phone='3001112233', barber=self.frank,
+            service=self.service, date=self.day, time=time(13, 0),
+            duration_minutes=120, price=Decimal('30000'), status='confirmed',
+        )
+        self.client.force_login(self.frank_user)
+        ds = self.day.strftime('%Y-%m-%d')
+        day = self.client.get(f'/api/admin/my-agenda/?start={ds}&end={ds}').json()['days'][0]
+        estimados = {b['client_name']: b['earn_estimate'] for b in day['bookings']}
+        self.assertEqual(estimados, {'Ana': 120000, 'Luis': 15000})
+        self.assertEqual(day['totals']['to_earn'], 135000)
+        # El modal de cobro recibe la excepción para el texto de la mano de obra.
+        reglas = {b['client_name']: b['commission_rule']
+                  for b in self.client.get('/api/admin/bookings/').json()}
+        self.assertEqual(reglas, {'Ana': {'percentage': 60.0, 'service_name': 'Color'},
+                                  'Luis': None})
+
 
 @mock.patch('threading.Thread')
 class WorkHoursTests(TestCase):

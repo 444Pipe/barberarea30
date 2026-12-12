@@ -373,7 +373,7 @@
             <input type="number" id="checkout-labor-value" min="0" value="0"
               class="w-full bg-jet border border-white/10 rounded px-2 py-1.5 text-sm text-white focus:border-gold outline-none"
               oninput="updateCheckoutTotal()">
-            <span class="text-[0.55rem] text-smoke/30">Se divide 50/50</span>
+            <span id="checkout-labor-hint" class="block mt-0.5 leading-snug text-[0.55rem] text-smoke/30">Se divide 50/50</span>
           </div>
         </div>
       </div>
@@ -707,6 +707,13 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
 
     window._checkoutBasePrice = price;
     updateCheckoutTotal();
+
+    // Texto de la mano de obra: con una excepción de comisión por servicio
+    // (spec 006, ej. Frank 60 % en Color) la comisión va sobre el total.
+    const rule = b.commission_rule;
+    document.getElementById('checkout-labor-hint').textContent = rule
+      ? `${barberName || 'El barbero'} gana el ${Number(rule.percentage).toLocaleString('es-CO')}% del total; los materiales no bajan su base`
+      : 'Se divide 50/50';
 
     const frankContainer = document.getElementById('checkout-frank-materials-container');
     if (barberName && barberName.toLowerCase().includes('frank')) {

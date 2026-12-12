@@ -75,7 +75,7 @@
         <div>
           <label class="block text-[0.65rem] font-bold text-gold uppercase tracking-widest mb-2">Mano de Obra ($)</label>
           <input type="number" id="ms-labor-cost" class="w-full bg-jet border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-gold transition-colors" placeholder="Ej. 150000" min="0" required>
-          <p class="text-[0.6rem] text-smoke/40 mt-1">Este valor será tu ganancia base a repartir 50/50.</p>
+          <p id="ms-labor-hint" class="text-[0.6rem] text-smoke/40 mt-1">Este valor será tu ganancia base a repartir 50/50.</p>
         </div>
         <!-- Dynamic Materials -->
         <div>
@@ -93,7 +93,7 @@
             <span id="total-materials-display" class="text-sm font-bold text-white">$0</span>
             <input type="hidden" id="ms-materials-cost" value="0">
           </div>
-          <p class="text-[0.6rem] text-smoke/40 mt-1">Costo de los insumos: baja la base de comisión 50/50. Al confirmar la venta se indica de qué caja salió (o si no salió de caja).</p>
+          <p id="ms-materials-hint" class="text-[0.6rem] text-smoke/40 mt-1">Costo de los insumos: baja la base de comisión 50/50. Al confirmar la venta se indica de qué caja salió (o si no salió de caja).</p>
         </div>
       </div>
 
@@ -109,8 +109,34 @@
   </div>
 </div>
 
+{{ commission_rules|json_script:"ms-commission-rules" }}
 <script>
 let materials = [];
+
+// Excepción de comisión por servicio (spec 006): si el servicio escrito tiene
+// una para el barbero elegido (ej. "Color" de Frank al 60 %), la comisión va
+// sobre el total y los materiales no bajan la base. El servidor busca el
+// servicio por nombre exacto (sin importar mayúsculas), igual que aquí.
+const MS_COMMISSION_RULES = JSON.parse(document.getElementById('ms-commission-rules').textContent || '[]');
+const MS_HINTS = {
+  labor: 'Este valor será tu ganancia base a repartir 50/50.',
+  materials: 'Costo de los insumos: baja la base de comisión 50/50. Al confirmar la venta se indica de qué caja salió (o si no salió de caja).',
+};
+function refreshCommissionHints() {
+  const name = (document.getElementById('ms-service-name').value || '').trim().toLowerCase();
+  const barberId = String(document.getElementById('ms-barber').value || '');
+  const rule = MS_COMMISSION_RULES.find(r => String(r.barber_id) === barberId && r.service_name.trim().toLowerCase() === name);
+  const labor = document.getElementById('ms-labor-hint');
+  const mats = document.getElementById('ms-materials-hint');
+  if (rule) {
+    const pct = Number(rule.percentage).toLocaleString('es-CO');
+    labor.textContent = `${rule.barber_name} gana el ${pct}% del total; los materiales no bajan su base.`;
+    mats.textContent = `Costo de los insumos: se registra como egreso, pero no baja la base: ${rule.barber_name} gana el ${pct}% del total. Al confirmar la venta se indica de qué caja salió (o si no salió de caja).`;
+  } else {
+    labor.textContent = MS_HINTS.labor;
+    mats.textContent = MS_HINTS.materials;
+  }
+}
 
 function addMaterial() {
   const nameInput = document.getElementById('new-mat-name');
@@ -160,6 +186,9 @@ function renderMaterials() {
 document.addEventListener('DOMContentLoaded', () => {
   // Set today's date
   document.getElementById('ms-date').valueAsDate = new Date();
+  document.getElementById('ms-service-name').addEventListener('input', refreshCommissionHints);
+  document.getElementById('ms-barber').addEventListener('change', refreshCommissionHints);
+  refreshCommissionHints();
   
   document.getElementById('manual-service-form').addEventListener('submit', function(e) {
     e.preventDefault();

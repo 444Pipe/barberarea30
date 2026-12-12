@@ -30,6 +30,10 @@ class BookingAdminSerializer(serializers.ModelSerializer):
     barber_name = serializers.CharField(source='barber.display_name', read_only=True)
     barber_color = serializers.CharField(source='barber.color_tag', read_only=True)
     service_name = serializers.CharField(source='service.name', read_only=True)
+    # Excepción de comisión del barbero en este servicio (spec 006), o null:
+    # el modal de cobro cambia el texto de la mano de obra ("gana el 60 % del
+    # total; los materiales no bajan su base"). Solo lectura.
+    commission_rule = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -39,10 +43,29 @@ class BookingAdminSerializer(serializers.ModelSerializer):
                   'marketing_opt_in',
                   'date', 'time', 'duration_minutes', 'status',
                   'notes', 'price', 'manual_labor_cost', 'manual_materials_cost',
+                  'commission_rule',
                   'created_at', 'updated_at', 'completed_at', 'can_cancel']
         # El teléfono del cliente lo ve TODO el personal del panel, barberos
         # incluidos (decisión del dueño, oct-2026; antes se vaciaba para el
         # rol barbero). El barbero solo recibe SUS reservas: la vista ya filtra.
+
+    def get_commission_rule(self, obj):
+        if not obj.barber_id or not obj.service_id:
+            return None
+        # Las excepciones son pocas: se cargan una vez por respuesta (el
+        # contexto se comparte entre las filas de una lista), no cita por cita.
+        rules = self.context.get('_commission_rules')
+        if rules is None:
+            from apps.barbers.models import BarberServiceCommission
+            rules = {
+                (r.barber_id, r.service_id): {
+                    'percentage': float(r.percentage),
+                    'service_name': r.service.name,
+                }
+                for r in BarberServiceCommission.objects.select_related('service')
+            }
+            self.context['_commission_rules'] = rules
+        return rules.get((obj.barber_id, obj.service_id))
 
 
 class ReviewSerializer(serializers.ModelSerializer):

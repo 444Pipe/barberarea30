@@ -121,6 +121,8 @@ def admin_dashboard_view(request):
             'paid_later': t['paid_later'],
             'pending_count': t['pending_count'],
             'commission_pct': f"{stats['barber']['commission_percentage']:g}",
+            # "50% (60% en Color y Keratina)" si tiene excepciones por servicio.
+            'commission_label': stats['barber']['commission_label'],
             'delta_earned': stats['previous']['delta']['earned'],
             'delta_up': (stats['previous']['delta']['earned'] or 0) > 0,
             'prev_label': same_day_last_week.strftime('%d/%m'),
@@ -774,10 +776,20 @@ def admin_manual_service_view(request):
             return JsonResponse({'error': str(e)}, status=400)
 
     barbers = Barber.objects.filter(is_available=True)
+    # Excepciones de comisión por servicio (spec 006): si el nombre escrito es
+    # el de un servicio con excepción para el barbero elegido (ej. "Color" de
+    # Frank), la página avisa que va sobre el total y no 50/50.
+    from apps.barbers.models import BarberServiceCommission
+    commission_rules = [
+        {'barber_id': r.barber_id, 'barber_name': r.barber.display_name,
+         'service_name': r.service.name, 'percentage': float(r.percentage)}
+        for r in BarberServiceCommission.objects.select_related('barber', 'service')
+    ]
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
         'active_section': 'manual_service',
         'barbers': barbers,
+        'commission_rules': commission_rules,
     }
     return render(request, 'admin/manual_service.html', context)
