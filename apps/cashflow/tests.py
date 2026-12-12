@@ -881,3 +881,122 @@ class RegresionesDeLaRevisionTests(TestCase):
             'templates/barberos/pagos_vales.html', encoding='utf-8').read()
         self.assertIn('payment_source', html)
         self.assertIn("'Content-Type': 'application/json'", html)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class IndependienteNoTocaCajaTests(TestCase):
+    """Spec 005 (CA-11, CA-13): la plata del perfil independiente nunca entra a
+    la caja del local, y la caja del local no cobra sus citas por ningún camino."""
+
+    def setUp(self):
+        from unittest import mock
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+        self.efectivo, _ = PaymentMethod.objects.get_or_create(
+            slug='efectivo', defaults={'name': 'Efectivo'})
+        # Movimiento real del local: una venta de Santiago cobrada por Frank.
+        from apps.bookings.models import Booking
+        from apps.cashflow.services import process_checkout
+        hoy = timezone.localdate()
+        cita = Booking.objects.create(
+            client_name='Local', client_phone='3001112222', barber=self.esc.santiago,
+            service=self.esc.servicio, date=hoy, time=timezone.datetime(2000, 1, 1, 9).time(),
+            duration_minutes=60, price=Decimal('40000'), status='confirmed')
+        with mock.patch('threading.Thread'):
+            process_checkout(booking=cita, confirmed_by=self.esc.frank_user,
+                             payment_method_id=self.efectivo.id, commission_percentage=40)
+        Expense.objects.create(description='Jabón', amount=Decimal('5000'),
+                               expense_type='variable', payment_source='cash')
+
+    def _cifras(self):
+        box = compute_cash_box()
+        filas = {
+            src: sorted((str(r.get('kind')), str(r.get('amount'))) for r in compute_outflows(source=src))
+            for src in ('cash', 'transfer')
+        }
+        return box, filas
+
+    def test_cifras_de_caja_iguales_con_y_sin_independiente(self):
+        antes = self._cifras()
+        # Todo lo privado del independiente: cobro, gasto y más citas.
+        self.esc.armar_contabilidad()
+        despues = self._cifras()
+        self.assertEqual(antes, despues)
+        # Y el invariante de siempre se sigue cumpliendo.
+        for src in ('cash', 'transfer'):
+            total = sum((Decimal(str(r['amount'])) for r in compute_outflows(source=src)), Decimal('0'))
+            self.assertEqual(total, compute_cash_box()[f'{src}_out'])
+
+    def test_checkout_de_cita_indep_por_la_caja_del_local(self):
+        url = f'/api/admin/checkout/{self.esc.cita_indep.id}/'
+        # El local (Frank, Camilo, cristian.admin): ni siquiera la ve.
+        for user in (self.esc.frank_user, self.esc.camilo, self.esc.cristian_admin):
+            self.client.force_login(user)
+            r = self.client.post(url, {'payment_method_id': self.efectivo.id},
+                                 content_type='application/json')
+            self.assertEqual(r.status_code, 404, (user.username, r.content))
+        # El dueño y soporte: 400 con la explicación.
+        for user in (self.esc.indep_user, self.esc.soporte):
+            self.client.force_login(user)
+            r = self.client.post(url, {'payment_method_id': self.efectivo.id},
+                                 content_type='application/json')
+            self.assertEqual(r.status_code, 400, (user.username, r.content))
+            self.assertIn('agenda independiente', r.json()['error'])
+        self.assertFalse(Sale.objects.filter(booking=self.esc.cita_indep).exists())
+
+    def test_process_checkout_directo_se_niega(self):
+        from apps.cashflow.services import process_checkout
+        with self.assertRaises(ValueError):
+            process_checkout(booking=self.esc.cita_indep, confirmed_by=self.esc.soporte,
+                             payment_method_id=self.efectivo.id)
+        self.assertFalse(Sale.objects.filter(booking=self.esc.cita_indep).exists())
+        self.assertFalse(Commission.objects.filter(barber=self.esc.indep).exists())
+
+    def test_consumibles_de_cita_indep(self):
+        url = f'/api/admin/inventory/consumables/{self.esc.cita_indep.id}/'
+        self.client.force_login(self.esc.frank_user)
+        r = self.client.post(url, {'items': [{'id': 1, 'qty': 1}]}, content_type='application/json')
+        self.assertEqual(r.status_code, 404, r.content)
+        self.client.force_login(self.esc.indep_user)
+        r = self.client.post(url, {'items': [{'id': 1, 'qty': 1}]}, content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+
+    def test_servicios_sin_cerrar_sin_el_independiente(self):
+        from apps.cashflow.alerts import get_unclosed_bookings
+        from apps.bookings.models import Booking
+        ayer = timezone.localdate() - timedelta(days=1)
+        local = Booking.objects.create(
+            client_name='Ayer', client_phone='3001113333', barber=self.esc.santiago,
+            service=self.esc.servicio, date=ayer, time=timezone.datetime(2000, 1, 1, 10).time(),
+            duration_minutes=60, price=Decimal('40000'), status='confirmed')
+        indep = Booking.objects.create(
+            client_name='Ayer Indep', client_phone='3001114444', barber=self.esc.indep,
+            service=self.esc.servicio, date=ayer, time=timezone.datetime(2000, 1, 1, 10).time(),
+            duration_minutes=60, price=Decimal('40000'), status='confirmed')
+        ids = [b.id for b in get_unclosed_bookings()]
+        self.assertIn(local.id, ids)
+        self.assertNotIn(indep.id, ids)
+        self.assertNotIn(self.esc.cita_indep_hoy.id, ids)
+
+    def test_endpoints_de_pago_no_ven_al_independiente(self):
+        from apps.cashflow.models import BarberAdvance, BarberPayment
+        base = f'/api/admin/cashflow/barber-payments/{self.esc.indep.id}'
+        for user in (self.esc.camilo, self.esc.frank_user):
+            self.client.force_login(user)
+            # 404 (no existe para la caja) o 403 si el rol ni siquiera puede usar
+            # el endpoint: en ningún caso se revela ni se registra nada.
+            self.assertIn(self.client.get(f'{base}/detail/').status_code, (403, 404))
+            self.assertIn(self.client.get(f'{base}/recalcular-pendientes/').status_code, (403, 404))
+            r = self.client.post(f'{base}/advance/', {'amount': 10000, 'reason': 'x',
+                                                      'payment_source': 'cash'},
+                                 content_type='application/json')
+            self.assertIn(r.status_code, (403, 404), r.content)
+            r = self.client.post(f'{base}/pay/', {'payment_source': 'cash'},
+                                 content_type='application/json')
+            self.assertIn(r.status_code, (403, 404), r.content)
+        self.client.force_login(self.esc.camilo)
+        self.assertEqual(self.client.get(f'{base}/detail/').status_code, 404)
+        self.assertFalse(BarberAdvance.objects.filter(barber=self.esc.indep).exists())
+        self.assertFalse(BarberPayment.objects.filter(barber=self.esc.indep).exists())

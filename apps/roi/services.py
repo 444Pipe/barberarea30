@@ -180,7 +180,8 @@ def get_month_diagnostics(year: int, month: int) -> dict:
     # servicio) en vez de `created_at` para responder "¿qué citas tengo agendadas
     # este mes que todavía no entran a caja?". Las completadas/canceladas se
     # omiten porque ya están resueltas.
-    bookings_qs = Booking.objects.filter(date__gte=start, date__lte=end)
+    # Spec 005: sin las citas de agenda independiente.
+    bookings_qs = Booking.objects.del_local().filter(date__gte=start, date__lte=end)
     bookings_uncharged = bookings_qs.filter(status__in=['pending', 'confirmed'])
 
     from django.utils import timezone as _tz

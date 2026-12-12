@@ -1260,6 +1260,11 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
     from decimal import Decimal
     from apps.cashflow.models import Expense
 
+    # Spec 005 (CA-11): la caja del local nunca cobra una cita de agenda
+    # independiente, venga por el camino que venga.
+    if booking.barber_id and booking.barber.es_independiente:
+        raise ValueError('Esta cita es de agenda independiente: no se cobra en la caja del local.')
+
     if booking.status in ('completed', 'cancelled'):
         raise ValueError(
             f'La reserva #{booking.id} ya está en estado "{booking.status}" '

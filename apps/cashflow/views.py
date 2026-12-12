@@ -62,6 +62,16 @@ def checkout_booking_view(request, booking_id):
     except Booking.DoesNotExist:
         return Response({'error': 'Reserva no encontrada'}, status=status.HTTP_404_NOT_FOUND)
 
+    # Spec 005 (CA-11): una cita de agenda independiente no se cobra en la caja
+    # del local. Para el local no existe (404, sin revelarla); al dueño y a
+    # soporte se les explica (la cobra el dueño desde "Mi caja").
+    if booking.barber_id and booking.barber.es_independiente:
+        from apps.independientes.acceso import puede_manejar_cita
+        if not puede_manejar_cita(request.user, booking):
+            return Response({'error': 'Reserva no encontrada'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'error': 'Esta cita es de agenda independiente: se cobra desde "Mi caja".'},
+                        status=status.HTTP_400_BAD_REQUEST)
+
     data = request.data
 
     # ── Control de acceso (SEC-08) ──────────────────────────────────────────
@@ -1764,7 +1774,8 @@ def register_barber_advance_view(request, barber_id):
     from decimal import Decimal, InvalidOperation
 
     try:
-        barber = Barber.objects.get(id=barber_id)
+        # Spec 005: un barbero independiente no existe para la caja del local.
+        barber = Barber.objects.locales().get(id=barber_id)
     except Barber.DoesNotExist:
         return Response({'error': 'Barbero no encontrado'}, status=404)
 
@@ -1872,7 +1883,8 @@ def pay_barber_view(request, barber_id):
     from decimal import Decimal
 
     try:
-        barber = Barber.objects.get(id=barber_id)
+        # Spec 005: un barbero independiente no existe para la caja del local.
+        barber = Barber.objects.locales().get(id=barber_id)
     except Barber.DoesNotExist:
         return Response({'error': 'Barbero no encontrado'}, status=404)
 
@@ -2042,7 +2054,8 @@ def barber_payment_detail_view(request, barber_id):
     from django.utils import timezone
 
     try:
-        barber = Barber.objects.get(id=barber_id)
+        # Spec 005: un barbero independiente no existe para la caja del local.
+        barber = Barber.objects.locales().get(id=barber_id)
     except Barber.DoesNotExist:
         return Response({'error': 'Barbero no encontrado'}, status=404)
 
@@ -2195,7 +2208,8 @@ def recalculate_commissions_view(request, barber_id):
     from apps.barbers.models import Barber
 
     try:
-        barber = Barber.objects.get(pk=barber_id)
+        # Spec 005: un barbero independiente no existe para la caja del local.
+        barber = Barber.objects.locales().get(pk=barber_id)
     except Barber.DoesNotExist:
         return Response({'error': 'Barbero no encontrado'}, status=404)
 

@@ -306,6 +306,15 @@ def register_consumables_view(request, booking_id):
     except Booking.DoesNotExist:
         return Response({'error': 'Reserva no encontrada.'}, status=404)
 
+    # Spec 005: el inventario del local no se descarga en citas de agenda
+    # independiente (404 para el local; 400 para el dueño y soporte).
+    if booking.barber_id and booking.barber.es_independiente:
+        from apps.independientes.acceso import puede_manejar_cita
+        if not puede_manejar_cita(request.user, booking):
+            return Response({'error': 'Reserva no encontrada.'}, status=404)
+        return Response({'error': 'Esta cita es de agenda independiente: no usa el inventario del local.'},
+                        status=400)
+
     # SEC-08: un barbero puro solo puede registrar consumibles en sus propias reservas.
     profile = getattr(request.user, 'profile', None)
     if profile and profile.is_barber:

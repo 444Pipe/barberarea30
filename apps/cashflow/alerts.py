@@ -54,7 +54,9 @@ def get_unclosed_bookings(now=None):
     # Incluir también las citas de AYER: una cita de la noche (p.ej. 21:30) cuya
     # ventana de gracia (fin + 3h) cae pasada la medianoche solo se detecta ya
     # entrado el día siguiente; sin ayer quedaría en una ventana muerta.
-    candidates = Booking.objects.filter(
+    # Spec 005: las citas de agenda independiente no son del local (ni correo
+    # ni campana).
+    candidates = Booking.objects.del_local().filter(
         date__in=[today, yesterday], status__in=['pending', 'confirmed']
     ).select_related('barber', 'service')
 

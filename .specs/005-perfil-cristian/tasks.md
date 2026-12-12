@@ -87,11 +87,15 @@
 
 ## Fase 3 — La plata del local, blindada
 
-- [ ] **T3.1** Agregar la guardia en `process_checkout` (`apps/cashflow/services.py`, antes de `:1287`) y el 400 en `apps/cashflow/views.py:54-85` (CA-11).
-- [ ] **T3.2** Consumibles de una cita de Indep → 400 (`apps/inventory/views.py:294-320`).
-- [ ] **T3.3** Usar `del_local()` en `apps/cashflow/alerts.py:57` (correo y campana) y en `apps/roi/services.py:183`.
-- [ ] **T3.4** Agregar las pruebas `IndependienteNoTocaCajaTests` (`apps/cashflow/tests.py`) y `IndependienteNoTocaROITests` (`apps/roi/tests.py`) (CA-13).
+- [x] **T3.1** Agregar la guardia en `process_checkout` (`apps/cashflow/services.py`, antes de `:1287`) y el 400 en `apps/cashflow/views.py:54-85` (CA-11).
+  - Hecho (11-dic): `process_checkout` lanza `ValueError`; la vista responde 404 al local (no revela la cita, CA-10) y 400 "Esta cita es de agenda independiente" al dueño y a soporte. Los cuatro endpoints de liquidación/vales usan `Barber.objects.locales()` (404).
+- [x] **T3.2** Consumibles de una cita de Indep → 400 (`apps/inventory/views.py:294-320`).
+  - Hecho (11-dic): mismo criterio (404 local, 400 dueño/soporte).
+- [x] **T3.3** Usar `del_local()` en `apps/cashflow/alerts.py:57` (correo y campana) y en `apps/roi/services.py:183`.
+  - Hecho (11-dic).
+- [x] **T3.4** Agregar las pruebas `IndependienteNoTocaCajaTests` (`apps/cashflow/tests.py`) y `IndependienteNoTocaROITests` (`apps/roi/tests.py`) (CA-13).
   - **Verificación:** `python manage.py test apps.cashflow apps.roi`.
+  - Hecho (11-dic): las cifras se comparan antes/después de `armar_contabilidad()`; desde la fase 4 incluyen cobro y gasto privados.
 
 ## Fase 4 — Contabilidad independiente
 
