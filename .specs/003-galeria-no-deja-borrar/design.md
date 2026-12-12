@@ -1,6 +1,6 @@
 # 003 · "El panel no deja borrar las fotos de Trabajos" — Diseño
 
-- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5).
+- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5), incluida la T5.3 (Configuración sin cursor).
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp 11-dic-2026 (captura de Cristian del inicio en celular). Requisitos en `requirements.md`.
 
@@ -155,7 +155,7 @@ El sitio público (`inicio.js`, `/gallery/`), los modelos y las URLs. No hay mig
 
 ### 3.6 Fuera de esta corrección (recomendado aparte)
 
-Arreglar los controles que solo aparecen con el cursor en `settings.html` (servicios y fechas bloqueadas) con el mismo criterio. Se puede evaluar una regla global en `admin.css`, `@media (hover: none) { .group .group-hover\:opacity-100 { opacity: 1 } }`, pero **no** como arreglo de Galería: dejaría oscurecidas para siempre las capas `bg-black/60` en el celular. `admin.css` también tiene cambios sin commitear de otro trabajo.
+**Hecho en la T5.3** (`tasks.md`): barra de botones siempre visible, sin regla global en `admin.css`. Texto original: arreglar los controles que solo aparecen con el cursor en `settings.html` (servicios y fechas bloqueadas) con el mismo criterio. Se puede evaluar una regla global en `admin.css`, `@media (hover: none) { .group .group-hover\:opacity-100 { opacity: 1 } }`, pero **no** como arreglo de Galería: dejaría oscurecidas para siempre las capas `bg-black/60` en el celular. `admin.css` también tiene cambios sin commitear de otro trabajo.
 
 ---
 

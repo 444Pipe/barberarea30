@@ -1,6 +1,6 @@
 # 003 · "El panel no deja borrar las fotos de Trabajos" — Tareas
 
-- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5).
+- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5), incluida la T5.3 (Configuración sin cursor).
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp 11-dic-2026 (captura de Cristian). Ver `requirements.md` y `design.md`.
 
@@ -48,7 +48,11 @@
 - [x] **T5.1** `python manage.py test apps` completo, todo en verde. 131 pruebas (118 + 13 nuevas).
 - [x] **T5.2** Revisión responsiva de Galería y Reels de 320 a 1920 px y con el celular acostado (regla del panel).
   - **Hecho** con Playwright (Chromium) en 320, 375, 414, 768, 1024, 1280, 1440, 1920 y 667×375 (táctil hasta 768): sin desborde horizontal, botones visibles sin cursor (`hover: none`) y de 44 px de alto, confirmación dentro de la pantalla y Esc la cierra. Además: 500, 403 y sin red muestran su mensaje; un doble toque manda una sola solicitud ("Eliminando…"); Enter con el teclado abre la confirmación; un título con `<b>` se ve como texto; el barbero ve "No tienes permiso…" en Galería y Reels; borrar de verdad quita la foto de `/api/gallery/`.
-- [ ] **T5.3** (Aparte, recomendado) Abrir una tarea para los controles que solo aparecen con el cursor en `settings.html`.
+- [x] **T5.3** (Aparte, recomendado) Abrir una tarea para los controles que solo aparecen con el cursor en `settings.html`.
+  - **Hecho** en esta rama, sin tarea aparte. En `templates/admin/settings.html`, Editar y Eliminar de cada servicio y Eliminar de cada fecha bloqueada ya no usan `opacity-0 group-hover:opacity-100`: siempre se ven y miden 44 px (íconos con `aria-label`; en pantallas `sm` en adelante también dicen "Editar" y "Eliminar"). Eventos por delegación (`data-act`), sin `onclick` armado con el servicio (un nombre con apóstrofo rompía el botón Editar). Nombre del servicio y motivo de la fecha escapados con `window.esc`. Las fallas al borrar o guardar avisan con `window.showToast` según el estado (403 "No tienes permiso o tu sesión venció…", 404, 400 con el detalle, otros "Error del servidor (N)…", sin red). El botón queda desactivado mientras tanto (un doble toque manda una sola solicitud). De paso: "+ Crear servicio" y "+ Bloquear fecha" y los botones de las tres ventanas miden 44 px, las ventanas se desplazan si no caben (con el celular acostado "Guardar" quedaba fuera) y Esc las cierra.
+  - Resto del panel: `grep` de `opacity-0`, `group-hover:` e `invisible` en `templates/admin/*.html`. Solo queda el ícono de cámara sobre la foto en `barbers.html`, que no es un control: la foto entera se toca y debajo dice "Toca para subir foto". No se cambió.
+  - Pruebas: `apps/users/tests.py` → `ConfiguracionSinCursorTests` (`test_controles_visibles_sin_cursor`, `test_errores_claros_al_fallar`, `test_respuestas_que_la_pagina_espera`, `test_ninguna_pagina_del_panel_esconde_controles_tras_el_cursor`). `python manage.py test apps`: 135 pruebas (131 + 4), todo en verde.
+  - Revisión con Playwright (Chromium) en 320, 375, 414, 768, 1024, 1280, 1440, 1920 y 667×375 (táctil hasta 768): sin desborde horizontal, botones visibles sin cursor, de 44 px y dentro de la pantalla. Escapado, 500, 403, 404, sin red, doble toque, 400 al guardar, teclado (Enter abre Editar), edición y borrado reales, y el 403 real de un admin que intenta borrar un servicio.
 
 ## Lista de despliegue
 - [x] No hay migraciones ni cambios en `seed.py`. El commit trae solo plantillas (y `views.py` si se hizo la Fase 4), **sin** `bookings.db`.

@@ -1,6 +1,6 @@
 # 003 · "El panel no deja borrar las fotos de Trabajos" — Requisitos (reporte de bug)
 
-- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5).
+- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–5 hechas (la 4 tras la respuesta de Juan a P-5), incluida la T5.3 (Configuración sin cursor).
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp del 11-dic-2026. Cristian (socio, superadmin) mandó una captura del inicio público en celular: sección "04 | NUESTROS TRABAJOS — Ve la excelencia. Cada corte cuenta una historia…", con los botones "VER REELS" y "VER GALERÍA" y, debajo, una fila horizontal de fotos (dos retratos verticales de hombres jóvenes con camiseta negra sobre fondo oscuro cálido, uno con una máquina dorada, y una tercera en blanco y negro asomando). Quieren **borrar esas fotos** y dicen que el panel "no deja". Juan todavía no había revisado esta parte.
 
@@ -40,7 +40,7 @@ Que cualquier persona con permiso (admin, operativo o socio) pueda borrar una fo
 
 - Rediseñar Galería o Reels más allá de hacer visibles los controles y mostrar los errores.
 - "Ocultar del inicio sin borrar" o elegir qué fotos salen en el inicio (ver P-4).
-- Los demás controles que solo aparecen con el cursor en Configuración (editar o borrar servicios, quitar fechas bloqueadas): tienen el mismo patrón y conviene arreglarlos, pero van aparte (`design.md` §2.6).
+- Los demás controles que solo aparecen con el cursor en Configuración (editar o borrar servicios, quitar fechas bloqueadas): tienen el mismo patrón y conviene arreglarlos, pero van aparte (`design.md` §3.6). **Hecho después en la T5.3** (`tasks.md`).
 - Borrar archivos viejos que ya quedaron sueltos en Cloudinary.
 
 ## Preguntas abiertas para Cristian / Juan

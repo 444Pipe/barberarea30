@@ -33,11 +33,11 @@
   </div>
 
   <!-- Services -->
-  <div class="bg-jet-card border border-white/5 rounded-xl p-6">
-    <div class="flex items-center justify-between mb-6">
+  <div class="bg-jet-card border border-white/5 rounded-xl p-4 sm:p-6">
+    <div class="flex items-center justify-between gap-3 mb-6">
       <h2 class="text-xs tracking-[0.3em] uppercase text-smoke/40 font-semibold">Servicios</h2>
-      <button onclick="document.getElementById('modal-create-service').classList.remove('hidden')" 
-              class="text-[0.6rem] tracking-widest uppercase font-bold text-gold hover:text-white transition-colors">
+      <button type="button" id="btn-crear-servicio" onclick="document.getElementById('modal-create-service').classList.remove('hidden')"
+              class="shrink-0 inline-flex items-center min-h-[44px] px-3 -my-3 -mr-3 text-[0.6rem] tracking-widest uppercase font-bold text-gold hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 rounded-md">
         + Crear Servicio
       </button>
     </div>
@@ -47,11 +47,11 @@
   </div>
 
   <!-- Blocked Dates -->
-  <div class="bg-jet-card border border-white/5 rounded-xl p-6">
-    <div class="flex items-center justify-between mb-6">
+  <div class="bg-jet-card border border-white/5 rounded-xl p-4 sm:p-6">
+    <div class="flex items-center justify-between gap-3 mb-6">
       <h2 class="text-xs tracking-[0.3em] uppercase text-smoke/40 font-semibold">Fechas Bloqueadas</h2>
-      <button onclick="document.getElementById('modal-block-date').classList.remove('hidden')" 
-              class="text-[0.6rem] tracking-widest uppercase font-bold text-gold hover:text-white transition-colors">
+      <button type="button" id="btn-bloquear-fecha" onclick="document.getElementById('modal-block-date').classList.remove('hidden')"
+              class="shrink-0 inline-flex items-center min-h-[44px] px-3 -my-3 -mr-3 text-[0.6rem] tracking-widest uppercase font-bold text-gold hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 rounded-md">
         + Bloquear Fecha
       </button>
     </div>
@@ -64,7 +64,7 @@
 
 <!-- Modal Bloqueo -->
 <div id="modal-block-date" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-  <div class="bg-jet-card border border-white/10 p-8 rounded-2xl max-w-sm w-full shadow-2xl">
+  <div class="bg-jet-card border border-white/10 p-8 rounded-2xl max-w-sm w-full max-h-full overflow-y-auto overscroll-contain shadow-2xl">
     <h3 class="text-lg font-serif text-white mb-2">Bloquear Fecha</h3>
     <p class="text-xs text-smoke/40 mb-6 uppercase tracking-widest">Los clientes no podrán reservar este día</p>
     
@@ -80,10 +80,10 @@
       
       <div class="flex gap-3 pt-4">
         <button type="button" onclick="document.getElementById('modal-block-date').classList.add('hidden')"
-                class="flex-1 py-3 border border-white/5 text-smoke/40 text-[0.65rem] tracking-widest uppercase font-bold hover:text-white transition-colors">
+                class="flex-1 min-h-[44px] py-3 border border-white/5 text-smoke/40 text-[0.65rem] tracking-widest uppercase font-bold hover:text-white transition-colors">
           Cancelar
         </button>
-        <button type="submit" class="flex-1 py-3 bg-gold text-jet text-[0.65rem] tracking-widest uppercase font-bold hover:bg-gold-light transition-colors rounded-sm">
+        <button type="submit" class="flex-1 min-h-[44px] py-3 bg-gold text-jet text-[0.65rem] tracking-widest uppercase font-bold hover:bg-gold-light transition-colors rounded-sm">
           Bloquear
         </button>
       </div>
@@ -93,7 +93,7 @@
 
 <!-- Modal Crear Servicio -->
 <div id="modal-create-service" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-  <div class="bg-jet-card border border-white/10 p-8 rounded-2xl max-w-sm w-full shadow-2xl">
+  <div class="bg-jet-card border border-white/10 p-8 rounded-2xl max-w-sm w-full max-h-full overflow-y-auto overscroll-contain shadow-2xl">
     <h3 class="text-lg font-serif text-white mb-2">Nuevo Servicio</h3>
     <p class="text-xs text-smoke/40 mb-6 uppercase tracking-widest">Añade un servicio al catálogo</p>
     
@@ -117,10 +117,10 @@
       
       <div class="flex gap-3 pt-4">
         <button type="button" onclick="document.getElementById('modal-create-service').classList.add('hidden')"
-                class="flex-1 py-3 border border-white/5 text-smoke/40 text-[0.65rem] tracking-widest uppercase font-bold hover:text-white transition-colors">
+                class="flex-1 min-h-[44px] py-3 border border-white/5 text-smoke/40 text-[0.65rem] tracking-widest uppercase font-bold hover:text-white transition-colors">
           Cancelar
         </button>
-        <button type="submit" class="flex-1 py-3 bg-gold text-jet text-[0.65rem] tracking-widest uppercase font-bold hover:bg-gold-light transition-colors rounded-sm">
+        <button type="submit" class="flex-1 min-h-[44px] py-3 bg-gold text-jet text-[0.65rem] tracking-widest uppercase font-bold hover:bg-gold-light transition-colors rounded-sm">
           Crear
         </button>
       </div>
@@ -130,7 +130,7 @@
 
 <!-- Modal Editar Servicio -->
 <div id="modal-edit-service" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-  <div class="bg-jet-card border border-white/10 p-8 rounded-2xl max-w-sm w-full shadow-2xl">
+  <div class="bg-jet-card border border-white/10 p-8 rounded-2xl max-w-sm w-full max-h-full overflow-y-auto overscroll-contain shadow-2xl">
     <h3 class="text-lg font-serif text-white mb-2">Editar Servicio</h3>
     <p class="text-xs text-smoke/40 mb-6 uppercase tracking-widest">Modifica los datos del servicio</p>
     
@@ -155,10 +155,10 @@
       
       <div class="flex gap-3 pt-4">
         <button type="button" onclick="document.getElementById('modal-edit-service').classList.add('hidden')"
-                class="flex-1 py-3 border border-white/5 text-smoke/40 text-[0.65rem] tracking-widest uppercase font-bold hover:text-white transition-colors">
+                class="flex-1 min-h-[44px] py-3 border border-white/5 text-smoke/40 text-[0.65rem] tracking-widest uppercase font-bold hover:text-white transition-colors">
           Cancelar
         </button>
-        <button type="submit" class="flex-1 py-3 bg-gold text-jet text-[0.65rem] tracking-widest uppercase font-bold hover:bg-gold-light transition-colors rounded-sm">
+        <button type="submit" id="edit-service-submit" class="flex-1 min-h-[44px] py-3 bg-gold text-jet text-[0.65rem] tracking-widest uppercase font-bold hover:bg-gold-light transition-colors rounded-sm disabled:opacity-60 disabled:cursor-wait">
           Guardar
         </button>
       </div>
@@ -229,73 +229,148 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
+const ICON_EDIT = '<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>';
+const ICON_TRASH = '<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>';
+
+// Último listado de servicios: el botón Editar ya no lleva el servicio metido
+// en un onclick (se interpolaba sin escapar y un nombre con apóstrofo rompía
+// el botón).
+let servicesById = new Map();
+
+function listMessage(id, text) {
+  document.getElementById(id).innerHTML =
+    `<p class="text-smoke/30 text-xs col-span-full py-4 uppercase tracking-widest text-center">${window.esc(text)}</p>`;
+}
+
+function avisar(mensaje, tipo) {
+  if (window.showToast) window.showToast(mensaje, tipo);
+  else alert(mensaje);
+}
+
+// Mensajes de error con el mismo criterio de Galería y Reels (spec 003):
+// antes cada falla decía solo "Error al eliminar…", sin decir por qué.
+async function avisarError(r, queNoSePudo, queYaNoExiste) {
+  let msg;
+  if (r.status === 403) msg = 'No tienes permiso o tu sesión venció. Vuelve a iniciar sesión.';
+  else if (r.status === 404) msg = `${queYaNoExiste} ya no existe. Recarga la página.`;
+  else if (r.status === 400) msg = 'Revisa los datos e intenta de nuevo.';
+  else msg = `Error del servidor (${r.status}). Intenta de nuevo.`;
+  try {
+    const data = await r.json();
+    let detalle = data && (data.detail || data.error);
+    if (!detalle && data && r.status === 400) {
+      const primero = Object.values(data)[0];
+      detalle = Array.isArray(primero) ? primero[0] : primero;
+    }
+    if (typeof detalle === 'string' && detalle) msg += ` (${detalle})`;
+  } catch (_) {}
+  avisar(`${queNoSePudo}: ${msg}`, 'error');
+}
+
+function avisarSinConexion(queNoSePudo) {
+  avisar(`${queNoSePudo}: sin conexión. Revisa tu internet e intenta de nuevo.`, 'error');
+}
+
 function renderServices() {
   fetch('/api/services/')
-    .then(r => r.json())
-    .then(services => {
-      const container = document.getElementById('services-list');
-      if (services.length === 0) {
-        container.innerHTML = '<p class="text-smoke/20 text-xs col-span-full py-4 uppercase tracking-widest text-center">No hay servicios creados</p>';
-        return;
-      }
-      container.innerHTML = services.map(s => `
-        <div class="flex items-center justify-between py-3 px-4 rounded-lg bg-jet border border-white/5 group">
-          <div>
-            <span class="text-white text-sm">${s.name}</span>
-            <span class="text-smoke/30 text-xs ml-2">${s.duration_minutes} min</span>
-          </div>
-          <div class="flex items-center gap-3">
-            <span class="text-gold font-semibold text-sm">$${Number(s.price).toLocaleString('es-CO')}</span>
-            <button onclick='openEditService(${JSON.stringify(s)})' class="text-smoke/30 hover:text-gold transition-colors opacity-0 group-hover:opacity-100">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-            </button>
-            <button onclick="deleteService(${s.id}, '${s.name.replace(/'/g, "\\'")}')" class="text-smoke/30 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-            </button>
-          </div>
-        </div>
-      `).join('');
-    });
+    .then(r => {
+      if (!r.ok) return listMessage('services-list', `No se pudieron cargar los servicios (${r.status}). Recarga la página.`);
+      return r.json().then(paintServices);
+    })
+    .catch(() => listMessage('services-list', 'No se pudieron cargar los servicios. Revisa tu conexión y recarga la página.'));
 }
+
+// Editar y Eliminar van siempre visibles y miden 44 px: antes solo aparecían
+// al pasar el cursor y en el celular no se veían (spec 003, T5.3). Nada de
+// esta página depende de :hover.
+function paintServices(services) {
+  servicesById = new Map(services.map(s => [Number(s.id), s]));
+  if (!services.length) return listMessage('services-list', 'No hay servicios creados');
+  const esc = window.esc;
+  const btn = 'inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] px-2.5 sm:px-3 rounded-md border text-[0.6rem] tracking-wider uppercase font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-wait';
+  document.getElementById('services-list').innerHTML = services.map(s => {
+    const id = Number(s.id);
+    const nombre = esc(s.name);
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2 pl-4 pr-2 rounded-lg bg-jet border border-white/5">
+        <div class="min-w-0 flex-[999_1_9rem]">
+          <span class="text-white text-sm">${nombre}</span>
+          <span class="text-smoke/30 text-xs ml-2 whitespace-nowrap">${esc(s.duration_minutes)} min</span>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+          <span class="text-gold font-semibold text-sm whitespace-nowrap mr-1">$${Number(s.price).toLocaleString('es-CO')}</span>
+          <button type="button" data-act="servicio-editar" data-id="${id}" title="Editar" aria-label="Editar el servicio ${nombre}"
+            class="${btn} border-gold/30 bg-gold/10 text-gold hover:bg-gold hover:text-jet">${ICON_EDIT}<span class="hidden sm:inline">Editar</span></button>
+          <button type="button" data-act="servicio-eliminar" data-id="${id}" title="Eliminar" aria-label="Eliminar el servicio ${nombre}"
+            class="${btn} border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white">${ICON_TRASH}<span class="hidden sm:inline">Eliminar</span></button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('services-list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const s = servicesById.get(Number(b.dataset.id));
+  if (!s) return;
+  if (b.dataset.act === 'servicio-editar') openEditService(s);
+  else if (b.dataset.act === 'servicio-eliminar') deleteService(s.id, s.name, b);
+});
 
 function renderBlockedDates() {
   fetch('/api/admin/blocked-dates/')
-    .then(r => r.json())
-    .then(dates => {
-      const container = document.getElementById('blocked-dates-list');
-      if (dates.length === 0) {
-        container.innerHTML = '<p class="text-smoke/20 text-xs col-span-full py-4 uppercase tracking-widest text-center">No hay fechas bloqueadas</p>';
-        return;
-      }
-      container.innerHTML = dates.map(d => {
-        const dateObj = new Date(d.date + 'T00:00:00');
-        const dateStr = dateObj.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-        return `
-          <div class="p-4 bg-jet border border-white/5 rounded-lg flex flex-col justify-between group h-24">
-            <div>
-              <p class="text-white text-sm font-bold">${dateStr}</p>
-              <p class="text-[0.6rem] text-smoke/40 uppercase tracking-widest truncate">${d.description || 'Sin motivo'}</p>
-            </div>
-            <button onclick="deleteBlockedDate(${d.id})" class="text-[0.55rem] text-rose-500/60 hover:text-rose-500 uppercase font-bold tracking-tighter self-end transition-colors opacity-0 group-hover:opacity-100">
-              Eliminar
-            </button>
-          </div>
-        `;
-      }).join('');
-    });
+    .then(r => {
+      if (!r.ok) return listMessage('blocked-dates-list', `No se pudieron cargar las fechas bloqueadas (${r.status}). Recarga la página.`);
+      return r.json().then(paintBlockedDates);
+    })
+    .catch(() => listMessage('blocked-dates-list', 'No se pudieron cargar las fechas bloqueadas. Revisa tu conexión y recarga la página.'));
 }
 
-function deleteBlockedDate(id) {
+// "Eliminar" (quitar el bloqueo) siempre visible y de 44 px; antes solo
+// aparecía con el cursor (spec 003, T5.3).
+function paintBlockedDates(dates) {
+  if (!dates.length) return listMessage('blocked-dates-list', 'No hay fechas bloqueadas');
+  const esc = window.esc;
+  document.getElementById('blocked-dates-list').innerHTML = dates.map(d => {
+    const dateObj = new Date(d.date + 'T00:00:00');
+    const dateStr = dateObj.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+    return `
+      <div class="p-3 sm:p-4 bg-jet border border-white/5 rounded-lg flex flex-col justify-between gap-2 min-w-0">
+        <div class="min-w-0">
+          <p class="text-white text-sm font-bold">${esc(dateStr)}</p>
+          <p class="text-[0.6rem] text-smoke/40 uppercase tracking-widest truncate">${esc(d.description || 'Sin motivo')}</p>
+        </div>
+        <button type="button" data-act="fecha-eliminar" data-id="${Number(d.id)}" title="Quitar el bloqueo" aria-label="Eliminar el bloqueo del ${esc(dateStr)}"
+          class="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2 rounded-md border border-rose-500/30 bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white text-[0.6rem] tracking-wider uppercase font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 disabled:opacity-50 disabled:cursor-wait">${ICON_TRASH}Eliminar</button>
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('blocked-dates-list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act="fecha-eliminar"]');
+  if (b) deleteBlockedDate(Number(b.dataset.id), b);
+});
+
+function deleteBlockedDate(id, btn) {
+  if (btn && btn.disabled) return;
   if (!confirm('¿Seguro que quieres habilitar esta fecha de nuevo?')) return;
+  if (btn) btn.disabled = true;
+  const accion = 'No se pudo quitar el bloqueo';
   fetch(`/api/admin/blocked-dates/${id}/`, {
     method: 'DELETE',
     headers: { 'X-CSRFToken': getCookie('csrftoken') }
   })
-  .then(r => {
-    if (!r.ok) throw new Error('Error al habilitar la fecha');
-    renderBlockedDates();
+  .then(async r => {
+    if (r.ok) {
+      renderBlockedDates();
+      avisar('Bloqueo quitado: ese día vuelve a su horario normal.', 'success');
+      return;
+    }
+    await avisarError(r, accion, 'Esa fecha bloqueada');
+    if (r.status === 404) renderBlockedDates();
   })
-  .catch(err => alert(err.message));
+  .catch(() => avisarSinConexion(accion))
+  .finally(() => { if (btn && btn.isConnected) btn.disabled = false; });
 }
 
 function openEditService(service) {
@@ -307,8 +382,12 @@ function openEditService(service) {
   document.getElementById('modal-edit-service').classList.remove('hidden');
 }
 
+let savingService = false;
+
 document.getElementById('form-edit-service').addEventListener('submit', function(e) {
   e.preventDefault();
+  if (savingService) return;
+  const btn = document.getElementById('edit-service-submit');
   const id = document.getElementById('edit-service-id').value;
   const data = {
     name: document.getElementById('edit-service-name').value,
@@ -316,34 +395,61 @@ document.getElementById('form-edit-service').addEventListener('submit', function
     duration_minutes: document.getElementById('edit-service-duration').value,
     description: document.getElementById('edit-service-description').value,
   };
+  savingService = true;
+  btn.disabled = true;
+  btn.textContent = 'Guardando…';
+  const accion = 'No se pudo guardar el servicio';
   fetch(`/api/services/${id}/`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
     body: JSON.stringify(data)
   })
-  .then(r => {
-    if (!r.ok) throw new Error('Error al editar');
-    return r.json();
+  .then(async r => {
+    if (r.ok) {
+      document.getElementById('modal-edit-service').classList.add('hidden');
+      renderServices();
+      avisar('Servicio actualizado.', 'success');
+      return;
+    }
+    await avisarError(r, accion, 'Ese servicio');
+    if (r.status === 404) renderServices();
   })
-  .then(() => {
-    document.getElementById('modal-edit-service').classList.add('hidden');
-    renderServices();
-  })
-  .catch(err => alert(err.message));
+  .catch(() => avisarSinConexion(accion))
+  .finally(() => {
+    savingService = false;
+    btn.disabled = false;
+    btn.textContent = 'Guardar';
+  });
 });
 
-function deleteService(id, name) {
+function deleteService(id, name, btn) {
+  if (btn && btn.disabled) return;
   if (!confirm(`¿Seguro que quieres eliminar el servicio "${name}"?`)) return;
+  if (btn) btn.disabled = true;
+  const accion = 'No se pudo eliminar el servicio';
   fetch(`/api/services/${id}/`, {
     method: 'DELETE',
     headers: { 'X-CSRFToken': getCookie('csrftoken') }
   })
-  .then(r => {
-    if (!r.ok) throw new Error('Error al eliminar el servicio');
-    renderServices();
+  .then(async r => {
+    if (r.ok) {
+      renderServices();
+      avisar('Servicio eliminado.', 'success');
+      return;
+    }
+    await avisarError(r, accion, 'Ese servicio');
+    if (r.status === 404) renderServices();
   })
-  .catch(err => alert(err.message));
+  .catch(() => avisarSinConexion(accion))
+  .finally(() => { if (btn && btn.isConnected) btn.disabled = false; });
 }
+
+// Esc cierra la ventana abierta (crear, editar o bloquear).
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  ['modal-create-service', 'modal-edit-service', 'modal-block-date'].forEach(id =>
+    document.getElementById(id).classList.add('hidden'));
+});
 
 function getCookie(name) {
   let cookieValue = null;
