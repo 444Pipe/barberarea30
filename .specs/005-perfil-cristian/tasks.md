@@ -25,14 +25,17 @@
 - [x] **T0.1** Llevar a Juan y Cristian las preguntas que siguen abiertas en `requirements.md` §10 y anotar las respuestas.
   - **Hecho (11-dic, noche):** P-D1b/c, P-5, P-D4a, P-D4c y P-1 respondidas. Nada bloquea empezar.
   - Las que siguen abiertas (P-D2e, P-D5c, P-D6, P-1b, P-3, P-6 a P-10) tienen propuesta base: se implementa con la base y se ajusta si Juan dice otra cosa.
-- [ ] **T0.2** Commitear, o confirmar con Juan, el trabajo sin commitear de la insignia:
+- [x] **T0.2** Commitear, o confirmar con Juan, el trabajo sin commitear de la insignia:
   - `apps/users/context_processors.py`, `templates/admin/_role_chip.html`, `base_admin.html`;
   - `config/settings/base.py`, `static/css/admin.css`;
   - `InsigniaDePerfilTests`.
   - **Verificación:** `python manage.py test apps.users` en verde.
-- [ ] **T0.3** Acordar el orden de merge con los specs 002 (Keratina: de su resultado depende CA-18) y 006. Tocan los mismos archivos: `bookings/views.py`, `seed.py`, `base_admin.html` y servicios.
-- [ ] **T0.4** **(R-8, desplegable solo)** Fijar el correo de `cristian.admin` por `username` en `seed.py:776-785`, no por `display_name__icontains='cristian'`. Dejar una sola fuente del dato (hoy son dos: `:662` y `:782`).
+  - **Hecho (11-dic):** ya está commiteado en la rama `feat/panel-responsivo-insignia`, unida a `feat/perfil-independiente`. `apps.users` en verde (118 en total al empezar).
+- [x] **T0.3** Acordar el orden de merge con los specs 002 (Keratina: de su resultado depende CA-18) y 006. Tocan los mismos archivos: `bookings/views.py`, `seed.py`, `base_admin.html` y servicios.
+  - **Hecho (11-dic):** orden decidido: 006 → 002 → 005 (esta, la última). 002 y 006 se programan en paralelo en otras ramas; aquí los cambios en los archivos compartidos (`cashflow/services.py`, `cashflow/views.py`, `seed.py`, `barbers/models.py`, `barbers/serializers.py`, `bookings/views.py`, `bookings/validators.py`, `bookings.html`, `barbers.html`, `reserva.js`) son guardias cortas, sin reordenar código ajeno. La migración de barberos va como `0022_barber_independiente`: al unir, se re-apunta su dependencia a la última de 006.
+- [x] **T0.4** **(R-8, desplegable solo)** Fijar el correo de `cristian.admin` por `username` en `seed.py:776-785`, no por `display_name__icontains='cristian'`. Dejar una sola fuente del dato (hoy son dos: `:662` y `:782`).
   - **Verificación:** `SeedNoPisaIndependienteTests.test_correo_por_usuario`: con dos `Barber` "Cristian", el correo cae en `cristian.admin`.
+  - **Hecho (11-dic):** una sola fuente, `CRISTIAN_ADMIN_EMAIL` en `seed.py`, usada al crear la cuenta y al fijar el correo por `username`. La prueba corre `seed.py` completo con `runpy` (`correr_seed()` en `apps/users/tests.py`).
 
 ## Fase 1 — Base: modelo y acceso, sin cambio visible
 

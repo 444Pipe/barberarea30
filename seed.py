@@ -655,11 +655,16 @@ pm2, _ = PaymentMethod.objects.get_or_create(slug='transferencia', defaults={'na
 # siguiente deploy la respeta.
 import secrets as _secrets
 
+# Correo de la cuenta principal de Cristian: UNA sola fuente (se usa al crearla
+# y al fijarlo más abajo, siempre por usuario). Antes el seed lo ponía buscando
+# "cristian" en el nombre del barbero, y con su perfil independiente hay dos.
+CRISTIAN_ADMIN_EMAIL = 'cristiangome930@gmail.com'
+
 users_to_create = [
     {'username': 'camilorf', 'env': 'SEED_CAMILO_PASSWORD', 'email': 'camilo@area30.co'},
     # Cuenta única de Cristian: socio (superadmin) y barbero a la vez. Su antigua
     # cuenta de barbero `cristiang` se unió a esta en oct-2026 (merge_user_accounts).
-    {'username': 'cristian.admin', 'env': 'SEED_CRISTIAN_PASSWORD', 'email': 'cristian@area30.co'},
+    {'username': 'cristian.admin', 'env': 'SEED_CRISTIAN_PASSWORD', 'email': CRISTIAN_ADMIN_EMAIL},
     {'username': 'soporte_tecnico', 'env': 'SEED_SOPORTE_PASSWORD', 'email': 'soporte@area30.co'},
 ]
 
@@ -774,14 +779,15 @@ try:
 except Exception as e:
     print("Error actualizando email de Samuel:", e)
 
-# Actualizar email de Cristian para notificaciones exclusivas
+# Correo de Cristian para sus avisos de barbero: se fija por USUARIO
+# (`cristian.admin`), nunca por el nombre del barbero. Con el perfil
+# independiente hay dos "Cristian" y el de nombre podía caer en el otro.
 try:
-    from apps.barbers.models import Barber
-    cristian = Barber.objects.filter(display_name__icontains='cristian').first()
-    if cristian and cristian.user:
-        cristian.user.email = 'cristiangome930@gmail.com'
-        cristian.user.save()
-        print("Email de Cristian actualizado a cristiangome930@gmail.com")
+    _cristian_user = User.objects.filter(username='cristian.admin').first()
+    if _cristian_user and _cristian_user.email != CRISTIAN_ADMIN_EMAIL:
+        _cristian_user.email = CRISTIAN_ADMIN_EMAIL
+        _cristian_user.save(update_fields=['email'])
+        print(f"Email de cristian.admin actualizado a {CRISTIAN_ADMIN_EMAIL}")
 except Exception as e:
     print("Error actualizando email de Cristian:", e)
 

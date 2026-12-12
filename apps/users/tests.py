@@ -107,3 +107,48 @@ class InsigniaDePerfilTests(TestCase):
         self.assertIn('images/logo_area30_panel', html)
         self.assertIn('role-chip role-soporte', html)
         self.assertNotIn('Admin Panel</span>', html)
+
+
+def correr_seed():
+    """Corre seed.py completo sobre la BD de la prueba (como en cada arranque).
+
+    seed.py es un script: se ejecuta con runpy desde la raíz del repo (abre
+    data.json con ruta relativa) y su salida se descarta.
+    """
+    import contextlib
+    import io
+    import os
+    import runpy
+    from django.conf import settings
+
+    cwd = os.getcwd()
+    os.chdir(settings.BASE_DIR)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(str(settings.BASE_DIR / 'seed.py'), run_name='__seed__')
+    finally:
+        os.chdir(cwd)
+
+
+class SeedNoPisaIndependienteTests(TestCase):
+    """seed.py corre en cada arranque: no puede tocar el perfil independiente."""
+
+    def test_correo_por_usuario(self):
+        shop = Barbershop.objects.create(name='Área 30 Test')
+        # Otro "Cristian" creado ANTES que el del local: buscar por nombre lo
+        # agarraba a él y le ponía el correo de cristian.admin.
+        otro = User.objects.create_user('cristian.barber', password='x')
+        UserProfile.objects.create(user=otro, role='barber', barbershop=shop)
+        Barber.objects.create(user=otro, barbershop=shop, display_name='cristian.barber',
+                              commission_percentage=Decimal('0'))
+        admin = User.objects.create_user('cristian.admin', password='x', email='viejo@x.co')
+        UserProfile.objects.create(user=admin, role='superadmin', barbershop=shop)
+        Barber.objects.create(user=admin, barbershop=shop, display_name='Cristian',
+                              commission_percentage=Decimal('50'))
+
+        correr_seed()
+
+        admin.refresh_from_db()
+        otro.refresh_from_db()
+        self.assertEqual(admin.email, 'cristiangome930@gmail.com')
+        self.assertEqual(otro.email, '')
