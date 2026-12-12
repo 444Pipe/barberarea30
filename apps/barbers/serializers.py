@@ -195,9 +195,21 @@ class BarberAdminSerializer(serializers.ModelSerializer):
             if user_modified:
                 instance.user.save()
 
+        pct_antes = instance.commission_percentage
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()
+        # Spec 005 (T9.3, R-4): todo cambio del % de comisión queda en la auditoría.
+        if 'commission_percentage' in validated_data and pct_antes != instance.commission_percentage \
+                and not instance.es_independiente:
+            from apps.analytics.models import log_audit
+            log_audit(
+                getattr(request, 'user', None) if request else None, 'commission', instance,
+                {'commission_percentage': [str(pct_antes), str(instance.commission_percentage)]},
+                request,
+                extra_data={'msg': f'Cambió el % de comisión de {instance.display_name}: '
+                                   f'{pct_antes}% → {instance.commission_percentage}%'},
+            )
         
         if specialties is not None:
             instance.specialties.set(specialties)

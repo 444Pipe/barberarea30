@@ -124,29 +124,34 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f'OK Barbería "{shop.name}" {action}'))
 
         # ─── Admin User ──────────────────────────
-        admin_user, created = User.objects.get_or_create(
-            username='admin',
-            defaults={
-                'first_name': 'Admin',
-                'last_name': 'Área 30',
-                'email': 'admin@area30.co',
-                'is_staff': True,
-            }
-        )
-        if created:
-            admin_user.set_password('admin123')
-            admin_user.save()
+        # Spec 005 (T9.5, R-9): ya no se crea `admin` con una clave fija
+        # versionada (admin123). Solo se crea si viene SEED_ADMIN_PASSWORD; si
+        # la cuenta ya existe, se deja su clave como está.
+        import os
+        admin_user = User.objects.filter(username='admin').first()
+        created = False
+        if admin_user is None:
+            env_pwd = os.environ.get('SEED_ADMIN_PASSWORD', '').strip()
+            if not env_pwd:
+                self.stdout.write(self.style.WARNING(
+                    'Usuario admin no creado: define SEED_ADMIN_PASSWORD para crearlo.'))
+            else:
+                admin_user = User.objects.create_user(
+                    username='admin', password=env_pwd, first_name='Admin', last_name='Área 30',
+                    email='admin@area30.co', is_staff=True)
+                created = True
 
-        UserProfile.objects.update_or_create(
-            user=admin_user,
-            defaults={
-                'role': 'superadmin',
-                'barbershop': shop,
-                'phone': '+57 312 487 9250',
-            }
-        )
-        self.stdout.write(self.style.SUCCESS(
-            f'OK Usuario admin {"creado (pass: admin123)" if created else "ya existía"}'
-        ))
+        if admin_user is not None:
+            UserProfile.objects.update_or_create(
+                user=admin_user,
+                defaults={
+                    'role': 'superadmin',
+                    'barbershop': shop,
+                    'phone': '+57 312 487 9250',
+                }
+            )
+            self.stdout.write(self.style.SUCCESS(
+                f'OK Usuario admin {"creado (clave de SEED_ADMIN_PASSWORD)" if created else "ya existía"}'
+            ))
 
         self.stdout.write(self.style.SUCCESS('\nOK Seed completado exitosamente'))

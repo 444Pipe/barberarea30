@@ -228,10 +228,15 @@ Se sigue la tabla de `design.md` §3.5.
 ## Fase 9 — Riesgos actuales de `cristian.admin` (`design.md` §8)
 
 - [ ] **T9.1 (R-6) [si P-10]** El modal no cambia usuario ni clave de cuentas `is_staff` o con `Partner` (`apps/barbers/serializers.py:134-155`). Opcional: el `UserAdmin` de T6.1 protege también las cuentas canónicas.
+  - No hecho (12-dic): P-10 sigue abierta y sin propuesta base. Mientras tanto, el `UsuarioAdmin` de T6.1 ya impide tocar las cuentas de soporte e independientes desde `/django-admin/`, pero no las canónicas (`cristian.admin`, `camilorf`).
 - [ ] **T9.2 (R-7) [si P-10]** No se puede borrar un `Barber` con historial; solo ocultarlo (`apps/barbers/views.py:266-274`).
-- [ ] **T9.3 (R-4)** Auditar todo cambio de `commission_percentage` (`apps/barbers/serializers.py:157-159`).
+  - No hecho (12-dic): P-10 sin respuesta. Para CristianLocal, el `PROTECT` de `misma_persona` ya impide borrarlo (el borrado responde 400 en vez de 500 desde la fase 5).
+- [x] **T9.3 (R-4)** Auditar todo cambio de `commission_percentage` (`apps/barbers/serializers.py:157-159`).
+  - Hecho (12-dic): `BarberAdminSerializer.update` deja un `AuditLog` (acción `commission`, antes/después) cuando cambia el %; no para el independiente (no tiene comisión). "Prohibir cambiarse el propio" (mitigación de R-4 en design §8) entra en P-9 y no se hizo. Prueba: `ComisionAuditadaTests` (`apps/barbers/tests.py`).
 - [ ] **T9.4 (R-1, R-2, R-3, R-5) [si P-9]** "Nadie maneja su propia plata": aprobación, vales, liquidación y aportes propios (`apps/cashflow/services.py:1276-1280`, `cashflow/views.py:1751-1824`, `:1855-1960`, `roi/views.py:199-232`).
-- [ ] **T9.5 (R-9)** `seed_services` deja de crear `admin`/`admin123` o exige una variable de entorno.
+  - No hecho (12-dic): P-9 sigue abierta y sin propuesta base.
+- [x] **T9.5 (R-9)** `seed_services` deja de crear `admin`/`admin123` o exige una variable de entorno.
+  - Hecho (12-dic): `seed_services` solo crea `admin` si viene `SEED_ADMIN_PASSWORD` (y con esa clave); si ya existe no le toca la clave. Pruebas: `SeedServicesSinClaveFijaTests` (`apps/services/tests.py`, nuevo).
 
 ## Fase 10 — Cierre
 

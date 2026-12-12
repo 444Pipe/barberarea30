@@ -347,3 +347,31 @@ class BarberoIndependienteTests(TestCase):
         r = self._horario(self.esc.indep_user, self.esc.cristian_local, 'post', 'work-hours/mode/',
                           {'only_custom_hours': True})
         self.assertEqual(r.status_code, 403)
+
+
+class ComisionAuditadaTests(TestCase):
+    """Spec 005 (T9.3, R-4): cambiar el % de comisión de un barbero desde el
+    modal queda en el log de auditoría (antes no dejaba rastro)."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+
+    def test_cambio_de_porcentaje_auditado(self):
+        from apps.analytics.models import AuditLog
+        self.client.force_login(self.esc.camilo)
+        url = f'/api/admin/barbers/{self.esc.frank.pk}/'
+        r = self.client.patch(url, {'commission_percentage': '60'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        log = AuditLog.objects.get(action='commission', object_id=self.esc.frank.pk)
+        self.assertEqual(log.user, self.esc.camilo)
+        self.assertEqual([Decimal(x) for x in log.changes['commission_percentage']],
+                         [Decimal('50'), Decimal('60')])
+        # Guardar sin cambiar el % no deja otra línea.
+        r = self.client.patch(url, {'commission_percentage': '60', 'bio': 'x'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(AuditLog.objects.filter(action='commission').count(), 1)
+
