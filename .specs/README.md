@@ -19,7 +19,7 @@ su encabezado.
 | 003 | [La galería no deja borrar fotos](003-galeria-no-deja-borrar/requirements.md) | **Lista para implementar** | Solo confirmar con Cristian que lo intentó desde el celular (P-1). El arreglo sirve igual en computador |
 | 004 | [Pago de quincena con fecha de corte](004-pago-quincena-con-corte/requirements.md) | **En pausa** | Juan, 11-dic-2026: "el tema de la quincena ya quedó resuelto". Se conserva por si vuelve a pasar |
 | 005 | [Perfil de Cristian como barbero independiente](005-perfil-cristian/requirements.md) | **Lista para implementar** | Todo lo que bloqueaba está respondido: `cristian.barber`, sin correo, no aparece en el panel del local, no entra en "El primero libre", Juan y Felipe comparten `soporte`. Lo abierto tiene propuesta base |
-| 006 | [Comisión por servicio: Frank 60 % en Color y Keratina](006-comision-por-servicio/requirements.md) | **Lista para implementar** | Respondido: 60 % sobre el total, desde el despliegue, sin tocar lo ya cobrado. Antes hay que arreglar `fix-frank-history` ([P-A2](001-proyecto/pendientes.md)) |
+| 006 | [Comisión por servicio: Frank 60 % en Color y Keratina](006-comision-por-servicio/requirements.md) | **Lista para implementar** | Respondido: 60 % sobre el total, desde el despliegue, sin tocar lo ya cobrado. Su prerrequisito, retirar `fix-frank-history` ([P-A2](001-proyecto/pendientes.md)), está hecho en `fix/fix-frank-history` (falta merge) |
 
 ## Por dónde empezar (próxima sesión)
 
@@ -28,7 +28,7 @@ Orden recomendado. Cada paso en su **propia rama** desde `main`, siguiendo el
 
 | Paso | Qué | Rama sugerida | Por qué en este orden |
 | --- | --- | --- | --- |
-| 1 | P-A2: retirar o blindar `fix-frank-history` (`apps/cashflow/views.py:1345`, ruta en `apps/cashflow/urls.py:13`) | `fix/fix-frank-history` | Es pequeño y es prerrequisito de 006: hoy un GET reescribe todas las comisiones de Frank al 50 % |
+| 1 | **Hecho** (falta merge). P-A2: retirar o blindar `fix-frank-history` (`apps/cashflow/views.py:1345`, ruta en `apps/cashflow/urls.py:13`) | `fix/fix-frank-history` | Es pequeño y es prerrequisito de 006: hoy un GET reescribe todas las comisiones de Frank al 50 % |
 | 2 | 003 · Galería | `fix/galeria-borrar` | Pequeño y Cristian lo está esperando |
 | 3 | 006 · Comisión por servicio | `feat/comision-por-servicio` | Depende del paso 1 |
 | 4 | 002 · Keratina | `feat/keratina` | Preguntar antes P-2b, P-3 y P-5. La excepción de 60 % de Keratina se crea cuando exista el servicio (ver 006) |

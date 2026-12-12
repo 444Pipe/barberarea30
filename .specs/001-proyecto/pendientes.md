@@ -13,7 +13,7 @@ Criterio de prioridad:
 | Código | Prioridad | Tema | Dominio |
 | --- | --- | --- | --- |
 | P-A1 | Alta | Eliminar un barbero borra en cascada sus comisiones, vales y liquidaciones | barberos, caja |
-| P-A2 | Alta | `GET fix-frank-history/` reescribe todo el historial de Frank (y se dispara con un simple enlace) | caja |
+| P-A2 | Alta | **Resuelto** (fase 0 de 006, rama `fix/fix-frank-history`): `GET fix-frank-history/` reescribía todo el historial de Frank (y se disparaba con un simple enlace) | caja |
 | P-A3 | Alta | `seed_services` / `/init-soporte/` revierten precios y crean `admin`/`admin123` superadmin | servicios, usuarios |
 | P-A4 | Alta | `seed.py` impone el horario dominical a todos los barberos en cada arranque | barberos, reservas |
 | P-A5 | Alta | Una venta pendiente que se aprueba después de un corte nunca entra al "Debe haber" | caja |
@@ -59,6 +59,8 @@ Las reservas y ventas, en cambio, quedan con `barber = NULL` (`apps/bookings/mod
 **Dirección (no decidida).** Desactivar en vez de borrar (`Barber.is_active`) o cambiar a `PROTECT` los tres FK de dinero.
 
 ### P-A2. `GET /api/admin/cashflow/fix-frank-history/` reescribe todo el historial de Frank
+
+**Resuelto** (11-dic-2026, fase 0 de [006](../006-comision-por-servicio/tasks.md), rama `fix/fix-frank-history`; rige cuando entre a `main`). Se retiraron la URL, la vista `fix_frank_history_view` y el comando `fix_frank_history`. Prueba: `FixFrankHistoryRetiradoTests` (`apps/cashflow/tests.py`): la URL responde 404, el comando ya no existe y una comisión de Frank al 60 % queda igual. Lo que sigue describe cómo era.
 
 **Qué pasa.** `fix_frank_history_view` (`apps/cashflow/urls.py:13`, `apps/cashflow/views.py:1343-1486`) es un `@api_view(['GET'])` con `IsOperationalAdminOrAbove`. Al llamarlo:
 
@@ -147,7 +149,7 @@ La tabla `#in-hours` del inicio dice "Domingos 10:00 a. m. – 3:00 p. m." (`tem
 
 ### P-M7. El ajuste de materiales de Frank vive fuera de `Commission.save()`
 
-En el checkout con materiales, la comisión se corrige con `Commission.objects.filter(id=…).update(...)` para saltarse el recálculo de `save()` (`apps/cashflow/services.py:1324-1331`). Cualquier `save()` posterior sobre esa comisión (Django admin, el comando `fix_frank_history`, código futuro) la recalcula desde la base completa y la infla. `recalculate_unpaid_commissions` lo sabe y usa `.update()` a propósito (`apps/cashflow/services.py:244-246`). La regla es implícita: no hay campo que marque "comisión con ajuste manual".
+En el checkout con materiales, la comisión se corrige con `Commission.objects.filter(id=…).update(...)` para saltarse el recálculo de `save()` (`apps/cashflow/services.py:1324-1331`). Cualquier `save()` posterior sobre esa comisión (Django admin, código futuro; el comando `fix_frank_history` también lo hacía hasta que se retiró por `P-A2`) la recalcula desde la base completa y la infla. `recalculate_unpaid_commissions` lo sabe y usa `.update()` a propósito (`apps/cashflow/services.py:244-246`). La regla es implícita: no hay campo que marque "comisión con ajuste manual".
 
 ### P-M8. Contraseñas por defecto, login sin límite y usuario en minúsculas
 

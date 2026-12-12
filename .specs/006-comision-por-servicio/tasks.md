@@ -12,9 +12,10 @@ Reglas para quien implemente:
 
 ## Fase 0 · Prerequisito: `fix-frank-history`
 
-- [ ] **0.1** Retirar la URL `cashflow/fix-frank-history/` y la vista `fix_frank_history_view`, junto con el comando `fix_frank_history` (pendiente P-A2 de la línea base). Si Juan prefiere conservarlos: `POST` solo de socios, con simulación previa, y los dos dejan fuera `rate_source='service'` y lo ya pagado. Esta segunda opción va después de 1.2, porque necesita la columna.
+- [x] **0.1** Retirar la URL `cashflow/fix-frank-history/` y la vista `fix_frank_history_view`, junto con el comando `fix_frank_history` (pendiente P-A2 de la línea base). Si Juan prefiere conservarlos: `POST` solo de socios, con simulación previa, y los dos dejan fuera `rate_source='service'` y lo ya pagado. Esta segunda opción va después de 1.2, porque necesita la columna.
   - Archivos: `apps/cashflow/urls.py:13`, `apps/cashflow/views.py:1343-1486`, `apps/cashflow/management/commands/fix_frank_history.py`, la lista de comandos de `CLAUDE.md`.
   - Verificación: `test_fix_frank_history_retirado`. `grep -rn fix-frank-history templates static` no encuentra nada (hoy tampoco).
+  - **Hecho** (11-dic-2026, rama `fix/fix-frank-history`): se retiraron los tres (la base de P-A2). Pruebas: `FixFrankHistoryRetiradoTests.test_la_url_ya_no_existe_y_no_toca_las_comisiones` y `test_el_comando_ya_no_existe` (`apps/cashflow/tests.py`). La línea del comando ya salió de `CLAUDE.md`.
 - [ ] **0.2** Confirmar con Juan la propuesta de P-4 (otro barbero en Color o Keratina → su % de perfil). No bloquea.
 
 ## Fase 1 · Modelos y autocuración
@@ -72,7 +73,7 @@ Reglas para quien implemente:
 ## Fase 6 · Documentación y cierre
 
 - [ ] **6.1** `CLAUDE.md`: sección corta "Comisión por servicio" (dónde se configura, que va sobre el total, que se congela en el cobro, que el detector la ignora). Además, quitar `fix_frank_history` de la lista de comandos si se retiró.
-- [ ] **6.2** En `.specs/001-proyecto/pendientes.md`, marcar P-A2 como resuelto por 006 (lo hace quien implemente, al cerrar).
+- [x] **6.2** En `.specs/001-proyecto/pendientes.md`, marcar P-A2 como resuelto por 006 (lo hace quien implemente, al cerrar). Hecho junto con la fase 0.
 - [ ] **6.3** *(Opcional, preguntar a Juan.)* Que solo los socios puedan cambiar el % base del perfil (`BarberAdminSerializer` ignora `commission_percentage` si no escribe un socio).
 - [ ] **6.4** `python manage.py test apps` completo, en verde.
 

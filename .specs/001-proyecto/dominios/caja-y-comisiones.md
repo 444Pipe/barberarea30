@@ -95,7 +95,7 @@ No se valida el descuento contra el precio ni la propina que manda un barbero (`
 
 ### Comandos
 
-`audit_cash_box` (solo lectura), `convert_expense_to_advance`, `fix_frank_history` (`P-A2`), `fix_unpaid_commissions` (en `apps/cashflow/management/commands/`).
+`audit_cash_box` (solo lectura), `convert_expense_to_advance`, `fix_unpaid_commissions` (en `apps/cashflow/management/commands/`). `fix_frank_history` se retiró (`P-A2`).
 
 ## Endpoints
 
@@ -107,7 +107,7 @@ Todos bajo `/api/admin/` (`apps/cashflow/urls.py`). Permisos en [../producto.md]
 | `GET cashflow/pending-approvals/`, `POST cashflow/sales/<id>/approve|reject/` (+ alias `sales/…`) | operativo y socios |
 | `POST cashflow/daily-close/`, `GET …/preview/`, `…/daily-closes/`, `…/<id>/detail/` | operativo y socios |
 | `DELETE cashflow/daily-close/<id>/delete/` | socios |
-| `GET cashflow/fix-frank-history/` | operativo y socios, **GET que escribe** (`P-A2`) |
+| `cashflow/fix-frank-history/` | **Retirada** (`P-A2`): responde 404 |
 | `cashflow/barber-payments/…` | operativo y socios; borrar pago y recalcular: socios |
 | `cashflow/cash/…` (movimientos, corte, cortes, punto de partida) | socios (listar cortes: operativo también) |
 | `POST cashflow/sales/<id>/edit-payment/`, `cashflow/inventory-sales/<id>/edit-payment/` | operativo y socios |

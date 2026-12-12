@@ -35,7 +35,6 @@ python manage.py collectstatic --noinput
 python manage.py createsoporte                 # ensures the "soporte_tecnico" superuser
 python manage.py seed_services                 # syncs the 9 canonical services
 python manage.py send_post_sale_surveys        # apps/bookings — manual trigger of the survey job
-python manage.py fix_frank_history             # apps/cashflow — backfill for Frank's commissions
 python manage.py reset_roi                     # apps/roi — wipe ROI snapshots
 python manage.py audit_cash_box                # apps/cashflow — audita el cuadre de caja (solo lectura)
 python manage.py convert_expense_to_advance --expense-id N --barber-id N --apply

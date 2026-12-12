@@ -881,3 +881,52 @@ class RegresionesDeLaRevisionTests(TestCase):
             'templates/barberos/pagos_vales.html', encoding='utf-8').read()
         self.assertIn('payment_source', html)
         self.assertIn("'Content-Type': 'application/json'", html)
+
+
+class FixFrankHistoryRetiradoTests(TestCase):
+    """P-A2: `fix-frank-history` se retiró (URL, vista y comando).
+
+    Era un GET que, con solo abrir el enlace, ponía a Frank en 50 % y
+    reescribía al 50 % todas sus comisiones, pagadas o no, y todos los cierres.
+    Habría devuelto al 50 % las comisiones de Color y Keratina (spec 006) y
+    tocado las de mayo-2026, que se dejaron así a propósito.
+    """
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.camilo = User.objects.create_user('camilo_test', password='x')
+        UserProfile.objects.create(user=self.camilo, role='superadmin',
+                                   barbershop=self.shop)
+        frank_user = User.objects.create_user('frank_test', password='x',
+                                              first_name='Frank')
+        UserProfile.objects.create(user=frank_user, role='operational_admin',
+                                   barbershop=self.shop)
+        self.frank = Barber.objects.create(
+            user=frank_user, barbershop=self.shop, display_name='Frank',
+            commission_percentage=Decimal('60.00'),
+        )
+        sale = Sale.objects.create(
+            barber=self.frank, base_price=Decimal('200000'),
+            approval_status=Sale.STATUS_APPROVED,
+        )
+        self.comision = Commission.objects.create(
+            sale=sale, barber=self.frank, percentage=Decimal('60.00'),
+        )
+
+    def test_la_url_ya_no_existe_y_no_toca_las_comisiones(self):
+        self.client.force_login(self.camilo)
+        r = self.client.get('/api/admin/cashflow/fix-frank-history/')
+        self.assertEqual(r.status_code, 404)
+
+        self.comision.refresh_from_db()
+        self.frank.refresh_from_db()
+        self.assertEqual(self.comision.percentage, Decimal('60.00'))
+        self.assertEqual(self.comision.commission_amount, Decimal('120000'))
+        self.assertEqual(self.frank.commission_percentage, Decimal('60.00'))
+
+    def test_el_comando_ya_no_existe(self):
+        from django.core.management import CommandError, call_command
+        with self.assertRaises(CommandError):
+            call_command('fix_frank_history')
+        self.comision.refresh_from_db()
+        self.assertEqual(self.comision.percentage, Decimal('60.00'))
