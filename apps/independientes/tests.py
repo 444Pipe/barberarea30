@@ -462,5 +462,155 @@ class FugasIndependienteTests(EscenarioIndependiente, TestCase):
         acciones = set(EventoIndependiente.objects.values_list('accion', flat=True))
         self.assertTrue({'cita_creada', 'cita_reagendada', 'cita_cancelada'} <= acciones, acciones)
 
+@override_settings(SECURE_SSL_REDIRECT=False)
+class DjangoAdminIndependienteTests(EscenarioIndependiente, TestCase):
+    """CA-23 (design §3.6): Camilo y `cristian.admin` siguen siendo
+    superusuarios de Django, pero no pueden apoderarse de `soporte` ni del
+    perfil independiente, ni leer o asignarle citas, desde `/django-admin/`."""
+
+    def setUp(self):
+        self.armar_escenario()
+
+    def _ids_changelist(self, url):
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200, url)
+        return set(r.context['cl'].queryset.values_list('pk', flat=True))
+
+    def test_usuarios_protegidos_no_se_ven_ni_se_tocan(self):
+        for socio in (self.camilo, self.cristian_admin):
+            self.login(socio)
+            ids = self._ids_changelist('/django-admin/auth/user/')
+            self.assertNotIn(self.soporte.pk, ids)
+            self.assertNotIn(self.indep_user.pk, ids)
+            self.assertIn(self.frank_user.pk, ids)
+            self.assertIn(self.soporte_tecnico.pk, ids)   # P-1b: no es soporte
+            for cuenta in (self.soporte, self.indep_user):
+                r = self.client.get(f'/django-admin/auth/user/{cuenta.pk}/change/')
+                self.assertNotEqual(r.status_code, 200)
+                r = self.client.post(f'/django-admin/auth/user/{cuenta.pk}/password/', {
+                    'password1': 'ClaveNueva.2026x', 'password2': 'ClaveNueva.2026x'})
+                self.assertIn(r.status_code, (403, 404))
+                r = self.client.post(f'/django-admin/auth/user/{cuenta.pk}/delete/', {'post': 'yes'})
+                self.assertNotEqual(r.status_code, 200)
+        for cuenta in (self.soporte, self.indep_user):
+            cuenta.refresh_from_db()
+            self.assertTrue(cuenta.check_password('x'))
+            self.assertTrue(User.objects.filter(pk=cuenta.pk).exists())
+
+    def test_nadie_se_renombra_soporte(self):
+        from django.forms.models import model_to_dict
+        from apps.users.admin import UsuarioChangeForm, UsuarioCreationForm
+        datos = model_to_dict(self.camilo)
+        datos['username'] = 'Soporte'
+        form = UsuarioChangeForm(datos, instance=self.camilo)
+        self.assertFalse(form.is_valid())
+        self.assertIn('username', form.errors)
+        form = UsuarioCreationForm({'username': 'soporte', 'password1': 'ClaveNueva.2026x',
+                                    'password2': 'ClaveNueva.2026x'})
+        self.assertFalse(form.is_valid())
+        self.assertIn('username', form.errors)
+        # Un nombre normal sí pasa.
+        form = UsuarioCreationForm({'username': 'nuevo.barbero', 'password1': 'ClaveNueva.2026x',
+                                    'password2': 'ClaveNueva.2026x'})
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_barbero_independiente_fuera_y_campos_de_solo_lectura(self):
+        from django.contrib import admin
+        from django.test import RequestFactory
+        self.login(self.camilo)
+        ids = self._ids_changelist('/django-admin/barbers/barber/')
+        self.assertNotIn(self.indep.pk, ids)
+        self.assertIn(self.cristian_local.pk, ids)
+        r = self.client.get(f'/django-admin/barbers/barber/{self.indep.pk}/change/')
+        self.assertNotEqual(r.status_code, 200)
+        req = RequestFactory().get('/django-admin/')
+        req.user = self.camilo
+        ma = admin.site._registry[Barber]
+        campos = set(ma.get_readonly_fields(req, self.cristian_local))
+        self.assertTrue({'user', 'es_independiente', 'misma_persona', 'is_available'} <= campos, campos)
+        self.assertNotIn('is_available', ma.get_readonly_fields(req, self.frank))
+        req.user = self.soporte
+        self.assertEqual(list(ma.get_readonly_fields(req, self.cristian_local)), [])
+        # Desde la página: el formulario de CristianLocal no trae is_available editable.
+        r = self.client.get(f'/django-admin/barbers/barber/{self.cristian_local.pk}/change/')
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn('is_available', r.context['adminform'].form.fields)
+
+    def test_citas_y_perfiles_sin_lo_privado(self):
+        self.login(self.camilo)
+        ids = self._ids_changelist('/django-admin/bookings/booking/')
+        self.assertNotIn(self.cita_indep.pk, ids)
+        self.assertIn(self.cita_local.pk, ids)
+        r = self.client.get(f'/django-admin/bookings/booking/{self.cita_indep.pk}/change/')
+        self.assertNotEqual(r.status_code, 200)
+        r = self.client.get('/django-admin/bookings/booking/add/')
+        opciones = set(r.context['adminform'].form.fields['barber'].queryset.values_list('pk', flat=True))
+        self.assertNotIn(self.indep.pk, opciones)
+        self.assertIn(self.frank.pk, opciones)
+        from apps.users.models import UserProfile
+        ids = self._ids_changelist('/django-admin/users/userprofile/')
+        protegidos = set(UserProfile.objects.filter(
+            user__in=[self.soporte, self.indep_user]).values_list('pk', flat=True))
+        self.assertFalse(ids & protegidos)
+
+    def test_contabilidad_privada_solo_para_soporte_y_en_lectura(self):
+        for url in ('/django-admin/independientes/cobroindependiente/',
+                    '/django-admin/independientes/gastoindependiente/',
+                    '/django-admin/independientes/eventoindependiente/'):
+            self.login(self.camilo)
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.login(self.soporte_tecnico)
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.login(self.soporte)
+            self.assertEqual(self.client.get(url).status_code, 200)
+            self.assertEqual(self.client.get(url + 'add/').status_code, 403)
+        self.login(self.camilo)
+        self.assertNotIn('independientes', self.client.get('/django-admin/').content.decode().lower())
+
+    def test_soporte_si_ve_todo(self):
+        self.login(self.soporte)
+        self.assertIn(self.indep_user.pk, self._ids_changelist('/django-admin/auth/user/'))
+        self.assertIn(self.indep.pk, self._ids_changelist('/django-admin/barbers/barber/'))
+        self.assertIn(self.cita_indep.pk, self._ids_changelist('/django-admin/bookings/booking/'))
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class SoporteIndependientesPaginaTests(EscenarioIndependiente, TestCase):
+    """CA-25: la página de soporte es solo de soporte y cada visita queda en la
+    bitácora privada del perfil."""
+
+    URL = '/admin-panel/soporte/independientes/'
+
+    def setUp(self):
+        self.armar_escenario()
+
+    def test_solo_soporte(self):
+        for user in (self.camilo, self.cristian_admin, self.frank_user, self.admin_user,
+                     self.soporte_tecnico, self.indep_user):
+            self.login(user)
+            self.assertEqual(self.client.get(self.URL).status_code, 404, user.username)
+
+    def test_soporte_ve_y_queda_en_la_bitacora(self):
+        from apps.independientes.escenario_pruebas import PRIV_CLIENTE, PRIV_GASTO
+        from apps.independientes.models import EventoIndependiente
+        self.login(self.soporte)
+        r = self.client.get(self.URL)
+        self.assertEqual(r.status_code, 200)
+        html = r.content.decode()
+        self.assertIn(PRIV_CLIENTE, html)
+        self.assertIn(PRIV_GASTO, html)
+        self.assertIn('987.654', html)
+        ev = EventoIndependiente.objects.filter(accion='consulta_soporte', user=self.soporte).last()
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev.datos.get('vista'), 'pagina_soporte')
+        self.assertEqual(self.client.get(self.URL + '?barber=abc').status_code, 404)
+        self.assertEqual(self.client.get(self.URL + f'?barber={self.frank.pk}').status_code, 404)
+
+    def test_el_menu_de_soporte_trae_el_enlace(self):
+        self.login(self.soporte)
+        self.assertIn(self.URL, self.client.get('/admin-panel/').content.decode())
+        self.login(self.camilo)
+        self.assertNotIn(self.URL, self.client.get('/admin-panel/').content.decode())
+
 
 from apps.independientes.escenario_pruebas import HiloEnLinea as _HiloEnLinea  # noqa: E402

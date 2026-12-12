@@ -168,20 +168,26 @@ Se sigue la tabla de `design.md` §3.5.
 
 ## Fase 6 — Soporte y `/django-admin/` (D8, D9)
 
-- [ ] **T6.1** Crear un `UserAdmin` propio en `apps/users/admin.py` (`unregister` del de Django + `register`). Para quien no sea soporte:
+- [x] **T6.1** Crear un `UserAdmin` propio en `apps/users/admin.py` (`unregister` del de Django + `register`). Para quien no sea soporte:
   - sin Indep ni cuentas de soporte en el queryset;
   - sin cambiar ni borrar esas cuentas;
   - el formulario rechaza los nombres de `SOPORTE_USERNAMES`.
-- [ ] **T6.2** `BarberAdmin` (`apps/barbers/admin.py`):
+  - Hecho (11-dic): `UsuarioAdmin` en `apps/users/admin.py` (con `cuentas_protegidas_q()` de `acceso.py`): sin esas cuentas en la lista; cambiar, ver, cambiar clave y borrar → 403/404; `UsuarioCreationForm`/`UsuarioChangeForm` rechazan los nombres de `SOPORTE_USERNAMES`.
+- [x] **T6.2** `BarberAdmin` (`apps/barbers/admin.py`):
   - queryset sin independientes;
   - `user`, `es_independiente` y `misma_persona` de solo lectura;
   - `is_available` de solo lectura en CristianLocal.
-- [ ] **T6.3** `BookingAdmin` (`apps/bookings/admin.py`): queryset con `del_local()` y el campo `barber` con `locales()`. `UserProfileAdmin` (`apps/users/admin.py`): queryset sin Indep ni soporte.
-- [ ] **T6.4** Modelos de `apps/independientes` en `admin.py` con `has_module_permission` y `has_view_permission` = `es_soporte`; escribir y borrar solo **[si P-3]**.
+  - Hecho (11-dic): `BarberAdmin` con `locales()` para el local; soporte lo ve y edita todo (así se deshace el perfil).
+- [x] **T6.3** `BookingAdmin` (`apps/bookings/admin.py`): queryset con `del_local()` y el campo `barber` con `locales()`. `UserProfileAdmin` (`apps/users/admin.py`): queryset sin Indep ni soporte.
+  - Hecho (11-dic): `BookingAdmin` (adelantado en la fase 5) y `UserProfileAdmin` (también su campo `user` sin las cuentas protegidas).
+- [x] **T6.4** Modelos de `apps/independientes` en `admin.py` con `has_module_permission` y `has_view_permission` = `es_soporte`; escribir y borrar solo **[si P-3]**.
   - **Verificación (T6.1-T6.4):** `DjangoAdminIndependienteTests` (CA-23), con Camilo como superusuario de Django.
-- [ ] **T6.5** Página de soporte `/admin-panel/soporte/independientes/` (decorador `soporte_required`) con evento `consulta_soporte` (CA-25).
-- [ ] **T6.6** Insignia "Independiente"; `admin_role_badge` pasa a usar `es_soporte`.
+  - Hecho (11-dic, P-3 propuesta base: soporte solo lee): `apps/independientes/admin.py`, sin agregar, cambiar ni borrar para nadie. Verificación: `DjangoAdminIndependienteTests` (6 pruebas).
+- [x] **T6.5** Página de soporte `/admin-panel/soporte/independientes/` (decorador `soporte_required`) con evento `consulta_soporte` (CA-25).
+  - Hecho (11-dic): página en servidor (una sola consulta = un solo evento `consulta_soporte`, vista `pagina_soporte`): datos del perfil, rango, KPIs, cobros, gastos y bitácora, con enlaces a su agenda y al CSV; enlace en el menú solo con `es_soporte`. Verificación: `SoporteIndependientesPaginaTests` (3 pruebas).
+- [x] **T6.6** Insignia "Independiente"; `admin_role_badge` pasa a usar `es_soporte`.
   - **Verificación:** `InsigniaDePerfilTests` ampliada.
+  - Hecho (11-dic): insignia amatista "Independiente" (`role-independiente` en `admin.css`, ícono en `_role_chip.html`); `admin_role_badge` usa `es_soporte()` y además conserva `SUPPORT_USERNAMES` solo para pintar: `soporte_tecnico` se sigue viendo "Soporte" pero no ve lo privado (P-1b). Devuelve también `es_soporte`. 2 pruebas nuevas en `InsigniaDePerfilTests`.
 
 `seed.py:678-679` y `merge_user_accounts.py:101-103` **no** se tocan: se descartó degradar a los socios (D9).
 

@@ -3,6 +3,10 @@
 # Cuentas de soporte técnico: tienen rol superadmin (acceso total), pero en el
 # panel deben verse como "Soporte", no como un socio más. `soporte` lo crea
 # `createsoporte` y `soporte_tecnico` lo crea seed.py.
+# Spec 005: quién ES soporte (ve lo privado del perfil independiente) lo decide
+# `es_soporte()` con `settings.SOPORTE_USERNAMES` (hoy solo `soporte`, P-1b).
+# Esta lista solo pinta la insignia: `soporte_tecnico` se sigue viendo como
+# "Soporte", pero no tiene acceso a lo privado.
 SUPPORT_USERNAMES = frozenset({'soporte', 'soporte_tecnico'})
 
 # Rol → (clave de color en admin.css, etiqueta visible).
@@ -28,20 +32,25 @@ def admin_role_badge(request):
     if not profile:
         return {}
 
-    if user.username in SUPPORT_USERNAMES:
+    # Spec 005: el perfil independiente tiene su propio menú (Mi agenda, Mi
+    # caja, Mis gastos, Resumen), nada del local, y su propia insignia.
+    from apps.independientes.acceso import es_soporte, perfil_independiente
+    indep = perfil_independiente(user)
+    soporte = es_soporte(user)
+
+    if soporte or user.username in SUPPORT_USERNAMES:
         key, label = 'soporte', 'Soporte'
+    elif indep is not None:
+        key, label = 'independiente', 'Independiente'
     else:
         key, label = _ROLE_BADGES.get(profile.role, ('barbero', profile.get_role_display()))
 
-    also_barber = key != 'barbero' and hasattr(user, 'barber_profile')
-    # Spec 005: el perfil independiente tiene su propio menú (Mi agenda, Mi
-    # caja, Mis gastos, Resumen) y nada del local.
-    from apps.independientes.acceso import perfil_independiente
-    indep = perfil_independiente(user)
+    also_barber = key not in ('barbero', 'independiente') and hasattr(user, 'barber_profile')
     return {
         'panel_role': {'key': key, 'label': label, 'also_barber': also_barber},
         'es_independiente': indep is not None,
         'barbero_independiente_id': indep.pk if indep is not None else None,
+        'es_soporte': soporte,
     }
 
 

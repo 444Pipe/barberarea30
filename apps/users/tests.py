@@ -108,6 +108,31 @@ class InsigniaDePerfilTests(TestCase):
         self.assertIn('role-chip role-soporte', html)
         self.assertNotIn('Admin Panel</span>', html)
 
+    def test_perfil_independiente_tiene_su_insignia(self):
+        """Spec 005 (T6.6): insignia "Independiente", sin repetir la de barbero."""
+        u = self._user('cristian.barber', 'barber', barber=True)
+        Barber.objects.filter(user=u).update(es_independiente=True)
+        badge = self._badge(u)
+        self.assertEqual((badge['key'], badge['label']), ('independiente', 'Independiente'))
+        self.assertFalse(badge['also_barber'])
+
+    def test_soporte_sale_de_la_lista_de_settings(self):
+        """Spec 005: la insignia de soporte sigue a `es_soporte` (SOPORTE_USERNAMES);
+        `soporte_tecnico` se sigue viendo como Soporte aunque no vea lo privado."""
+        from django.test import override_settings
+        u = self._user('juan.soporte', 'superadmin')
+        self.assertEqual(self._badge(u)['key'], 'socio')
+        with override_settings(SOPORTE_USERNAMES=frozenset({'soporte', 'juan.soporte'})):
+            self.assertEqual(self._badge(u)['key'], 'soporte')
+        from django.test import RequestFactory
+        from apps.users.context_processors import admin_role_badge
+        tecnico = self._user('soporte_tecnico', 'superadmin')
+        req = RequestFactory().get('/admin-panel/')
+        req.user = tecnico
+        datos = admin_role_badge(req)
+        self.assertEqual(datos['panel_role']['key'], 'soporte')
+        self.assertFalse(datos['es_soporte'])
+
 
 def correr_seed():
     """Corre seed.py completo sobre la BD de la prueba (como en cada arranque).

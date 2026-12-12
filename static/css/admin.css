@@ -90,12 +90,13 @@
 /* ─── Usuario y tipo de perfil ─────────────────────────────────────────
    Un color por perfil, tomado de la paleta del sitio: oro (socio),
    diamante (soporte), esmeralda (administrador), cobre (admin operativo)
-   y plata (barbero). */
+   plata (barbero) y amatista (perfil independiente). */
 .role-socio     { --role: #D4AF37; --role-rgb: 212, 175, 55; }
 .role-soporte   { --role: #8fd3e8; --role-rgb: 143, 211, 232; }
 .role-admin     { --role: #6ee7b7; --role-rgb: 110, 231, 183; }
 .role-operativo { --role: #e9a969; --role-rgb: 233, 169, 105; }
 .role-barbero   { --role: #c9ced6; --role-rgb: 201, 206, 214; }
+.role-independiente { --role: #c4b5fd; --role-rgb: 196, 181, 253; }   /* spec 005: amatista */
 
 .admin-user-card {
   display: flex;

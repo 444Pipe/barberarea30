@@ -37,4 +37,5 @@ urlpatterns = [
     path('independiente/caja/', views.admin_indep_caja_view, name='admin_indep_caja'),
     path('independiente/gastos/', views.admin_indep_gastos_view, name='admin_indep_gastos'),
     path('independiente/resumen/', views.admin_indep_resumen_view, name='admin_indep_resumen'),
+    path('soporte/independientes/', views.admin_soporte_independientes_view, name='admin_soporte_independientes'),
 ]

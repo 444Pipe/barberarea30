@@ -1,0 +1,120 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Soporte · Perfiles independientes{% endblock %}
+
+{% block extra_head %}
+<style>
+  .si-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (max-width: 1023px) { .si-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .si-kpi { background: #111; border: 1px solid rgba(255,255,255,0.05); border-radius: 0.75rem; padding: 0.9rem 1rem; min-width: 0; }
+  .si-kpi b { display: block; font-size: 1.15rem; color: #fff; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .si-kpi span { font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245,245,245,0.45); }
+  .si-rango { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 0.5rem; align-items: end; }
+  @media (max-width: 479px) { .si-rango { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .si-rango .si-btn { grid-column: 1 / -1; } }
+  .si-btn { min-height: 44px; padding: 0 1.1rem; border-radius: 0.5rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+  .si-btn-gold { background: #D4AF37; color: #0a0a0a; }
+  .si-btn-gold:hover { background: #f3d97f; }
+  .si-btn-ghost { border: 1px solid rgba(212,175,55,0.4); color: #D4AF37; }
+  .si-btn-ghost:hover { background: rgba(212,175,55,0.1); }
+  .si-btn-ghost.is-on { background: rgba(212,175,55,0.15); }
+  .si-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (max-width: 767px) { .si-dos { grid-template-columns: minmax(0, 1fr); } }
+  .si-fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.6rem 0; font-size: 0.8rem; min-width: 0; }
+  .si-fila + .si-fila { border-top: 1px solid rgba(255,255,255,0.05); }
+  .si-fila .si-txt { min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
+  .si-fila .si-val { font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
+  .si-fila.is-anulado { opacity: 0.45; text-decoration: line-through; }
+  .si-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1rem; font-size: 0.8rem; }
+  @media (max-width: 479px) { .si-datos { grid-template-columns: minmax(0, 1fr); } }
+  .si-datos dt { font-size: 0.6rem; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245,245,245,0.4); }
+  .si-datos dd { color: #fff; overflow-wrap: anywhere; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Perfiles independientes</h1>
+    <p class="text-xs text-smoke/45 mt-1 tracking-wider">Solo soporte, en solo lectura. Cada visita queda en la bitácora privada del perfil.</p>
+  </div>
+
+  {% if not perfiles %}
+  <div class="bg-jet-card border border-white/5 rounded-xl p-6 text-sm text-smoke/60">
+    No hay perfiles independientes. Se crean con <code class="text-gold">python manage.py crear_perfil_independiente</code>.
+  </div>
+  {% else %}
+
+  {% if perfiles|length > 1 %}
+  <nav class="flex flex-wrap gap-2" aria-label="Perfiles">
+    {% for p in perfiles %}
+    <a href="?barber={{ p.pk }}&amp;desde={{ desde }}&amp;hasta={{ hasta }}" class="si-btn si-btn-ghost{% if p.pk == elegido.pk %} is-on{% endif %}">{{ p.display_name }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  <section class="bg-jet-card border border-white/5 rounded-xl p-4 space-y-4">
+    <dl class="si-datos">
+      <div><dt>Nombre público</dt><dd>{{ elegido.display_name }}</dd></div>
+      <div><dt>Usuario</dt><dd>{{ elegido.user.username|default:"—" }}{% if elegido.user and not elegido.user.is_active %} (inactivo){% endif %}</dd></div>
+      <div><dt>Reservas web</dt><dd>{% if elegido.is_available %}Sí, recibe reservas{% else %}No (oculto){% endif %}</dd></div>
+      <div><dt>Misma persona que</dt><dd>{% if elegido.misma_persona %}{{ elegido.misma_persona.display_name }} · {% if elegido.misma_persona.is_available %}visible en la web{% else %}oculto, sin citas nuevas{% endif %}{% else %}—{% endif %}</dd></div>
+    </dl>
+    <div class="flex flex-wrap gap-2">
+      <a href="/admin-panel/barbers/my-agenda/?barber={{ elegido.pk }}" class="si-btn si-btn-ghost">Ver su agenda</a>
+      <a href="/api/admin/independiente/exportar.csv?barber={{ elegido.pk }}&amp;desde={{ desde }}&amp;hasta={{ hasta }}" class="si-btn si-btn-gold" download>Exportar CSV</a>
+    </div>
+  </section>
+
+  <form method="get" class="bg-jet-card border border-white/5 rounded-xl p-4">
+    <input type="hidden" name="barber" value="{{ elegido.pk }}">
+    <div class="si-rango">
+      <label class="block min-w-0"><span class="admin-label">Desde</span><input name="desde" type="date" value="{{ desde }}" class="admin-input"></label>
+      <label class="block min-w-0"><span class="admin-label">Hasta</span><input name="hasta" type="date" value="{{ hasta }}" class="admin-input"></label>
+      <button type="submit" class="si-btn si-btn-ghost">Ver</button>
+    </div>
+  </form>
+
+  <div class="si-kpis">
+    {% for etiqueta, valor in kpis %}
+    <div class="si-kpi"><span>{{ etiqueta }}</span><b>{{ valor }}</b></div>
+    {% endfor %}
+  </div>
+
+  <div class="si-dos">
+    <section class="bg-jet-card border border-white/5 rounded-xl p-4 min-w-0">
+      <h2 class="text-sm font-semibold text-white tracking-wider mb-1">Cobros del periodo</h2>
+      {% for c in cobros %}
+      <div class="si-fila{% if c.anulado %} is-anulado{% endif %}">
+        <span class="si-txt"><span class="text-smoke/50">{{ c.fecha|date:"d M" }}</span> · {{ c.cliente|default:"Sin nombre" }} · <span class="text-gold/80">{{ c.servicio }}</span> · {{ c.metodo }}{% if c.anulado %} · anulado{% endif %}</span>
+        <span class="si-val">{{ c.total }}</span>
+      </div>
+      {% empty %}
+      <p class="text-xs text-smoke/40 py-3">Sin cobros en el periodo.</p>
+      {% endfor %}
+    </section>
+    <section class="bg-jet-card border border-white/5 rounded-xl p-4 min-w-0">
+      <h2 class="text-sm font-semibold text-white tracking-wider mb-1">Gastos del periodo</h2>
+      {% for g in gastos %}
+      <div class="si-fila{% if g.anulado %} is-anulado{% endif %}">
+        <span class="si-txt"><span class="text-smoke/50">{{ g.fecha|date:"d M" }}</span> · {{ g.descripcion }} · {{ g.categoria }} · {{ g.metodo }}{% if g.anulado %} · anulado{% endif %}</span>
+        <span class="si-val">{{ g.monto }}</span>
+      </div>
+      {% empty %}
+      <p class="text-xs text-smoke/40 py-3">Sin gastos en el periodo.</p>
+      {% endfor %}
+    </section>
+  </div>
+
+  <section class="bg-jet-card border border-white/5 rounded-xl p-4 min-w-0">
+    <h2 class="text-sm font-semibold text-white tracking-wider mb-1">Bitácora (últimos 50)</h2>
+    {% for e in eventos %}
+    <div class="si-fila">
+      <span class="si-txt"><span class="text-smoke/50">{{ e.creado_en|date:"d M Y H:i" }}</span> · {{ e.get_accion_display }}{% if e.objeto_id %} · #{{ e.objeto_id }}{% endif %}</span>
+      <span class="si-val text-smoke/70">{% if e.user %}{{ e.user.username }}{% else %}cliente / sistema{% endif %}</span>
+    </div>
+    {% empty %}
+    <p class="text-xs text-smoke/40 py-3">Sin eventos.</p>
+    {% endfor %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

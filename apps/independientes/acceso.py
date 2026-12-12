@@ -87,3 +87,20 @@ def barberos_visibles(user, qs=None):
     if perfil_independiente(user) is not None:
         return qs.filter(Q(es_independiente=False) | Q(user_id=user.pk))
     return qs.locales()
+
+
+def cuentas_protegidas_q():
+    """`Q` de las cuentas que solo soporte maneja en `/django-admin/`: las de
+    `SOPORTE_USERNAMES` y las de los perfiles independientes (design §3.6)."""
+    return (Q(username__in=list(getattr(settings, 'SOPORTE_USERNAMES', ())))
+            | Q(barber_profile__es_independiente=True))
+
+
+def es_cuenta_protegida(user):
+    """True si `user` (una cuenta, no quien pide) es de soporte o independiente."""
+    if user is None or user.pk is None:
+        return False
+    if user.username in getattr(settings, 'SOPORTE_USERNAMES', ()):
+        return True
+    barber = getattr(user, 'barber_profile', None)
+    return bool(barber is not None and barber.es_independiente)

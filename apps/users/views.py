@@ -852,3 +852,89 @@ def admin_indep_gastos_view(request):
 @independiente_required
 def admin_indep_resumen_view(request):
     return render(request, 'admin/indep_resumen.html', _contexto_independiente(request, 'indep_resumen'))
+
+
+# ── Soporte: perfiles independientes (spec 005, T6.5) ─────────────────────
+from .decorators import soporte_required  # noqa: E402
+
+
+def _cop(valor):
+    v = int(valor or 0)
+    return ('-$' if v < 0 else '$') + f'{abs(v):,}'.replace(',', '.')
+
+
+@soporte_required
+def admin_soporte_independientes_view(request):
+    """Página de soporte: los perfiles independientes, su resumen, sus últimos
+    cobros y gastos y su bitácora. Solo lectura (P-3, propuesta base). Cada
+    visita queda en la bitácora privada del perfil (`consulta_soporte`)."""
+    from datetime import date as _date, timedelta
+
+    from django.http import Http404
+
+    from apps.barbers.models import Barber
+    from apps.independientes import services as indep_services
+    from apps.independientes.models import (
+        CobroIndependiente, EventoIndependiente, GastoIndependiente,
+    )
+
+    perfiles = list(Barber.objects.filter(es_independiente=True)
+                    .select_related('user', 'misma_persona').order_by('id'))
+    elegido = None
+    pedido = request.GET.get('barber', '')
+    if pedido:
+        if not pedido.isdigit():
+            raise Http404
+        elegido = next((b for b in perfiles if b.pk == int(pedido)), None)
+        if elegido is None:
+            raise Http404
+    elif perfiles:
+        elegido = perfiles[0]
+
+    hoy = timezone.localdate()
+    try:
+        desde = _date.fromisoformat(request.GET.get('desde') or hoy.replace(day=1).isoformat())
+        hasta = _date.fromisoformat(request.GET.get('hasta') or hoy.isoformat())
+    except ValueError:
+        desde, hasta = hoy.replace(day=1), hoy
+    if desde > hasta:
+        desde, hasta = hasta, desde
+    if (hasta - desde).days > 400:
+        desde = hasta - timedelta(days=400)
+
+    contexto = {
+        'user_role': request.user.profile.role,
+        'user_name': request.user.get_full_name() or request.user.username,
+        'active_section': 'soporte_independientes',
+        'perfiles': perfiles,
+        'elegido': elegido,
+        'desde': desde.isoformat(),
+        'hasta': hasta.isoformat(),
+    }
+    if elegido is not None:
+        indep_services.registrar_evento(elegido, request.user, 'consulta_soporte', None,
+                                        vista='pagina_soporte',
+                                        desde=desde.isoformat(), hasta=hasta.isoformat())
+        r = indep_services.resumen(elegido, desde, hasta)
+        tot = r['totales']
+        contexto['kpis'] = [
+            ('Servicios cobrados', tot['servicios']),
+            ('Ingresos', _cop(tot['ingresos'])),
+            ('Gastos', _cop(tot['gastos'])),
+            ('Neto', _cop(tot['neto'])),
+            ('Efectivo en mano', _cop(r['efectivo_en_mano'])),
+        ]
+        contexto['cobros'] = [{
+            'fecha': c.fecha, 'cliente': c.cliente_nombre, 'servicio': c.servicio_nombre,
+            'total': _cop(c.total), 'metodo': c.get_metodo_display(), 'anulado': c.anulado,
+        } for c in CobroIndependiente.objects.filter(
+            barber=elegido, fecha__gte=desde, fecha__lte=hasta).order_by('-fecha', '-id')[:50]]
+        contexto['gastos'] = [{
+            'fecha': g.fecha, 'descripcion': g.descripcion, 'categoria': g.get_categoria_display(),
+            'monto': _cop(g.monto), 'metodo': g.get_metodo_display(), 'anulado': g.anulado,
+        } for g in GastoIndependiente.objects.filter(
+            barber=elegido, fecha__gte=desde, fecha__lte=hasta).order_by('-fecha', '-id')[:50]]
+        contexto['eventos'] = list(EventoIndependiente.objects.filter(barber=elegido)
+                                   .select_related('user').order_by('-creado_en', '-id')[:50])
+    return render(request, 'admin/soporte_independientes.html', contexto)
+
