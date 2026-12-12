@@ -3,14 +3,14 @@
 
 {% block content %}
 <div class="space-y-6">
-  <div class="flex items-center justify-between">
-    <div>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0">
       <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Barberos</h1>
       <p class="text-xs text-smoke/40 mt-1 tracking-wider uppercase">Gestión del equipo</p>
     </div>
     <div class="flex flex-col items-end">
       {% if user_role == 'admin' or user_role == 'superadmin' %}
-      <button id="btn-add-barber" onclick="openAddBarber()" class="px-5 py-2.5 rounded-md bg-gradient-to-r from-gold-dark to-gold text-jet text-xs tracking-widest uppercase font-bold hover:shadow-lg hover:shadow-gold/20 transition-all">
+      <button id="btn-add-barber" onclick="openAddBarber()" class="whitespace-nowrap px-5 py-2.5 rounded-md bg-gradient-to-r from-gold-dark to-gold text-jet text-xs tracking-widest uppercase font-bold hover:shadow-lg hover:shadow-gold/20 transition-all">
         + Agregar Barbero
       </button>
       {% endif %}
@@ -18,7 +18,7 @@
   </div>
 
   <!-- Barber Cards -->
-  <div id="barber-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+  <div id="barber-cards" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
     <div class="text-center text-smoke/30 text-sm py-12 col-span-full">Cargando barberos...</div>
   </div>
 </div>
@@ -162,9 +162,9 @@ function renderBarberCards(barbers) {
     return;
   }
   container.innerHTML = barbers.map(b => `
-    <div class="bg-jet border border-white/5 rounded-xl p-6 hover:border-gold/20 transition-all group">
+    <div class="bg-jet border border-white/5 rounded-xl p-4 sm:p-5 min-w-0 hover:border-gold/20 transition-all group">
       <div class="flex items-start gap-4 mb-4">
-        <div class="w-14 h-14 rounded-full flex items-center justify-center text-xl font-serif font-bold overflow-hidden" style="background: ${b.color_tag}20; color: ${b.color_tag}; border: 2px solid ${b.color_tag}">
+        <div class="w-14 h-14 shrink-0 rounded-full flex items-center justify-center text-xl font-serif font-bold overflow-hidden" style="background: ${b.color_tag}20; color: ${b.color_tag}; border: 2px solid ${b.color_tag}">
           ${b.avatar ? `<img src="${b.avatar}" alt="${b.display_name}" class="w-full h-full object-cover">` : b.display_name.charAt(0)}
         </div>
         <div class="flex-1 min-w-0">
@@ -181,19 +181,19 @@ function renderBarberCards(barbers) {
         <span>${b.total_cuts} cortes</span>
         <span>★ ${b.rating}</span>
       </div>
-      <div class="flex gap-2">
-        <a href="/admin-panel/barbers/my-agenda/?barber=${b.id}" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Agenda</a>
-        <a href="/admin-panel/mis-estadisticas/?barber=${b.id}" title="Estadísticas de ventas" class="flex-1 py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Ventas</a>
+      <div class="flex flex-wrap gap-2">
+        <a href="/admin-panel/barbers/my-agenda/?barber=${b.id}" class="flex-1 min-w-[4.75rem] py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Agenda</a>
+        <a href="/admin-panel/mis-estadisticas/?barber=${b.id}" title="Estadísticas de ventas" class="flex-1 min-w-[4.75rem] py-2 rounded-md bg-jet-lighter border border-white/10 text-center text-[0.65rem] tracking-wider uppercase text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">Ventas</a>
         ${['operational_admin', 'admin', 'superadmin'].includes(userRole) ? `
-        <button onclick="openUnavailability(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" title="Bloqueos y horario de trabajo" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-amber-400 hover:border-amber-400/30 transition-all">
+        <button onclick="openUnavailability(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" title="Bloqueos y horario de trabajo" aria-label="Bloqueos y horario de trabajo" class="shrink-0 px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-amber-400 hover:border-amber-400/30 transition-all">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         </button>
         ` : ''}
         ${['admin', 'superadmin'].includes(userRole) ? `
-        <button onclick="editBarber(${b.id})" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">
+        <button onclick="editBarber(${b.id})" title="Editar" aria-label="Editar barbero" class="shrink-0 px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-gold hover:border-gold/30 transition-all">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
         </button>
-        <button onclick="confirmDeleteBarber(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" class="px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-red-400 hover:border-red-400/30 transition-all">
+        <button onclick="confirmDeleteBarber(${b.id}, '${b.display_name.replace(/'/g, "\\'")}')" title="Eliminar" aria-label="Eliminar barbero" class="shrink-0 px-3 py-2 rounded-md bg-jet-lighter border border-white/10 text-smoke/60 hover:text-red-400 hover:border-red-400/30 transition-all">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
         </button>
         ` : ''}
