@@ -1,6 +1,6 @@
 # 003 · "El panel no deja borrar las fotos de Trabajos" — Diseño
 
-- **Estado:** Borrador
+- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–3 y 5 hechas; la fase 4 (borrar el archivo en Cloudinary) espera la respuesta a P-5.
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp 11-dic-2026 (captura de Cristian del inicio en celular). Requisitos en `requirements.md`.
 

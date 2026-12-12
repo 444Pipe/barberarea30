@@ -1,6 +1,6 @@
 # 003 · "El panel no deja borrar las fotos de Trabajos" — Tareas
 
-- **Estado:** Borrador
+- **Estado:** Implementada en la rama `fix/galeria-borrar` (11-dic-2026, falta merge). Fases 1–3 y 5 hechas; la fase 4 (borrar el archivo en Cloudinary) espera la respuesta a P-5.
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp 11-dic-2026 (captura de Cristian). Ver `requirements.md` y `design.md`.
 
@@ -12,41 +12,44 @@
   - Verificación: las respuestas quedan anotadas en `requirements.md`. Si dice "desde el computador y sí vi el botón", revisar la hipótesis secundaria (falla silenciosa) con la pestaña de red de su navegador antes de cerrar el caso.
 
 ## Fase 1 · Prueba que falla primero
-- [ ] **T1.1** Escribir `GaleriaBorrarTests` en `apps/barbers/tests.py` con los casos 1–6 de `design.md` §5. Los casos 5 y 6 deben **fallar** con el código actual.
+- [x] **T1.1** Escribir `GaleriaBorrarTests` en `apps/barbers/tests.py` con los casos 1–6 de `design.md` §5. Los casos 5 y 6 deben **fallar** con el código actual.
   - Archivos: `apps/barbers/tests.py`.
   - Verificación: `python manage.py test apps.barbers.tests.GaleriaBorrarTests` → 1–4 en verde, 5–6 en rojo.
+  - **Hecho.** Con el código anterior: 1–4 en verde, 5–6 en rojo (y `test_pagina_reels_controles_sin_hover` en rojo). Las pruebas fuerzan el almacenamiento en disco en una carpeta temporal: el `.env` local trae Cloudinary y no se debe subir nada.
 
 ## Fase 2 · Galería
-- [ ] **T2.1** Tarjeta con barra de acciones siempre visible ("Eliminar" de al menos 44 px), eventos por delegación y textos escapados con `window.esc`.
+- [x] **T2.1** Tarjeta con barra de acciones siempre visible ("Eliminar" de al menos 44 px), eventos por delegación y textos escapados con `window.esc`.
   - Archivos: `templates/admin/gallery.html` (función `loadGallery`, rejilla).
   - Verificación: casos 5 en verde; revisión manual en celular.
-- [ ] **T2.2** `deleteGalleryImage()` con botón desactivado durante la solicitud, mensajes por estado (403, 404 y otros), `.catch` y `<p id="delete-gallery-error">` dentro de la confirmación.
+- [x] **T2.2** `deleteGalleryImage()` con botón desactivado durante la solicitud, mensajes por estado (403, 404 y otros), `.catch` y `<p id="delete-gallery-error">` dentro de la confirmación.
   - Archivos: `templates/admin/gallery.html` (confirmación y JS).
   - Verificación: caso 6 en verde. A mano: borrar con la sesión cerrada en otra pestaña tiene que mostrar "No tienes permiso o tu sesión venció…".
-- [ ] **T2.3** `loadGallery()` distingue 403 ("No tienes permiso para administrar la galería") de "no hay fotos".
+- [x] **T2.3** `loadGallery()` distingue 403 ("No tienes permiso para administrar la galería") de "no hay fotos".
   - Archivos: `templates/admin/gallery.html`.
   - Verificación: entrar como barbero por URL y ver el mensaje correcto.
-- [ ] **T2.4** Nota en el encabezado: "Estas fotos salen en el inicio (Nuestros trabajos) y en /gallery/".
+- [x] **T2.4** Nota en el encabezado: "Estas fotos salen en el inicio (Nuestros trabajos) y en /gallery/".
   - Archivos: `templates/admin/gallery.html`.
   - Verificación manual.
 
 ## Fase 3 · Reels (mismo patrón)
-- [ ] **T3.1** Controles de cada reel visibles en pantallas táctiles y `deleteReel` con mensaje de error.
+- [x] **T3.1** Controles de cada reel visibles en pantallas táctiles y `deleteReel` con mensaje de error.
   - Archivos: `templates/admin/reels.html`.
   - Verificación: pruebas `test_pagina_reels_controles_sin_hover` y `test_reel_se_borra…`, más revisión manual en celular.
+  - **Hecho** con una barra fija debajo de cada video (ocultar/mostrar, editar, eliminar; 44 px de alto). El error sale en el aviso del panel (`window.showToast`). Pruebas: `ReelsBorrarTests` (`test_reel_se_borra_con_sesion_y_csrf`, `test_reel_barbero_no_borra`, `test_pagina_reels_controles_sin_hover`). También `loadReels()` distingue el 403.
 
 ## Fase 4 · Archivo en Cloudinary (solo si P-5 = sí)
-- [ ] **T4.1** `perform_destroy` en `GalleryAdminDetailView` y `ReelAdminDetailView`: borra la fila y, con `transaction.on_commit`, el archivo; si falla, lo registra en el log sin romper la respuesta.
+- [ ] **T4.1** *(En espera de P-5.)* `perform_destroy` en `GalleryAdminDetailView` y `ReelAdminDetailView`: borra la fila y, con `transaction.on_commit`, el archivo; si falla, lo registra en el log sin romper la respuesta.
   - Archivos: `apps/barbers/views.py:841-848, 885-890`.
   - Verificación: caso 7 de `design.md` §5 (archivo borrado de `MEDIA_ROOT` temporal; con el almacenamiento simulado fallando, la respuesta sigue siendo 204).
 
 ## Fase 5 · Cierre
-- [ ] **T5.1** `python manage.py test apps` completo, todo en verde.
-- [ ] **T5.2** Revisión responsiva de Galería y Reels de 320 a 1920 px y con el celular acostado (regla del panel).
+- [x] **T5.1** `python manage.py test apps` completo, todo en verde. 127 pruebas (118 + 9 nuevas).
+- [x] **T5.2** Revisión responsiva de Galería y Reels de 320 a 1920 px y con el celular acostado (regla del panel).
+  - **Hecho** con Playwright (Chromium) en 320, 375, 414, 768, 1024, 1280, 1440, 1920 y 667×375 (táctil hasta 768): sin desborde horizontal, botones visibles sin cursor (`hover: none`) y de 44 px de alto, confirmación dentro de la pantalla y Esc la cierra. Además: 500, 403 y sin red muestran su mensaje; un doble toque manda una sola solicitud ("Eliminando…"); Enter con el teclado abre la confirmación; un título con `<b>` se ve como texto; el barbero ve "No tienes permiso…" en Galería y Reels; borrar de verdad quita la foto de `/api/gallery/`.
 - [ ] **T5.3** (Aparte, recomendado) Abrir una tarea para los controles que solo aparecen con el cursor en `settings.html`.
 
 ## Lista de despliegue
-- [ ] No hay migraciones ni cambios en `seed.py`. El commit trae solo plantillas (y `views.py` si se hizo la Fase 4), **sin** `bookings.db`.
-- [ ] Coordinado con el trabajo pendiente del panel responsivo (mismos archivos): un solo commit limpio por tema.
+- [x] No hay migraciones ni cambios en `seed.py`. El commit trae solo plantillas (y `views.py` si se hizo la Fase 4), **sin** `bookings.db`.
+- [x] Coordinado con el trabajo pendiente del panel responsivo (mismos archivos): un solo commit limpio por tema. El panel va en su propio commit (`feat/panel-responsivo-insignia`) y esta rama lo trae con un merge.
 - [ ] Después del despliegue, con Cristian en su celular: abrir Galería, ver el botón "Eliminar" en cada foto, borrar **las fotos que él indique** (las de la captura) y comprobar que la fila "Nuestros trabajos" del inicio se actualiza al recargar (si se borran todas, la fila desaparece y quedan solo los botones).
 - [ ] Si la fila del inicio queda vacía y quieren otras fotos, que suban nuevas desde "+ Subir Foto".

@@ -229,3 +229,179 @@ class CuentasDeBarberoTests(TestCase):
         self._crear(display_name='Saban B', new_username='sb', new_password='x1')
         self.assertIsNone(reconectar_login('saban30', 'saban'))               # hay dos
         self.assertEqual(Barber.objects.get(display_name='Saban A').user.username, 'sa')
+
+
+# ─── Galería y Reels: borrar desde el panel (spec 003) ─────────────────────
+
+def _png_subido(nombre='trabajo.png'):
+    """PNG pequeño generado en memoria (no lee ni escribe en media/)."""
+    import io as _io
+    from PIL import Image
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    buf = _io.BytesIO()
+    Image.new('RGB', (12, 12), (201, 162, 74)).save(buf, 'PNG')
+    return SimpleUploadedFile(nombre, buf.getvalue(), content_type='image/png')
+
+
+class _PersonalDelPanelMixin:
+    """Un usuario por rol del panel, con su perfil."""
+
+    def _crear_personal(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.socio = self._usuario('socio_test', 'superadmin')
+        self.operativo = self._usuario('operativo_test', 'operational_admin')
+        self.admin = self._usuario('admin_test', 'admin')
+        self.barbero_user = self._usuario('barbero_test', 'barber')
+        Barber.objects.create(user=self.barbero_user, barbershop=self.shop,
+                              display_name='Barbero Test')
+
+    def _usuario(self, username, role):
+        user = User.objects.create_user(username, password='clave-segura-123')
+        UserProfile.objects.create(user=user, role=role, barbershop=self.shop)
+        return user
+
+    def _cliente_con_csrf(self, username):
+        """Navegador real: entra por el formulario de login y guarda el token."""
+        from django.test import Client
+        from django.urls import reverse
+        c = Client(enforce_csrf_checks=True)
+        c.get(reverse('admin_login'))
+        r = c.post(reverse('admin_login'), {
+            'username': username, 'password': 'clave-segura-123',
+            'csrfmiddlewaretoken': c.cookies['csrftoken'].value,
+        })
+        self.assertEqual(r.status_code, 302, 'el login debería redirigir')
+        return c
+
+
+class GaleriaBorrarTests(_PersonalDelPanelMixin, TestCase):
+    """Cristian (11-dic-2026): "el panel no deja borrar" las fotos de
+    "Nuestros trabajos". El servidor sí borraba; la página escondía el botón
+    tras el cursor (invisible en el celular) y fallaba en silencio."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from django.conf import settings
+        from django.test import override_settings
+        super().setUpClass()
+        cls._media = tempfile.mkdtemp(prefix='a30-galeria-')
+        storages = dict(settings.STORAGES)
+        # El .env local puede traer Cloudinary: en pruebas nunca se sube nada.
+        storages['default'] = {'BACKEND': 'django.core.files.storage.FileSystemStorage'}
+        cls._override = override_settings(MEDIA_ROOT=cls._media, STORAGES=storages)
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        cls._override.disable()
+        shutil.rmtree(cls._media, ignore_errors=True)
+        super().tearDownClass()
+
+    def setUp(self):
+        self._crear_personal()
+
+    def _foto(self):
+        from apps.barbers.models import GalleryImage
+        return GalleryImage.objects.create(image='gallery/existente.png', title='Fade')
+
+    def test_superadmin_borra_con_sesion_y_csrf(self):
+        c = self._cliente_con_csrf('socio_test')
+        self.assertEqual(c.get('/admin-panel/gallery/').status_code, 200)
+        token = c.cookies['csrftoken'].value
+
+        subida = c.post('/api/admin/gallery/', {'image': _png_subido(), 'title': 'Fade'},
+                        HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(subida.status_code, 201, subida.content)
+        foto_id = subida.json()['id']
+        self.assertEqual(len(c.get('/api/gallery/').json()), 1)
+
+        borrado = c.delete(f'/api/admin/gallery/{foto_id}/', HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(borrado.status_code, 204)
+        self.assertEqual(c.get('/api/gallery/').json(), [])
+
+    def test_operativo_y_admin_tambien_borran(self):
+        from apps.barbers.models import GalleryImage
+        for user in (self.operativo, self.admin):
+            foto = self._foto()
+            self.client.force_login(user)
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+            self.assertEqual(r.status_code, 204, user.username)
+            self.assertFalse(GalleryImage.objects.filter(id=foto.id).exists())
+
+    def test_barbero_no_lista_ni_borra(self):
+        from apps.barbers.models import GalleryImage
+        foto = self._foto()
+        self.client.force_login(self.barbero_user)
+        self.assertEqual(self.client.get('/api/admin/gallery/').status_code, 403)
+        self.assertEqual(self.client.delete(f'/api/admin/gallery/{foto.id}/').status_code, 403)
+        self.assertTrue(GalleryImage.objects.filter(id=foto.id).exists())
+
+    def test_sin_csrf_responde_403(self):
+        """Por esto la página tiene que mandar X-CSRFToken al borrar."""
+        from apps.barbers.models import GalleryImage
+        foto = self._foto()
+        c = self._cliente_con_csrf('socio_test')
+        r = c.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(GalleryImage.objects.filter(id=foto.id).exists())
+
+    def test_la_pagina_muestra_eliminar_sin_hover(self):
+        self.client.force_login(self.socio)
+        html = self.client.get('/admin-panel/gallery/').content.decode()
+        self.assertIn('data-act="eliminar-foto"', html)
+        self.assertIn('min-h-[44px]', html)
+        # Nada de la página de Galería se esconde tras el cursor.
+        plantilla = open('templates/admin/gallery.html', encoding='utf-8').read()
+        self.assertNotIn('opacity-0', plantilla)
+        self.assertNotIn('group-hover:', plantilla)
+
+    def test_la_pagina_maneja_errores_al_borrar(self):
+        self.client.force_login(self.socio)
+        html = self.client.get('/admin-panel/gallery/').content.decode()
+        self.assertIn('id="delete-gallery-error"', html)
+        self.assertIn('No se pudo eliminar la foto', html)
+        self.assertIn('Eliminando…', html)
+        # Con 403 no dice "No hay fotos": dice que no hay permiso.
+        self.assertIn('No tienes permiso para administrar la galería', html)
+        # Y explica dónde salen estas fotos.
+        self.assertIn('Estas fotos salen en el inicio (Nuestros trabajos)', html)
+
+
+class ReelsBorrarTests(_PersonalDelPanelMixin, TestCase):
+    """Mismo arreglo en Reels (el otro botón de "Nuestros trabajos")."""
+
+    def setUp(self):
+        self._crear_personal()
+
+    def _reel(self):
+        from apps.barbers.models import Reel
+        # Solo el nombre del archivo: no toca el almacenamiento (Cloudinary).
+        return Reel.objects.create(video='reels/existente.mp4', title='Fade')
+
+    def test_reel_se_borra_con_sesion_y_csrf(self):
+        from apps.barbers.models import Reel
+        reel = self._reel()
+        c = self._cliente_con_csrf('socio_test')
+        self.assertEqual(c.get('/admin-panel/reels/').status_code, 200)
+        r = c.delete(f'/api/admin/reels/{reel.id}/',
+                     HTTP_X_CSRFTOKEN=c.cookies['csrftoken'].value)
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(Reel.objects.filter(id=reel.id).exists())
+
+    def test_reel_barbero_no_borra(self):
+        from apps.barbers.models import Reel
+        reel = self._reel()
+        self.client.force_login(self.barbero_user)
+        self.assertEqual(self.client.delete(f'/api/admin/reels/{reel.id}/').status_code, 403)
+        self.assertTrue(Reel.objects.filter(id=reel.id).exists())
+
+    def test_pagina_reels_controles_sin_hover(self):
+        self.client.force_login(self.socio)
+        html = self.client.get('/admin-panel/reels/').content.decode()
+        self.assertIn('data-act="reel-eliminar"', html)
+        self.assertIn('No se pudo eliminar el reel', html)
+        plantilla = open('templates/admin/reels.html', encoding='utf-8').read()
+        self.assertNotIn('opacity-0', plantilla)
+        self.assertNotIn('group-hover:', plantilla)
