@@ -679,6 +679,12 @@ def admin_manual_service_view(request):
                             f'Refresca la página y vuelve a seleccionarlo en la lista.'
                         )
                     }, status=400)
+                # Spec 005: ni a un barbero oculto (Cristian del local ya no
+                # recibe citas nuevas) ni a un independiente.
+                if not barber.is_available or barber.es_independiente:
+                    return JsonResponse({
+                        'error': 'Ese barbero no recibe citas nuevas. Elige otro barbero.'
+                    }, status=400)
             else:
                 # Default histórico: Servicio Manual es de Frank.
                 barber = Barber.objects.filter(user__first_name__icontains='frank').first()
@@ -773,7 +779,7 @@ def admin_manual_service_view(request):
             traceback.print_exc()
             return JsonResponse({'error': str(e)}, status=400)
 
-    barbers = Barber.objects.filter(is_available=True)
+    barbers = Barber.objects.locales().filter(is_available=True)
     context = {
         'user_role': request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,

@@ -61,7 +61,7 @@
 
 ## Fase 2 — Misma silla y fin de CristianLocal (RF-6, RF-7)
 
-- [ ] **T2.1** Cambiar `filter(barber=X)` por `filter(barber_id__in=X.silla_ids())` en los cuatro chequeos de cruces:
+- [x] **T2.1** Cambiar `filter(barber=X)` por `filter(barber_id__in=X.silla_ids())` en los cuatro chequeos de cruces:
   - `apps/bookings/models.py:80-84`;
   - `apps/bookings/validators.py:176-179`;
   - `apps/barbers/views.py:134-137`;
@@ -69,16 +69,21 @@
 
   Usar `occupied_minutes` del barbero de cada cita. El mensaje de error no lleva datos del cliente.
   - **Verificación:** `MismaSillaTests.test_cruce_*` (CA-07).
-- [ ] **T2.2** Bloquear todas las filas de la silla, en orden de id, en `apps/bookings/views.py:200` y `:942`.
+  - Hecho (11-dic): `silla_ids()` + `occupied_minutes_in_silla()` en los cuatro; el mensaje solo dice el nombre del barbero.
+- [x] **T2.2** Bloquear todas las filas de la silla, en orden de id, en `apps/bookings/views.py:200` y `:942`.
   - **Verificación:** revisión de código. SQLite no permite probar la concurrencia real.
-- [ ] **T2.3** Agregar dos guardias de "sin citas nuevas para CristianLocal" (CA-08):
+  - Hecho (11-dic): `_bloquear_silla()` en `bookings/views.py` (crear y reagendar), filas en orden de id.
+- [x] **T2.3** Agregar dos guardias de "sin citas nuevas para CristianLocal" (CA-08):
   - en `apps/bookings/views.py:765-766`, el cambio de barbero desde el detalle solo va hacia `is_available=True` y `es_independiente=False`;
   - en `apps/users/views.py:672-688`, el servidor del servicio manual rechaza no disponibles e independientes.
   - **Verificación:** `MismaSillaTests.test_cristian_local_no_recibe_*`, cubriendo web, "cualquiera", walk-in de `cristian.admin`, servicio manual y detalle.
-- [ ] **T2.4** El modal de Barberos no deja poner `is_available=True` a un `Barber` enlazado como `misma_persona` (`apps/barbers/serializers.py`).
+  - Hecho (11-dic): detalle → 400 "Ese barbero no recibe citas nuevas"; servicio manual → 400 y su lista usa `locales()`.
+- [x] **T2.4** El modal de Barberos no deja poner `is_available=True` a un `Barber` enlazado como `misma_persona` (`apps/barbers/serializers.py`).
   - **Verificación:** `BarberoIndependienteTests.test_modal_no_reactiva_cristian_local`.
-- [ ] **T2.5** Prueba de que las citas viejas de CristianLocal se siguen cobrando en caja con su comisión y se pueden reagendar y cancelar (CA-09).
+  - Hecho (11-dic): `_validar_perfil_independiente` en el serializer; solo soporte lo vuelve a mostrar.
+- [x] **T2.5** Prueba de que las citas viejas de CristianLocal se siguen cobrando en caja con su comisión y se pueden reagendar y cancelar (CA-09).
   - **Verificación:** `MismaSillaTests.test_cobro_cita_vieja_con_comision`; `ConciliacionCajaTests` en verde.
+  - Hecho (11-dic): `test_cobro_cita_vieja_con_comision` y `test_cita_vieja_se_reagenda_y_se_cancela`.
 
 ## Fase 3 — La plata del local, blindada
 

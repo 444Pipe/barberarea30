@@ -172,16 +172,18 @@ def check_booking_conflict(
         if err:
             return err
 
-    # 3. Otras reservas del barbero (solape real)
+    # 3. Otras reservas del barbero (solape real). Misma silla (spec 005): se
+    # cuentan también las de los otros perfiles de la misma persona; el mensaje
+    # no dice de qué cita se trata (ni cliente ni servicio).
     if check_overlap and barber is not None:
         qs = Booking.objects.filter(
-            barber=barber, date=d, status__in=['pending', 'confirmed']
+            barber_id__in=barber.silla_ids(), date=d, status__in=['pending', 'confirmed']
         )
         if exclude_booking_id is not None:
             qs = qs.exclude(pk=exclude_booking_id)
-        for bk_time, bk_duration in qs.values_list('time', 'duration_minutes'):
+        for bk_barber_id, bk_time, bk_duration in qs.values_list('barber_id', 'time', 'duration_minutes'):
             bk_start = datetime.combine(d, bk_time)
-            bk_end = bk_start + timedelta(minutes=barber.occupied_minutes(bk_duration))
+            bk_end = bk_start + timedelta(minutes=barber.occupied_minutes_in_silla(bk_barber_id, bk_duration))
             if req_start < bk_end and req_end > bk_start:
                 name = getattr(barber, 'display_name', None) or 'El barbero'
                 return (

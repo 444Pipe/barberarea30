@@ -131,15 +131,17 @@ def barber_availability_view(request, barber_id):
     # creación de reservas. Una cita 'completed' ya fue atendida y no debe
     # pintar el horario como ocupado (antes se usaba .exclude(status='cancelled'),
     # que dejaba 'completed' bloqueando el slot).
+    # Misma silla (spec 005): las citas del otro perfil de la misma persona
+    # también ocupan la hora (Cristian del local ↔ independiente).
     booked = Booking.objects.filter(
-        barber=barber, date=target_date,
+        barber_id__in=barber.silla_ids(), date=target_date,
         status__in=['pending', 'confirmed'],
-    ).values_list('time', 'duration_minutes')
+    ).values_list('barber_id', 'time', 'duration_minutes')
 
     booked_ranges = []
-    for bk_time, bk_duration in booked:
+    for bk_barber_id, bk_time, bk_duration in booked:
         bk_start = datetime.combine(target_date, bk_time)
-        bk_end = bk_start + timedelta(minutes=barber.occupied_minutes(bk_duration))
+        bk_end = bk_start + timedelta(minutes=barber.occupied_minutes_in_silla(bk_barber_id, bk_duration))
         booked_ranges.append((bk_start, bk_end))
 
     # Get barber-specific unavailability blocks for this date

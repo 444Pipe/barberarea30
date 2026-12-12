@@ -112,6 +112,11 @@ def _slot_problem(barber, service, req_d, req_t, *, is_walk_in):
     return None
 
 
+def _bloquear_silla(barber):
+    """select_for_update de todos los Barber de la misma persona, por id."""
+    list(Barber.objects.select_for_update().filter(id__in=sorted(barber.silla_ids())).order_by('id'))
+
+
 def _create_booking(request, data, *, is_walk_in, force=False):
     """Crea una reserva. Lo comparten el sitio público y el walk-in del panel.
 
@@ -197,7 +202,10 @@ def _create_booking(request, data, *, is_walk_in, force=False):
     # concurrentes para el mismo barbero: el segundo espera el commit del
     # primero y su chequeo ya ve la reserva recién creada.
     with transaction.atomic():
-        Barber.objects.select_for_update().filter(id=barber.id).first()
+        # Misma silla (spec 005): se bloquean TODOS los perfiles de la persona,
+        # en orden de id (evita abrazos mortales), porque la restricción única
+        # de la BD no ve el cruce entre dos Barber distintos.
+        _bloquear_silla(barber)
 
         problem = _slot_problem(barber, service, req_d, req_t, is_walk_in=is_walk_in)
         if problem is not None:
@@ -763,6 +771,14 @@ def admin_booking_detail_view(request, booking_id):
         if 'status' in data:
             booking.status = data['status']
         if 'barber' in data and is_operational_or_super:
+            # Spec 005: una cita nunca se pasa a un barbero que no recibe citas
+            # nuevas (oculto, como Cristian del local) ni a un independiente.
+            nuevo = data['barber']
+            if nuevo not in (None, '') and str(nuevo) != str(booking.barber_id):
+                destino = Barber.objects.filter(pk=nuevo).first() if str(nuevo).isdigit() else None
+                if destino is None or not destino.is_available or destino.es_independiente:
+                    return Response({'ok': False, 'error': (
+                        'Ese barbero no recibe citas nuevas. Elige otro barbero.')}, status=400)
             booking.barber_id = data['barber']
         if 'notes' in data:
             booking.notes = data['notes']
@@ -938,11 +954,11 @@ def admin_reschedule_booking_view(request, booking_id):
     # carrera entre dos reagendamientos concurrentes del mismo barbero.
     with transaction.atomic():
         if booking.barber:
-            # Lock sobre el barbero antes del chequeo de solape.
-            Barber.objects.select_for_update().filter(id=booking.barber.id).first()
+            # Lock sobre el barbero (y su misma silla, spec 005) antes del chequeo de solape.
+            _bloquear_silla(booking.barber)
 
             conflict_qs = Booking.objects.filter(
-                barber=booking.barber,
+                barber_id__in=booking.barber.silla_ids(),
                 date=req_date,
                 status__in=['pending', 'confirmed'],
             ).exclude(pk=booking.pk)
@@ -953,7 +969,8 @@ def admin_reschedule_booking_view(request, booking_id):
                 bk_t = bk.time if not isinstance(bk.time, str) else _dt.strptime(str(bk.time)[:5], '%H:%M').time()
 
                 bk_start = _dt.combine(bk_d, bk_t)
-                bk_end = bk_start + timedelta(minutes=booking.barber.occupied_minutes(bk.duration_minutes))
+                bk_end = bk_start + timedelta(
+                    minutes=booking.barber.occupied_minutes_in_silla(bk.barber_id, bk.duration_minutes))
                 if req_start < bk_end and req_end > bk_start:
                     return Response({
                         'ok': False,

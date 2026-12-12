@@ -578,3 +578,179 @@ class UnaSolaSedeTests(TestCase):
         bk = Booking.objects.get(client_name='Carlos')
         self.assertEqual(self.client.post(f'/api/admin/bookings/{bk.id}/attend/').status_code, 404)
         self.assertEqual(self.client.get(f'/api/admin/barbers/{self.santi.id}/transfers/').status_code, 404)
+
+
+@mock.patch('threading.Thread')
+@override_settings(SECURE_SSL_REDIRECT=False)
+class MismaSillaTests(TestCase):
+    """Spec 005 (CA-07, CA-08, CA-09): Cristian del local y su perfil
+    independiente son la misma persona en la misma silla. Una cita de uno ocupa
+    la hora del otro, y Cristian del local ya no recibe citas nuevas; sus citas
+    viejas se siguen cobrando en la caja del local con su comisión."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente, MARCADORES
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+        self.marcadores = MARCADORES
+        self.dia = self.esc.dia.strftime('%Y-%m-%d')
+
+    def _publica(self, barber_id, t):
+        return self.client.post('/api/bookings/', {
+            'client_name': 'Nuevo', 'client_phone': '3005550000',
+            'service_id': self.esc.servicio.id, 'barber_id': barber_id,
+            'date': self.dia, 'time': t, 'privacy_accepted': True,
+        }, content_type='application/json')
+
+    def _walkin(self, user, barber_id, t, **extra):
+        self.client.force_login(user)
+        return self.client.post('/api/admin/bookings/walk-in/', {
+            'client_name': 'Walk', 'service_id': self.esc.servicio.id,
+            'barber_id': barber_id, 'date': self.dia, 'time': t, **extra,
+        }, content_type='application/json')
+
+    def _sin_datos_de_la_otra(self, r):
+        texto = r.content.decode()
+        self.assertNotIn('Cliente Local', texto)
+        for m in self.marcadores:
+            self.assertNotIn(m, texto)
+
+    # ── CA-07: una persona, una silla ─────────────────────────────
+    def test_cruce_disponibilidad_de_indep_no_ofrece_la_hora_de_cristian_local(self, _t):
+        r = self.client.get(f'/api/barbers/{self.esc.indep.id}/availability/'
+                            f'?date={self.dia}&service_id={self.esc.servicio.id}')
+        self.assertEqual(r.status_code, 200)
+        libres = [s['time'] for s in r.json()['slots'] if s.get('available')]
+        self.assertNotIn('10:00', libres)   # cita de CristianLocal a las 10
+        self.assertNotIn('15:00', libres)   # la suya de las 15
+        self.assertIn('12:00', libres)
+
+    def test_cruce_disponibilidad_de_cristian_local_tampoco(self, _t):
+        r = self.client.get(f'/api/barbers/{self.esc.cristian_local.id}/availability/'
+                            f'?date={self.dia}&service_id={self.esc.servicio.id}')
+        if r.status_code == 200 and r.json().get('slots'):
+            libres = [s['time'] for s in r.json()['slots'] if s.get('available')]
+            self.assertNotIn('15:00', libres)
+
+    def test_cruce_reserva_web_para_indep_encima_de_cristian_local(self, _t):
+        r = self._publica(self.esc.indep.id, '10:30')
+        self.assertEqual(r.status_code, 409, r.content)
+        self._sin_datos_de_la_otra(r)
+        self.assertFalse(Booking.objects.filter(client_name='Nuevo').exists())
+
+    def test_cruce_walkin_del_dueno(self, _t):
+        r = self._walkin(self.esc.indep_user, 'any', '10:00', force=True)
+        self.assertEqual(r.status_code, 409, r.content)
+        self._sin_datos_de_la_otra(r)
+
+    def test_cruce_walkin_de_soporte(self, _t):
+        r = self._walkin(self.esc.soporte, self.esc.indep.id, '10:00', force=True)
+        self.assertEqual(r.status_code, 409, r.content)
+        self._sin_datos_de_la_otra(r)
+
+    def test_walkin_del_dueno_en_hora_libre_si_entra(self, _t):
+        r = self._walkin(self.esc.indep_user, 'any', '12:00')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Booking.objects.get(client_name='Walk').barber_id, self.esc.indep.id)
+
+    def test_cruce_reagendar_cita_de_cristian_local_sobre_la_de_indep(self, _t):
+        self.client.force_login(self.esc.frank_user)
+        r = self.client.post(f'/api/admin/bookings/{self.esc.cita_local.id}/reschedule/',
+                             {'date': self.dia, 'time': '15:00'}, content_type='application/json')
+        self.assertEqual(r.status_code, 409, r.content)
+        self._sin_datos_de_la_otra(r)
+        self.esc.cita_local.refresh_from_db()
+        self.assertEqual(self.esc.cita_local.time, time(10, 0))
+
+    def test_cruce_editar_hora_desde_el_detalle(self, _t):
+        self.client.force_login(self.esc.frank_user)
+        r = self.client.patch(f'/api/admin/bookings/{self.esc.cita_local.id}/',
+                              {'time': '15:30'}, content_type='application/json')
+        self.assertIn(r.status_code, (400, 409), r.content)
+        self._sin_datos_de_la_otra(r)
+
+    def test_cruce_clean_del_modelo(self, _t):
+        from django.core.exceptions import ValidationError
+        cita = Booking(
+            client_name='Otro', client_phone='3000000001', barber=self.esc.indep,
+            service=self.esc.servicio, date=self.esc.dia, time=time(10, 30),
+            duration_minutes=60, price=Decimal('40000'), status='confirmed')
+        with self.assertRaises(ValidationError):
+            cita.clean()
+
+    def test_otro_barbero_no_se_cruza(self, _t):
+        r = self._publica(self.esc.santiago.id, '10:00')
+        self.assertEqual(r.status_code, 201, r.content)
+
+    # ── CA-08: Cristian del local no recibe citas nuevas ──────────
+    def test_cristian_local_no_recibe_web_por_nombre(self, _t):
+        r = self._publica(self.esc.cristian_local.id, '12:00')
+        self.assertEqual(r.status_code, 400, r.content)
+
+    def test_cristian_local_no_recibe_por_cualquiera(self, _t):
+        for t in ('09:00', '12:00', '16:00', '17:00'):
+            r = self._publica('any', t)
+            if r.status_code == 201:
+                self.assertNotEqual(r.json()['barber_name'], 'Cristian')
+        self.assertFalse(Booking.objects.filter(
+            barber=self.esc.cristian_local, client_name='Nuevo').exists())
+
+    def test_cristian_local_no_recibe_walkin_de_cristian_admin(self, _t):
+        r = self._walkin(self.esc.cristian_admin, self.esc.cristian_local.id, '12:00', force=True)
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertFalse(Booking.objects.filter(client_name='Walk').exists())
+
+    def test_cristian_local_no_recibe_servicio_manual(self, _t):
+        self.client.force_login(self.esc.frank_user)
+        r = self.client.post('/admin-panel/manual-service/', {
+            'client_name': 'Manual', 'date': self.dia, 'time': '12:00',
+            'barber_id': self.esc.cristian_local.id, 'service_name': 'Trabajo',
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        r = self.client.post('/admin-panel/manual-service/', {
+            'client_name': 'Manual', 'date': self.dia, 'time': '12:00',
+            'barber_id': self.esc.indep.id, 'service_name': 'Trabajo',
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertFalse(Booking.objects.filter(client_name='Manual').exists())
+
+    def test_cristian_local_no_recibe_desde_el_detalle(self, _t):
+        cita = Booking.objects.create(
+            client_name='De Santi', client_phone='3001231234', barber=self.esc.santiago,
+            service=self.esc.servicio, date=self.esc.dia, time=time(12, 0),
+            duration_minutes=60, price=Decimal('40000'), status='confirmed')
+        self.client.force_login(self.esc.frank_user)
+        for destino in (self.esc.cristian_local.id, self.esc.indep.id):
+            r = self.client.patch(f'/api/admin/bookings/{cita.id}/', {'barber': destino},
+                                  content_type='application/json')
+            self.assertEqual(r.status_code, 400, r.content)
+        cita.refresh_from_db()
+        self.assertEqual(cita.barber_id, self.esc.santiago.id)
+
+    # ── CA-09: sus citas viejas siguen en la caja del local ───────
+    def test_cobro_cita_vieja_con_comision(self, _t):
+        from apps.cashflow.models import Commission, PaymentMethod, Sale
+        efectivo, _ = PaymentMethod.objects.get_or_create(slug='efectivo', defaults={'name': 'Efectivo'})
+        self.client.force_login(self.esc.frank_user)
+        r = self.client.post(f'/api/admin/checkout/{self.esc.cita_local.id}/', {
+            'payment_method_id': efectivo.id,
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        venta = Sale.objects.get(booking=self.esc.cita_local)
+        self.assertEqual(venta.barber_id, self.esc.cristian_local.id)
+        self.assertEqual(venta.final_price, Decimal('40000'))
+        comision = Commission.objects.get(sale=venta)
+        self.assertEqual(comision.percentage, Decimal('50'))
+
+    def test_cita_vieja_se_reagenda_y_se_cancela(self, _t):
+        self.client.force_login(self.esc.frank_user)
+        r = self.client.post(f'/api/admin/bookings/{self.esc.cita_local.id}/reschedule/',
+                             {'date': self.dia, 'time': '12:00'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.client.patch(f'/api/admin/bookings/{self.esc.cita_local.id}/',
+                              {'status': 'cancelled'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.esc.cita_local.refresh_from_db()
+        self.assertEqual((self.esc.cita_local.status, self.esc.cita_local.time),
+                         ('cancelled', time(12, 0)))

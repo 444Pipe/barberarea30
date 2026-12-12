@@ -288,3 +288,21 @@ class BarberoIndependienteTests(TestCase):
         })
         self.assertEqual(r.status_code, 400)
         self.assertIn('new_username', r.json())
+
+    def test_modal_no_reactiva_cristian_local(self):
+        url = f'/api/admin/barbers/{self.esc.cristian_local.pk}/'
+        for user in (self.esc.camilo, self.esc.cristian_admin):
+            self.client.force_login(user)
+            r = self.client.patch(url, {'is_available': True}, content_type='application/json')
+            self.assertEqual(r.status_code, 400, r.content)
+            self.assertIn('is_available', r.json())
+        self.assertFalse(Barber.objects.get(pk=self.esc.cristian_local.pk).is_available)
+        # Editar otras cosas de su ficha sí se puede.
+        self.client.force_login(self.esc.camilo)
+        r = self.client.patch(url, {'bio': 'Ficha'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        # Soporte sí puede volver a mostrarlo.
+        self.client.force_login(self.esc.soporte)
+        r = self.client.patch(url, {'is_available': True}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(Barber.objects.get(pk=self.esc.cristian_local.pk).is_available)
