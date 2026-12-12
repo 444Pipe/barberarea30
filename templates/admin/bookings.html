@@ -53,6 +53,42 @@
     color: #111;
     border-radius: 2px;
   }
+
+  /* ── Reservas en tarjetas en celular (<768px) ──────────────────────
+     La tabla de 9 columnas obligaba a deslizar de lado para ver el estado
+     o cobrar. Es la misma tabla con otra disposición: el JS no cambia. */
+  @media (max-width: 767px) {
+    .bk-card, .bk-wrap { overflow: visible !important; }
+    .bk-table, .bk-table tbody { display: block; width: 100%; }
+    .bk-table thead { display: none; }
+    .bk-table tr.bk-group, .bk-table tr.bk-group > td { display: block; }
+    .bk-table tr.bk-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "client  status"
+        "service price"
+        "barber  when"
+        "phone   phone"
+        "actions actions";
+      align-items: center;
+      gap: 0.45rem 0.75rem;
+      padding: 0.95rem 1rem;
+    }
+    .bk-table tr.bk-row > td { display: block; padding: 0 !important; min-width: 0; }
+    .bk-table .bk-client  { grid-area: client; }
+    .bk-table .bk-status  { grid-area: status; justify-self: end; }
+    .bk-table .bk-service { grid-area: service; }
+    .bk-table .bk-price   { grid-area: price; justify-self: end; font-size: 0.85rem; }
+    .bk-table .bk-barber  { grid-area: barber; }
+    .bk-table .bk-date    { grid-area: when; justify-self: end; text-align: right; }
+    .bk-table .bk-time    { display: none !important; }
+    .bk-table .bk-phone   { grid-area: phone; }
+    .bk-table .bk-actions { grid-area: actions; padding-top: 0.35rem !important; }
+    .bk-table .bk-actions > div { flex-direction: row; align-items: stretch; }
+    .bk-table .bk-actions > div > * { flex: 1 1 0; min-width: 0; }
+    .bk-table .bk-actions button { min-height: 2.5rem; }
+  }
 </style>
 {% endblock %}
 
@@ -86,34 +122,34 @@
 
   <!-- Filters -->
   <div class="bg-jet-card border border-white/5 rounded-xl p-4">
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+    <div class="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-5 gap-2 sm:gap-3">
       {% if only_my_bookings %}
       <input type="hidden" id="filter-barber" value="{{ my_barber_id }}">
       {% elif user_role == 'superadmin' or user_role == 'admin' or user_role == 'operational_admin' %}
-      <select id="filter-barber" onchange="loadBookings()" class="admin-select">
+      <select id="filter-barber" onchange="loadBookings()" class="admin-select w-full min-w-0">
         <option value="">Todos los barberos</option>
       </select>
       {% else %}
       <input type="hidden" id="filter-barber" value="">
       {% endif %}
-      <select id="filter-status" onchange="loadBookings()" class="admin-select">
+      <select id="filter-status" onchange="loadBookings()" class="admin-select w-full min-w-0{% if only_my_bookings %} col-span-full xl:col-span-1{% elif user_role != 'superadmin' and user_role != 'admin' and user_role != 'operational_admin' %} col-span-full xl:col-span-1{% endif %}">
         <option value="">Todos los estados</option>
         <option value="pending">Pendiente</option>
         <option value="confirmed">Confirmado</option>
         <option value="completed">Completado</option>
         <option value="cancelled">Cancelado</option>
       </select>
-      <input type="date" id="filter-date-from" onchange="loadBookings()" class="admin-select" placeholder="Desde">
-      <input type="date" id="filter-date-to" onchange="loadBookings()" class="admin-select" placeholder="Hasta">
-      <input type="text" id="filter-search" oninput="debounceSearch()" class="admin-select"
+      <input type="date" id="filter-date-from" onchange="loadBookings()" class="admin-select w-full min-w-0" placeholder="Desde" aria-label="Desde">
+      <input type="date" id="filter-date-to" onchange="loadBookings()" class="admin-select w-full min-w-0" placeholder="Hasta" aria-label="Hasta">
+      <input type="text" id="filter-search" oninput="debounceSearch()" class="admin-select w-full min-w-0 col-span-full xl:col-span-1"
         placeholder="Buscar cliente...">
     </div>
   </div>
 
   <!-- Table -->
-  <div class="bg-jet-card border border-white/5 rounded-xl overflow-hidden">
-    <div class="overflow-x-auto">
-      <table class="min-w-full text-xs">
+  <div class="bk-card bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <div class="bk-wrap overflow-x-auto">
+      <table class="bk-table min-w-full text-xs">
         <thead>
           <tr class="bg-jet-lighter text-smoke/40 tracking-widest uppercase text-[0.6rem]">
             <th class="px-4 py-3 text-left">Cliente</th>
@@ -470,24 +506,24 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     });
 
     const renderRow = (b) => `
-    <tr class="hover:bg-white/[0.02] transition-colors">
-      <td class="px-4 py-3">
+    <tr class="bk-row hover:bg-white/[0.02] transition-colors">
+      <td class="bk-client px-4 py-3">
         <div class="text-white font-medium">${esc(b.client_name)}</div>
-        ${b.client_email ? `<div class="text-[0.6rem] text-smoke/30">${esc(b.client_email)}</div>` : ''}
+        ${b.client_email ? `<div class="text-[0.6rem] text-smoke/30 break-all">${esc(b.client_email)}</div>` : ''}
       </td>
-      <td class="px-4 py-3">${phoneCell(b.client_phone)}</td>
-      <td class="px-4 py-3 text-smoke/80">${esc(b.service_name || '')}</td>
-      <td class="px-4 py-3">
+      <td class="bk-phone px-4 py-3">${phoneCell(b.client_phone)}</td>
+      <td class="bk-service px-4 py-3 text-smoke/80">${esc(b.service_name || '')}</td>
+      <td class="bk-barber px-4 py-3">
         <span class="inline-flex items-center gap-1">
-          <span class="w-2 h-2 rounded-full" style="background: ${escAttr(b.barber_color || '#D4AF37')}"></span>
+          <span class="w-2 h-2 shrink-0 rounded-full" style="background: ${escAttr(b.barber_color || '#D4AF37')}"></span>
           <span class="text-smoke/80">${esc(b.barber_name || '')}</span>
         </span>
       </td>
-      <td class="px-4 py-3 text-smoke/60">${b.date}</td>
-      <td class="px-4 py-3 text-smoke/60">${formatTime12(b.time)}</td>
-      <td class="px-4 py-3 text-emerald-400 font-medium">$${Number(b.price || 0).toLocaleString('es-CO')}</td>
-      <td class="px-4 py-3">${statusBadge[b.status] || statusBadge.pending}</td>
-      <td class="px-4 py-3">
+      <td class="bk-date px-4 py-3 text-smoke/60 whitespace-nowrap">${b.date}<span class="md:hidden"> · ${formatTime12(b.time)}</span></td>
+      <td class="bk-time px-4 py-3 text-smoke/60 whitespace-nowrap">${formatTime12(b.time)}</td>
+      <td class="bk-price px-4 py-3 text-emerald-400 font-medium whitespace-nowrap">$${Number(b.price || 0).toLocaleString('es-CO')}</td>
+      <td class="bk-status px-4 py-3">${statusBadge[b.status] || statusBadge.pending}</td>
+      <td class="bk-actions px-4 py-3">
         <div class="flex flex-col gap-1.5 items-start">
           ${b.status !== 'completed' && b.status !== 'cancelled' ? `
             <button onclick="openCheckout(${b.id})"
@@ -567,7 +603,7 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
       const groupBookings = groups[groupName];
       if (groupBookings.length > 0) {
         html += `
-        <tr class="bg-jet border-y border-white/5">
+        <tr class="bk-group bg-jet border-y border-white/5">
           <td colspan="9" class="px-4 py-3 text-xs font-serif font-bold text-gold tracking-widest">
             ${groupName.toUpperCase()} <span class="text-smoke/50 text-[0.65rem] ml-2 normal-case font-sans">(${groupBookings.length} reservas)</span>
           </td>
@@ -1041,9 +1077,30 @@ function toggleActionsMenu(btn) {
 
   if (!isOpen) {
     menu.classList.remove('hidden');
+    placeActionsMenu(btn, menu);
     arrow && arrow.classList.add('rotate-180');
   }
 }
+
+// El menú se ubica fijo a la pantalla junto a su botón: dentro de la tabla
+// (overflow-x-auto) se cortaba en las últimas filas. Si no cabe abajo, abre
+// hacia arriba; nunca se sale por los lados.
+function placeActionsMenu(btn, menu) {
+  const r = btn.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  Object.assign(menu.style, { position: 'fixed', right: 'auto', marginTop: '0', zIndex: '60' });
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  const left = Math.min(Math.max(8, r.right - w), vw - w - 8);
+  let top = r.bottom + 4;
+  if (top + h > vh - 8) top = (r.top - h - 4 >= 8) ? r.top - h - 4 : Math.max(8, vh - h - 8);
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+// Fijo a la pantalla: al desplazar o girar el celular se cierra en vez de
+// quedar flotando lejos de su fila.
+document.getElementById('admin-main')?.addEventListener('scroll', closeAllMenus, { passive: true });
+document.querySelector('#bookings-table')?.closest('.bk-wrap')?.addEventListener('scroll', closeAllMenus, { passive: true });
+window.addEventListener('resize', closeAllMenus);
 
 function closeAllMenus() {
   document.querySelectorAll('.actions-menu').forEach(m => {
@@ -1165,9 +1222,9 @@ document.addEventListener('click', function(e) {
       </div>
       <div id="reschedule-error" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded px-3 py-2"></div>
     </div>
-    <div class="px-5 py-3 border-t border-white/5 flex gap-3 justify-end bg-jet-lighter">
+    <div class="px-5 py-3 border-t border-white/5 flex flex-wrap gap-2 sm:gap-3 justify-end bg-jet-lighter">
       <button type="button" onclick="closeRescheduleModal()" class="px-4 py-2 text-sm text-smoke/60 hover:text-white transition-colors">Cancelar</button>
-      <button type="button" onclick="submitReschedule()" id="reschedule-submit-btn" class="px-6 py-2 bg-amber-600 text-white font-bold text-xs tracking-widest uppercase rounded hover:bg-amber-500 transition-colors">Confirmar reagendamiento</button>
+      <button type="button" onclick="submitReschedule()" id="reschedule-submit-btn" class="flex-1 sm:flex-none px-6 py-2 bg-amber-600 text-white font-bold text-xs tracking-widest uppercase rounded hover:bg-amber-500 transition-colors">Confirmar reagendamiento</button>
     </div>
   </div>
 </div>

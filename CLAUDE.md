@@ -225,6 +225,17 @@ Mismo **estilo sobrio** del inicio. Comparten tres parciales — [_head.html](te
 
 Efectos "letrero dorado" del sitio público: [letrero.css](static/css/letrero.css) se carga al **final** del `<head>` de las páginas públicas (el admin no la carga). Solo efectos (latón `#C9A24A` en hoja de oro, doble filete en botones dorados, cinco estrellas en separadores, grano): **la tipografía se queda en Playfair Display + Montserrat (+ Italianno en el hero)**, decisión del dueño nov-2026. No cambiar fuentes desde esa capa.
 
+### Panel admin: estructura responsiva (dic-2026)
+
+Reglas globales en [admin.css](static/css/admin.css) (bloque "Estructura responsiva") que valen para **todas** las páginas de `base_admin.html`; verificadas de 320 a 1920 px, con celular acostado incluido:
+
+- **Logo original** en el menú y en la barra del celular: [logo_area30_panel.webp](static/images/logo_area30_panel.webp) es `AREA 30.png` recortado y con fondo transparente (generado por código). No volver al texto "ÁREA 30 / Admin Panel".
+- **Insignia del perfil** bajo el nombre (y en la barra del celular): la calcula el context processor `admin_role_badge` ([context_processors.py](apps/users/context_processors.py)) → `panel_role`; se pinta con [_role_chip.html](templates/admin/_role_chip.html). Colores de la paleta del sitio: Socio oro, **Soporte** diamante (`soporte` / `soporte_tecnico` son superadmin pero se ven como Soporte), Administrador esmeralda, Admin operativo cobre, Barbero plata. Un socio o admin con agenda (Cristian) muestra además "Barbero". Pruebas: `InsigniaDePerfilTests`.
+- `.admin-content` lleva `overflow-x: clip`: ningún contenido puede correr el panel de lado (pasó en Caja: el motivo largo de un vale ensanchaba la rejilla `repeat(4, 1fr)` ~480 px). En rejillas propias usa **`minmax(0, 1fr)`**, nunca `1fr` a secas; las tablas anchas van en `overflow-x-auto`.
+- **Modales**: centrado seguro global (si el modal es más alto que la pantalla arranca arriba y el fondo se desplaza). Sirve para los dos estilos que hay (`fixed inset-0 flex items-center` y velo `absolute inset-0` + panel `absolute top-1/2 -translate-y-1/2`); un modal nuevo con cualquiera de los dos queda cubierto.
+- **Tablas en celular**: `.rtable` (cada `<td data-label="…">`, título con `.rtable-title`) convierte filas en tarjetas bajo 768 px (Clientes). Reservas tiene su propia disposición en tarjetas (`.bk-*` en `bookings.html`) y su menú "Acciones" va fijo a la pantalla (antes se cortaba dentro de la tabla).
+- En pantallas táctiles los campos van a 16 px (si no, el iPhone hace zoom al escribir). El menú lateral se cierra con Esc, al tocar fuera o al pasar a escritorio. La barra superior en escritorio solo existe para socios (campana).
+
 ### Sale / Commission auto-calculation
 
 [Sale.save()](apps/cashflow/models.py) recomputes `final_price = base_price + added_value_amount - discount_amount` and `total_paid = final_price + tip_amount` on every save. [Commission.save()](apps/cashflow/models.py) recomputes `basis_amount` from the parent `Sale` based on `discount_assumed_by` (`company` / `barber` / `shared` / `none`) and applies `percentage` from the barber's profile. **Do not set these computed fields manually** — set the inputs, then save.

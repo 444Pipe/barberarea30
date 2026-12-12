@@ -13,32 +13,32 @@
   </div>
 
   <!-- Revenue Chart -->
-  <div class="bg-jet-card border border-white/5 rounded-xl p-6">
-    <div class="flex items-center justify-between mb-4">
+  <div class="bg-jet-card border border-white/5 rounded-xl p-4 sm:p-6 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
       <h2 class="text-xs tracking-[0.3em] uppercase text-smoke/40 font-semibold">Ingresos por Mes</h2>
-      <select id="revenue-barber-filter" onchange="loadRevenue()" class="admin-select text-[0.65rem] w-auto">
+      <select id="revenue-barber-filter" onchange="loadRevenue()" class="admin-select text-[0.65rem] w-auto max-w-full">
         <option value="">Todos los barberos</option>
       </select>
     </div>
-    <div class="h-64"><canvas id="revenueChart"></canvas></div>
+    <div class="h-64 relative"><canvas id="revenueChart" class="max-w-full"></canvas></div>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
     <!-- Services Donut -->
-    <div class="bg-jet-card border border-white/5 rounded-xl p-6">
+    <div class="bg-jet-card border border-white/5 rounded-xl p-4 sm:p-6 min-w-0">
       <h2 class="text-xs tracking-[0.3em] uppercase text-smoke/40 font-semibold mb-4">Servicios Más Vendidos</h2>
-      <div class="h-64"><canvas id="servicesChart"></canvas></div>
+      <div class="h-64 relative"><canvas id="servicesChart" class="max-w-full"></canvas></div>
     </div>
 
     <!-- Heatmap -->
-    <div class="bg-jet-card border border-white/5 rounded-xl p-6">
+    <div class="bg-jet-card border border-white/5 rounded-xl p-4 sm:p-6 min-w-0">
       <h2 class="text-xs tracking-[0.3em] uppercase text-smoke/40 font-semibold mb-4">Horas Pico</h2>
       <div id="heatmap-container" class="overflow-x-auto"></div>
     </div>
   </div>
 
   <!-- Barber Performance Table -->
-  <div class="bg-jet-card border border-white/5 rounded-xl p-6">
+  <div class="bg-jet-card border border-white/5 rounded-xl p-4 sm:p-6 min-w-0">
     <h2 class="text-xs tracking-[0.3em] uppercase text-smoke/40 font-semibold mb-4">Rendimiento por Barbero</h2>
     <div class="overflow-x-auto">
       <table class="min-w-full text-xs">
