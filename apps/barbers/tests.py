@@ -364,7 +364,8 @@ class ReglasDeComisionTests(TestCase):
         from apps.barbers.models import BarberServiceCommission
         mig = import_module('apps.barbers.migrations.0021_frank_60_color_keratina')
 
-        # Sin Keratina (la spec 002 aún no sale): crea solo Color.
+        # Sin Keratina (antes de la spec 002; ahora la crea services 0010): crea solo Color.
+        Service.objects.filter(slug='keratina').delete()
         mig.forwards(global_apps, None)
         self.assertEqual(
             list(BarberServiceCommission.objects.values_list('service__slug', 'percentage')),

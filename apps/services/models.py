@@ -45,6 +45,13 @@ class Service(models.Model):
         default=False,
         help_text='Si está activo, el botón "reservar" abre WhatsApp en lugar de iniciar el flujo de reserva.'
     )
+    # Servicios largos que tienen que TERMINAR antes del cierre (Keratina, 4 h;
+    # spec 002, P-3). No usan la "última cita" de domingos y festivos: con cierre
+    # a las 7:00 p. m., una Keratina empieza a más tardar a las 3:00 p. m.
+    ends_before_close = models.BooleanField(
+        default=False,
+        help_text='Debe terminar antes del cierre (no usa la "última cita" de domingos y festivos).'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

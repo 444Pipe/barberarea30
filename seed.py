@@ -99,6 +99,25 @@ except Exception:
     except Exception as e:
         print("⚠ No se pudo crear la columna 'rate_source' manualmente:", e)
 
+# --- Autocuración para services_service.ends_before_close (spec 002) ---
+# Va ANTES de sincronizar el catálogo: sin la columna, cualquier consulta a
+# Service revienta (sitio público incluido). Se crea apagada; el catálogo la
+# enciende solo para Keratina (debe terminar antes del cierre).
+from django.db import connection as _conn_002
+try:
+    Service.objects.filter(ends_before_close=False).exists()
+except Exception:
+    print("· Columna 'ends_before_close' no encontrada en services_service. Creándola...")
+    try:
+        from django.db import models as _dj_models
+        with _conn_002.schema_editor() as schema_editor:
+            _f = _dj_models.BooleanField(default=False)
+            _f.set_attributes_from_name('ends_before_close')
+            schema_editor.add_field(Service, _f)
+        print("✓ Columna 'ends_before_close' creada exitosamente.")
+    except Exception as e:
+        print("⚠ No se pudo crear la columna 'ends_before_close' manualmente:", e)
+
 with open('data.json', encoding='utf-8') as f:
     data = json.load(f)
 
@@ -108,119 +127,15 @@ shop, _ = Barbershop.objects.get_or_create(
     defaults={'name': 'Area 30', 'address': 'Restrepo'}
 )
 
-from django.utils.text import slugify
-
-# Crear/Actualizar servicios oficiales.
-# IMPORTANTE: este listado tiene que estar sincronizado con
-# apps/services/management/commands/seed_services.py — son la fuente de la
-# verdad para los servicios activos. Si agregás uno acá, agregalo también allá.
-services_data = [
-    {'name': 'Diseño de cejas', 'slug': 'diseno-de-cejas', 'price': 5000,
-     'duration_minutes': 15,
-     'description': 'Asesoría de forma según rostro, A navaja, Perfilado milimétrico',
-     'features': [
-         'Asesoría de forma según rostro',
-         'A navaja',
-         'Perfilado milimétrico',
-     ]},
-    {'name': 'Diseño de barba', 'slug': 'diseno-de-barba', 'price': 15000,
-     'duration_minutes': 20,
-     'description': 'Asesoría de forma, Toalla caliente preparatoria, Perfilado con navaja, Diseño milimétrico, Aceite o bálsamo hidratante',
-     'features': [
-         'Asesoría de forma',
-         'Toalla caliente preparatoria',
-         'Perfilado con navaja',
-         'Diseño milimétrico',
-         'Aceite o bálsamo hidratante',
-     ]},
-    {'name': 'Silver Premium', 'slug': 'silver-premium', 'price': 30000,
-     'duration_minutes': 60, 'features': ['Corte', 'Lavado con shampoo específico', 'Masaje capilar', 'Estilismo', 'Bebidas ilimitadas']},
-    {'name': 'Servicio Silver Dama', 'slug': 'servicio-silver-dama', 'price': 35000,
-     'duration_minutes': 60,
-     # description es lo que el wizard splittea para los bullets (por coma o " y ").
-     # features se queda como referencia interna; el endpoint público usa description.
-     'description': 'Corte sencillo, Despunte recto en U o V, Lavado con shampoo específico, Masaje capilar, Estilismo, Bebidas ilimitadas',
-     'features': [
-         'Corte sencillo (despunte recto, en forma de U o V)',
-         'Lavado con shampoo específico',
-         'Masaje capilar',
-         'Estilismo y peinado final',
-         'Bebidas ilimitadas',
-     ]},
-    # ─── Color a consulta — hombres y mujeres ──────────────────────
-    # No es reservable online; el wizard abre WhatsApp. Es CRÍTICO que
-    # aparezca aquí también o seed.py lo desactiva en cada boot.
-    {'name': 'Color', 'slug': 'color-cabello',
-     'category': 'vip', 'price': 0, 'duration_minutes': 120,
-     'description': 'Coloración profesional para hombres y mujeres: tinte completo, retoque de raíz, mechas, reflejos o balayage. El precio y la duración dependen del largo del cabello y de la técnica elegida. Coordinamos cada detalle por WhatsApp para garantizarte un resultado a tu medida.',
-     'features': ['Diagnóstico capilar', 'Color profesional', 'Producto premium'],
-     'requires_consultation': True},
-    {'name': 'Silver premium + Barba', 'slug': 'silver-premium-barba', 'price': 40000,
-     'duration_minutes': 80,
-     # Silver Premium (5 ítems) + ritual de barba (4 ítems) = 9 bullets.
-     # Las frases se escriben sin " y " para que la regex del wizard no las parta.
-     'description': 'Corte, Lavado con shampoo específico, Masaje capilar, Estilismo, Bebidas ilimitadas, Toalla caliente para preparar la piel, Diseño de barba ritual, Aceite o bálsamo hidratante, Cera fortalecedora',
-     'features': [
-         'Corte',
-         'Lavado con shampoo específico',
-         'Masaje capilar',
-         'Estilismo',
-         'Bebidas ilimitadas',
-         'Toalla caliente para preparar la piel',
-         'Diseño de barba ritual',
-         'Aceite o bálsamo hidratante',
-         'Cera fortalecedora',
-     ]},
-    {'name': 'Servicio Gold Dama', 'slug': 'servicio-gold-dama', 'price': 50000,
-     'duration_minutes': 90,
-     'description': 'Corte sencillo, Despunte recto en U o V, Lavado con shampoo específico, Tratamiento capilar nutritivo, Masaje capilar, Masaje cervical, Estilismo',
-     'features': [
-         'Corte sencillo (despunte recto, en forma de U o V)',
-         'Lavado con shampoo específico',
-         'Tratamiento capilar nutritivo',
-         'Masaje capilar',
-         'Masaje cervical',
-         'Estilismo y peinado final',
-     ]},
-    {'name': 'Gold Exclusive', 'slug': 'gold-exclusive', 'price': 65000,
-     'duration_minutes': 90, 'features': ['Corte', 'Lavado con shampoo específico', 'Masaje capilar', 'Masaje cervical', 'Estilismo', 'Arreglo de barba o diseño de cejas', 'Una (1) bebida nacional']},
-    {'name': 'Servicio Diamond VIP Dama', 'slug': 'servicio-diamond-vip-dama', 'price': 70000,
-     'duration_minutes': 120,
-     # Espejado del Diamond VIP de hombres: "arreglo de barba" se reemplaza
-     # por "hidratación profunda" (equivalente premium para cabello dama).
-     'description': 'Corte sencillo, Despunte recto en U o V, Lavado con shampoo específico, Tratamiento capilar, Masaje ocular, Masaje capilar, Masaje cervical, Hidratación profunda, Estilismo, Servicio de definición opcional (valor agregado a consultar con el estilista)',
-     'features': [
-         'Corte sencillo (despunte recto, en U o V)',
-         'Lavado con shampoo específico',
-         'Tratamiento capilar',
-         'Masaje ocular',
-         'Masaje capilar',
-         'Masaje cervical',
-         'Hidratación profunda (en vez de arreglo de barba)',
-         'Estilismo',
-         'Servicio de definición opcional (valor agregado a consultar con el estilista)',
-     ]},
-    {'name': 'Diamond VIP', 'slug': 'diamond-vip', 'price': 115000,
-     'duration_minutes': 120, 'features': ['Gold Exclusive', 'Beneficios Diamond']},
-]
-
-# Desactivar servicios que no están en la lista oficial
-Service.objects.update(is_active=False)
-
-for i, svc in enumerate(services_data):
-    fields = {**svc, 'display_order': i, 'is_active': True}
-    slug = fields.pop('slug')
-    existing = Service.objects.filter(slug=slug).first()
-    if existing:
-        # No sobreescribir el precio de un servicio existente: lo gestiona el
-        # superadmin desde el panel (can_modify_prices). Antes cada deploy lo
-        # revertía al valor hardcodeado. El resto de campos sí se sincroniza.
-        fields.pop('price', None)
-        for key, value in fields.items():
-            setattr(existing, key, value)
-        existing.save()
-    else:
-        Service.objects.create(slug=slug, **fields)
+# Servicios oficiales: la lista vive en apps/services/catalog.py (spec 002).
+# Desactiva lo que no está en ella, crea lo que falta y actualiza todo menos el
+# precio (lo manejan los socios desde el panel). Keratina y Color quedan con
+# Frank como exclusivo solo si el campo está vacío.
+try:
+    from apps.services.catalog import sync_canonical_services
+    sync_canonical_services(log=print)
+except Exception as e:
+    print("⚠ No se pudo sincronizar el catálogo oficial de servicios:", e)
 
 # Limpiar barberos de prueba si existen
 Barber.objects.filter(display_name__in=['Barbero Prueba', 'Juan Pérez', 'Carlos Estilista']).delete()
@@ -662,9 +577,10 @@ try:
 except Exception as _e:
     print("⚠ No se pudo aplicar el horario dominical:", _e)
 
-# --- Normalizar duración de las citas ACTIVAS de Frank a 2h (regla de negocio) ---
-# Frank ocupa siempre 2h; citas antiguas pudieron quedar con 30/60 min y eso
-# permitía agendar otra cita pegada. Se corrige de forma idempotente.
+# --- Normalizar duración de las citas ACTIVAS de Frank a mínimo 2h (regla de negocio) ---
+# Frank ocupa mínimo 2h; citas antiguas pudieron quedar con 30/60 min y eso
+# permitía agendar otra cita pegada. Se corrige de forma idempotente. Solo se
+# suben las cortas: una Keratina (240 min, spec 002) se queda en 4 h.
 try:
     from apps.bookings.models import Booking as _Bk
     from apps.barbers.models import Barber as _Barber
@@ -673,7 +589,8 @@ try:
         _fixed = _Bk.objects.filter(
             barber_id__in=_frank_ids,
             status__in=['pending', 'confirmed'],
-        ).exclude(duration_minutes=120).update(duration_minutes=120)
+            duration_minutes__lt=120,
+        ).update(duration_minutes=120)
         if _fixed:
             print(f"✓ Normalizadas {_fixed} citas activas de Frank a 120 min")
 except Exception as _e:
