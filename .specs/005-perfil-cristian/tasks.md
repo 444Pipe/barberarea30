@@ -244,6 +244,7 @@ Se sigue la tabla de `design.md` §3.5.
   - sección "Barbero independiente": qué es, la misma silla, `citas_visibles`/`del_local()`, que nada toca `apps/cashflow`, la diferencia de precio con la caja del local, cómo se identifica a soporte, los filtros de `/django-admin/`, el comando y la prueba de fugas;
   - corregir que `createsoporte` crea `soporte` (hoy dice `soporte_tecnico`);
   - agregar el comando a "Common commands".
+  - **En pausa (12-dic-2026): falta** T10.1 (`CLAUDE.md`), poner la línea "Estado" en requirements/design/tasks y la fila 005 de `.specs/README.md`, y la revisión responsiva con Playwright (320–1920 + celular acostado) de Mi caja, Mis gastos, Resumen, Mi horario (`/admin-panel/barbers/?horario=<id>`), la ficha de Mi agenda con "Mover cita"/"Cancelar cita" y `/admin-panel/soporte/independientes/`. Falta también la verificación a mano de T7.3 en `/reservar/`. La base de revisión ya está armada en el scratchpad (`s005/rev/`, migrada y con datos), sin servidor corriendo.
 - [ ] **T10.2** `python manage.py test apps` completo en verde, con `ConciliacionCajaTests`, `PrimeroLibreTests`, `CuentasDeBarberoTests`, `TarjetaDeSellosTests`, `InsigniaDePerfilTests` y `VideoPorPartesNoCierraLaConexionTests`.
 - [ ] **T10.3** No commitear `bookings.db`.
 
