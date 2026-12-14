@@ -184,6 +184,23 @@ class ConfiguracionSinCursorTests(TestCase):
         self.assertEqual(self.client.delete(f'/api/services/{servicio.id}/').status_code, 204)
         self.assertFalse(Service.objects.filter(id=servicio.id).exists())
 
+    def test_el_admin_no_ve_botones_de_servicios(self):
+        """Juan, 11-dic-2026: los servicios solo los cambian los socios, así
+        que el admin ve la lista sin "+ Crear", Editar ni Eliminar (antes los
+        veía y al usarlos le salía "No tienes permiso…"). Las fechas
+        bloqueadas sí las maneja el admin."""
+        html = self._pagina()
+        self.assertIn('const PUEDE_EDITAR_SERVICIOS = true;', html)
+        self.assertIn('id="btn-crear-servicio"', html)
+        self.assertNotIn('id="nota-solo-socios"', html)
+
+        self.client.force_login(self._usuario('admin_cfg', 'admin'))
+        html = self.client.get('/admin-panel/settings/').content.decode()
+        self.assertIn('const PUEDE_EDITAR_SERVICIOS = false;', html)
+        self.assertNotIn('id="btn-crear-servicio"', html)
+        self.assertIn('Solo los socios los cambian', html)
+        self.assertIn('id="btn-bloquear-fecha"', html)
+
     def test_ninguna_pagina_del_panel_esconde_controles_tras_el_cursor(self):
         import re
         from django.conf import settings
