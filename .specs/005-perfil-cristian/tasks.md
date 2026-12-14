@@ -1,6 +1,6 @@
 # 005 — Perfil independiente de Cristian: tareas
 
-- **Estado:** Borrador
+- **Estado:** Implementada en la rama `feat/perfil-independiente` (13-dic-2026, falta merge; incluye 002, 006 y 003). P-9 se deja como está y "Resumen" pasa a ser **Mis cortes** (Juan, 13-dic-2026). P-10 (propuesta base) va en `feat/p10-cuentas-y-borrado`, encima de esta rama.
 - **Fecha:** 2026-12-11
 - **Actualización 2 (11-dic-2026, noche):** Juan respondió lo que bloqueaba el despliegue: usuario y nombre público `cristian.barber` (P-D1b/c), **sin correo** (P-5), **no aparece** en el panel del local (P-D4a), **no entra** en "El primero libre" (P-D4c) y Juan y Felipe **comparten** la cuenta `soporte` (P-1). `soporte_tecnico` sigue sin respuesta: mientras tanto **no** cuenta como soporte (P-1b). Lo que sigue abierto tiene propuesta base y no bloquea.
 - **Origen:** `requirements.md` y `design.md` de esta carpeta, según la corrección de Juan del 11-dic-2026 (perfil independiente). **Reemplaza por completo** la lista anterior.
@@ -24,7 +24,7 @@
 
 - [x] **T0.1** Llevar a Juan y Cristian las preguntas que siguen abiertas en `requirements.md` §10 y anotar las respuestas.
   - **Hecho (11-dic, noche):** P-D1b/c, P-5, P-D4a, P-D4c y P-1 respondidas. Nada bloquea empezar.
-  - Las que siguen abiertas (P-D2e, P-D5c, P-D6, P-1b, P-3, P-6 a P-9; P-10 se respondió el 13-dic) tienen propuesta base: se implementa con la base y se ajusta si Juan dice otra cosa.
+  - Las que siguen abiertas (P-D2e, P-D5c, P-D6, P-1b, P-3, P-6 a P-9; P-10 va con su propuesta base desde el 13-dic) tienen propuesta base: se implementa con la base y se ajusta si Juan dice otra cosa.
 - [x] **T0.2** Commitear, o confirmar con Juan, el trabajo sin commitear de la insignia:
   - `apps/users/context_processors.py`, `templates/admin/_role_chip.html`, `base_admin.html`;
   - `config/settings/base.py`, `static/css/admin.css`;
@@ -228,25 +228,32 @@ Se sigue la tabla de `design.md` §3.5.
 ## Fase 9 — Riesgos actuales de `cristian.admin` (`design.md` §8)
 
 - [x] **T9.1 (R-6) [si P-10]** El modal no cambia usuario ni clave de cuentas `is_staff` o con `Partner` (`apps/barbers/serializers.py:134-155`). Opcional: el `UserAdmin` de T6.1 protege también las cuentas canónicas.
-  - Hecho (13-dic-2026): P-10 respondida (Juan aceptó la propuesta). `es_cuenta_protegida()` en `apps/barbers/accounts.py` = staff, superusuario, rol distinto de barbero o fila `Partner`. Si un socio pide cambiar usuario o clave de esa cuenta desde el modal, `BarberAdminSerializer` responde 400 ("La cuenta de un socio o del personal del panel no se cambia desde aquí: pídeselo a soporte."); el usuario actual o vacío no cuenta como cambio. El API expone `cuenta_protegida` (solo lectura) y `barbers.html` deshabilita usuario, clave y "Generar" con esa nota. Para los barberos normales sigue igual; crear un barbero tampoco cambia (una cuenta huérfana de un socio ya no se reutiliza). La parte opcional (`UserAdmin` para las cuentas canónicas en `/django-admin/`) no se hizo. Pruebas: `CuentasProtegidasYBajaTests` (`apps/barbers/tests.py`).
+  - Hecho (13-dic-2026): P-10 con la propuesta base (Juan no entendió la pregunta; falta que la confirme). `es_cuenta_protegida()` en `apps/barbers/accounts.py` = staff, superusuario, rol distinto de barbero o fila `Partner`. Si un socio pide cambiar usuario o clave de esa cuenta desde el modal, `BarberAdminSerializer` responde 400 ("La cuenta de un socio o del personal del panel no se cambia desde aquí: pídeselo a soporte."); el usuario actual o vacío no cuenta como cambio. El API expone `cuenta_protegida` (solo lectura) y `barbers.html` deshabilita usuario, clave y "Generar" con esa nota. Para los barberos normales sigue igual; crear un barbero tampoco cambia (una cuenta huérfana de un socio ya no se reutiliza). La parte opcional (`UserAdmin` para las cuentas canónicas en `/django-admin/`) no se hizo. Pruebas: `CuentasProtegidasYBajaTests` (`apps/barbers/tests.py`).
 - [x] **T9.2 (R-7) [si P-10]** No se puede borrar un `Barber` con historial; solo ocultarlo (`apps/barbers/views.py:266-274`).
   - Hecho (13-dic-2026): historial = alguna `Sale` (por sus citas o a su nombre), `Commission`, `BarberAdvance` o `BarberPayment` (`Barber.tiene_historial()`); las citas sin venta no cuentan. Con historial, DELETE responde 200 `{"ok": true, "dado_de_baja": true, "mensaje": …}`: `is_available=False`, cuenta dada de baja con `dar_de_baja_login()` si es solo de barbero (nunca la de un socio, admin u operativo) y línea en la bitácora. Sin historial borra como antes (204, con `retirar_login`). Los `PROTECT` de la spec 005 se revisan antes (con el `Collector` de Django, sin borrar nada): independiente y CristianLocal siguen en 400 aunque tengan ventas. El modal de eliminar explica los dos casos y muestra el mensaje del servidor. Un socio le devuelve el acceso poniéndole clave nueva desde el modal. Pruebas: `CuentasProtegidasYBajaTests` (`apps/barbers/tests.py`).
 - [x] **T9.3 (R-4)** Auditar todo cambio de `commission_percentage` (`apps/barbers/serializers.py:157-159`).
   - Hecho (12-dic): `BarberAdminSerializer.update` deja un `AuditLog` (acción `commission`, antes/después) cuando cambia el %; no para el independiente (no tiene comisión). "Prohibir cambiarse el propio" (mitigación de R-4 en design §8) entra en P-9 y no se hizo. Prueba: `ComisionAuditadaTests` (`apps/barbers/tests.py`).
-- [ ] **T9.4 (R-1, R-2, R-3, R-5) [si P-9]** "Nadie maneja su propia plata": aprobación, vales, liquidación y aportes propios (`apps/cashflow/services.py:1276-1280`, `cashflow/views.py:1751-1824`, `:1855-1960`, `roi/views.py:199-232`).
+- [ ] **T9.4 (R-1, R-2, R-3, R-5) [si P-9]** **No aplica (P-9: Juan, 13-dic-2026, "déjalo así").** "Nadie maneja su propia plata": aprobación, vales, liquidación y aportes propios (`apps/cashflow/services.py:1276-1280`, `cashflow/views.py:1751-1824`, `:1855-1960`, `roi/views.py:199-232`).
   - No hecho (12-dic): P-9 sigue abierta y sin propuesta base.
 - [x] **T9.5 (R-9)** `seed_services` deja de crear `admin`/`admin123` o exige una variable de entorno.
   - Hecho (12-dic): `seed_services` solo crea `admin` si viene `SEED_ADMIN_PASSWORD` (y con esa clave); si ya existe no le toca la clave. Pruebas: `SeedServicesSinClaveFijaTests` (`apps/services/tests.py`, nuevo).
 
 ## Fase 10 — Cierre
 
-- [ ] **T10.1** Actualizar `CLAUDE.md`:
+- [x] **T10.1** Actualizar `CLAUDE.md`:
   - sección "Barbero independiente": qué es, la misma silla, `citas_visibles`/`del_local()`, que nada toca `apps/cashflow`, la diferencia de precio con la caja del local, cómo se identifica a soporte, los filtros de `/django-admin/`, el comando y la prueba de fugas;
   - corregir que `createsoporte` crea `soporte` (hoy dice `soporte_tecnico`);
   - agregar el comando a "Common commands".
-  - **En pausa (12-dic-2026): falta** T10.1 (`CLAUDE.md`), poner la línea "Estado" en requirements/design/tasks y la fila 005 de `.specs/README.md`, y la revisión responsiva con Playwright (320–1920 + celular acostado) de Mi caja, Mis gastos, Resumen, Mi horario (`/admin-panel/barbers/?horario=<id>`), la ficha de Mi agenda con "Mover cita"/"Cancelar cita" y `/admin-panel/soporte/independientes/`. Falta también la verificación a mano de T7.3 en `/reservar/`. La base de revisión ya está armada en el scratchpad (`s005/rev/`, migrada y con datos), sin servidor corriendo.
-- [ ] **T10.2** `python manage.py test apps` completo en verde, con `ConciliacionCajaTests`, `PrimeroLibreTests`, `CuentasDeBarberoTests`, `TarjetaDeSellosTests`, `InsigniaDePerfilTests` y `VideoPorPartesNoCierraLaConexionTests`.
-- [ ] **T10.3** No commitear `bookings.db`.
+  - Hecho (13-dic-2026): sección "Perfil independiente" en `CLAUDE.md`, `createsoporte` → `soporte`, comando en "Common commands"; línea "Estado" en los tres archivos y fila 005 del README.
+  - Revisión con Playwright (320, 375, 414, 768, 1024, 1280, 1440, 1920 y 667×375 con toque): Mis cortes, Mi caja (cobro, cliente sin cita, anular), Mis gastos (anular), Mi horario, Mi agenda (ficha con "Mover cita"/"Cancelar cita", se alcanza con scroll en pantallas bajas) y `/admin-panel/soporte/independientes/`: sin desborde, nada fuera de la pantalla, sin errores de JS.
+  - **Arreglo encontrado en la revisión:** Mi caja, Mis gastos y Resumen tomaban `window.esc` al cargar, antes de que `base_admin.html` la definiera, y no pintaban nada en el navegador (las pruebas de Django no lo ven). Ahora la buscan al usarla.
+  - T7.3 verificada a mano en `/reservar/`: con Frank bloqueado, "El primero libre" marca el día lleno; eligiendo a `cristian.barber` salen sus horas, sin las 10:00/10:30 de una cita vieja de CristianLocal (misma silla) ni las de su propia cita.
+- [x] **T10.2** `python manage.py test apps` completo en verde, con `ConciliacionCajaTests`, `PrimeroLibreTests`, `CuentasDeBarberoTests`, `TarjetaDeSellosTests`, `InsigniaDePerfilTests` y `VideoPorPartesNoCierraLaConexionTests`.
+  - Hecho (13-dic-2026): `Ran 299 tests … OK` con 002, 006 y 003 ya mergeadas; `makemigrations --check` sin cambios.
+- [x] **T10.3** No commitear `bookings.db`.
+- [x] **T10.4** *(Juan, 13-dic-2026, al responder P-9)* **Mis cortes** reemplaza a "Resumen": botones Hoy, Semana (desde el lunes), Mes, Año y Entre fechas; cada corte con día y hora, totales, por día o por mes, métodos, gastos y exportar CSV. Sin ROI en el perfil independiente.
+  - Archivos: `templates/admin/indep_cortes.html` (nuevo; se borra `indep_resumen.html`), `apps/users/views.py` y `urls.py` (`/admin-panel/independiente/cortes/`; la dirección vieja `/resumen/` redirige), `base_admin.html` (menú), `apps/independientes/views.py` (`hora` en cada cobro).
+  - Pruebas: `PerfilIndependienteTests.test_mis_cortes_trae_cada_corte_con_su_hora`, `test_menu_propio_sin_nada_del_local` (sin ROI), `test_redirecciones` y `test_paginas_propias`.
 
 ---
 

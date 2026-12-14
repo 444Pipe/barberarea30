@@ -1,6 +1,6 @@
 # 005 — Perfil independiente de Cristian
 
-- **Estado:** Borrador
+- **Estado:** Implementada en la rama `feat/perfil-independiente` (13-dic-2026, falta merge; incluye 002, 006 y 003). P-9 se deja como está y "Resumen" pasa a ser **Mis cortes** (Juan, 13-dic-2026). P-10 (propuesta base) va en `feat/p10-cuentas-y-borrado`, encima de esta rama.
 - **Fecha:** 2026-12-11
 - **Actualización 2 (11-dic-2026, noche):** Juan respondió lo que bloqueaba el despliegue: usuario y nombre público `cristian.barber` (P-D1b/c), **sin correo** (P-5), **no aparece** en el panel del local (P-D4a), **no entra** en "El primero libre" (P-D4c) y Juan y Felipe **comparten** la cuenta `soporte` (P-1). `soporte_tecnico` sigue sin respuesta: mientras tanto **no** cuenta como soporte (P-1b). Lo que sigue abierto tiene propuesta base y no bloquea.
 - **Origen:** corrección de Juan (11-dic-2026) al pedido "el plan para el perfil de Cristian". **Reemplaza por completo** la versión anterior de este spec, que proponía quitarle la contabilidad a `cristian.admin`. Palabras de Juan, resumidas: *"La idea con Cristian es crear OTRO perfil, aparte del que ya tiene, como trabajador independiente. Va a trabajar en Área 30 y recibirá agenda, pero trabaja como independiente. Tendrá su contabilidad individual con respecto a lo que maneja: sus cortes, sus trabajos. No tendrá relación con la contabilidad general de la barbería, y nadie más que él y las personas de soporte podrán ver esos datos."*
@@ -151,7 +151,7 @@ La cuenta `cristian.admin` sigue como socio y superadmin, con su ROI y su histor
   - pone CristianLocal en `is_available=False`.
 
   Las citas, comisiones, ventas y aportes de `cristian.admin`, su `Partner` y CristianLocal no cambian. **Ninguna** cita se mueve.
-- **CA-02.** CUANDO Indep inicia sesión ENTONCES llega a su agenda. El menú muestra solo lo suyo (Mi agenda con Mi horario, Mi caja, Mis gastos, Resumen) y **ninguna** pantalla del local: caja, salidas, reportes, ROI, clientes, barberos ni gráficas.
+- **CA-02.** CUANDO Indep inicia sesión ENTONCES llega a su agenda. El menú muestra solo lo suyo (Mi agenda con Mi horario, Mi caja, Mis gastos, Mis cortes; antes "Resumen", Juan 13-dic-2026) y **ninguna** pantalla del local: caja, salidas, reportes, ROI, clientes, barberos ni gráficas.
 - **CA-03.** CUANDO un cliente reserva con Indep en `/reservar/` ENTONCES:
   - la cita se crea con las mismas validaciones (horario, franjas, bloqueos, cruces, restricción única);
   - llegan la confirmación y el recordatorio al cliente. Indep **no** recibe correo porque no tiene (P-5): ve la cita en su agenda. El código ya omite ese aviso cuando el barbero no tiene correo (`apps/bookings/emails.py:79,134`).
@@ -331,7 +331,8 @@ Ninguna bloquea empezar: cada una tiene una propuesta base, y se implementa con 
 ### Riesgos actuales de `cristian.admin` (independientes de lo anterior; ver `design.md` §8)
 
 **P-9.** Hoy el cobro de una cita de un superadmin se aprueba solo. Además, un superadmin puede darse vales, liquidarse, cambiarse el % y registrarse aportes. ¿Quieren una regla de "nadie maneja su propia plata"?
+**RESPONDIDA (Juan, 13-dic-2026): se deja como está.** Lo que pidió para el perfil independiente: que tenga sus reservas y una pantalla **"Mis cortes"** con todo lo que ha hecho (cortes del día, de la semana, del mes y del año, y entre dos fechas), y **sin ROI**: él no registra inversiones; el ROI general de la barbería sigue, pero no lo ve desde el rol de barbero independiente. "Mis cortes" reemplaza a "Resumen" (CA-02).
 
-**P-10. RESPONDIDA (Juan aceptó la propuesta, 13-dic-2026).** ¿Bloqueamos que el modal de Barberos cambie el usuario o la contraseña de cuentas de socios, y que borre barberos con historial? Es lo recomendado.
+**P-10. Propuesta base aplicada (13-dic-2026), falta que Juan la confirme:** Juan no entendió la pregunta y se aplicó lo recomendado; se le explicó en palabras simples. ¿Bloqueamos que el modal de Barberos cambie el usuario o la contraseña de cuentas de socios, y que borre barberos con historial? Es lo recomendado.
 
-- Sí. El modal no cambia usuario ni clave de la cuenta de un socio o del personal del panel (staff, superusuario, rol distinto de barbero o con `Partner`): lo hace soporte. Un barbero con ventas, comisiones, vales o pagos no se borra: queda inactivo, su cuenta (si es solo de barbero) se da de baja y su historial se conserva. Ver T9.1 y T9.2 en `tasks.md`.
+- Hecho en `feat/p10-cuentas-y-borrado`: el modal no cambia usuario ni clave de la cuenta de un socio o del personal del panel (staff, superusuario, rol distinto de barbero o con `Partner`): lo hace soporte. Un barbero con ventas, comisiones, vales o pagos no se borra: queda inactivo, su cuenta (si es solo de barbero) se da de baja y su historial se conserva. Ver T9.1 y T9.2 en `tasks.md`.

@@ -219,7 +219,7 @@ from django.test import override_settings  # noqa: E402
 @override_settings(SECURE_SSL_REDIRECT=False)
 class PerfilIndependienteTests(TestCase):
     """Spec 005 (CA-02): el perfil independiente entra a su agenda, con su
-    menú propio (Mi agenda, Mi horario, Mi caja, Mis gastos, Resumen) y nada
+    menú propio (Mi agenda, Mi horario, Mi caja, Mis gastos, Mis cortes) y nada
     del local; el local no entra a sus páginas."""
 
     def setUp(self):
@@ -236,23 +236,36 @@ class PerfilIndependienteTests(TestCase):
         self.client.force_login(self.esc.indep_user)
         html = self.client.get('/admin-panel/barbers/my-agenda/').content.decode()
         html = html[html.index('<nav class="admin-nav'):html.index('</nav>')]   # el menú lateral
-        for texto in ('Mi caja', 'Mis gastos', 'Resumen', 'Mi horario', '/admin-panel/independiente/caja/'):
+        for texto in ('Mi caja', 'Mis gastos', 'Mis cortes', 'Mi horario', '/admin-panel/independiente/caja/',
+                      '/admin-panel/independiente/cortes/'):
             self.assertIn(texto, html)
-        for ruta in ('/admin-panel/calendar/', '/admin-panel/bookings/', '/admin-panel/mis-estadisticas/'):
+        # Sin ROI (Juan, 13-dic-2026): no registra inversiones; el ROI es del local.
+        for ruta in ('/admin-panel/calendar/', '/admin-panel/bookings/', '/admin-panel/mis-estadisticas/',
+                     '/admin-panel/roi/'):
             self.assertNotIn(f'href="{ruta}"', html)
+        self.assertNotIn('ROI', html)
 
     def test_redirecciones(self):
         self.client.force_login(self.esc.indep_user)
         self.assertRedirects(self.client.get('/admin-panel/'), '/admin-panel/barbers/my-agenda/',
                              fetch_redirect_response=False)
         self.assertRedirects(self.client.get('/admin-panel/mis-estadisticas/'),
-                             '/admin-panel/independiente/resumen/', fetch_redirect_response=False)
+                             '/admin-panel/independiente/cortes/', fetch_redirect_response=False)
+        # La dirección vieja de "Resumen" lleva a Mis cortes.
+        self.assertRedirects(self.client.get('/admin-panel/independiente/resumen/'),
+                             '/admin-panel/independiente/cortes/', fetch_redirect_response=False)
+        # El ROI es solo de los socios.
+        self.assertEqual(self.client.get('/admin-panel/roi/').status_code, 302)
 
     def test_paginas_propias(self):
         self.client.force_login(self.esc.indep_user)
         for url in ('/admin-panel/independiente/caja/', '/admin-panel/independiente/gastos/',
-                    '/admin-panel/independiente/resumen/'):
+                    '/admin-panel/independiente/cortes/'):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+        html = self.client.get('/admin-panel/independiente/cortes/').content.decode()
+        for texto in ('Mis cortes', 'data-periodo="hoy"', 'data-periodo="semana"', 'data-periodo="mes"',
+                      'data-periodo="anio"', 'data-periodo="rango"'):
+            self.assertIn(texto, html)
         r = self.client.get(f'/admin-panel/barbers/?horario={self.esc.indep.pk}')
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, 'Mi horario')
@@ -261,9 +274,23 @@ class PerfilIndependienteTests(TestCase):
         for user in list(self.esc.cuentas_del_local.values()) + [self.esc.soporte]:
             self.client.force_login(user)
             for url in ('/admin-panel/independiente/caja/', '/admin-panel/independiente/gastos/',
-                        '/admin-panel/independiente/resumen/'):
+                        '/admin-panel/independiente/cortes/', '/admin-panel/independiente/resumen/'):
                 r = self.client.get(url)
                 self.assertEqual(r.status_code, 302, (user.username, url))
+                self.assertNotIn('/independiente/', r['Location'], (user.username, url))
+
+    def test_mis_cortes_trae_cada_corte_con_su_hora(self):
+        """Mis cortes lista cada cobro del periodo con día y hora de la cita."""
+        self.client.force_login(self.esc.indep_user)
+        ayer = self.esc.cita_cobrada.date.isoformat()
+        r = self.client.get(f'/api/admin/independiente/cobros/?desde={ayer}&hasta={ayer}')
+        self.assertEqual(r.status_code, 200, r.content)
+        cobros = r.json()['cobros']
+        self.assertEqual([(c['fecha'], c['hora']) for c in cobros], [(ayer, '11:00')])
+        # Un periodo sin cobros (el año pasado) llega vacío.
+        hace_un_anio = self.esc.cita_cobrada.date.replace(year=self.esc.cita_cobrada.date.year - 1).isoformat()
+        r = self.client.get(f'/api/admin/independiente/cobros/?desde={hace_un_anio}&hasta={hace_un_anio}')
+        self.assertEqual(r.json()['cobros'], [])
 
     def test_barbero_del_local_sigue_sin_entrar_a_barberos(self):
         self.client.force_login(self.esc.santiago_user)
