@@ -332,4 +332,6 @@ Ninguna bloquea empezar: cada una tiene una propuesta base, y se implementa con 
 
 **P-9.** Hoy el cobro de una cita de un superadmin se aprueba solo. Además, un superadmin puede darse vales, liquidarse, cambiarse el % y registrarse aportes. ¿Quieren una regla de "nadie maneja su propia plata"?
 
-**P-10.** ¿Bloqueamos que el modal de Barberos cambie el usuario o la contraseña de cuentas de socios, y que borre barberos con historial? Es lo recomendado.
+**P-10. RESPONDIDA (Juan aceptó la propuesta, 13-dic-2026).** ¿Bloqueamos que el modal de Barberos cambie el usuario o la contraseña de cuentas de socios, y que borre barberos con historial? Es lo recomendado.
+
+- Sí. El modal no cambia usuario ni clave de la cuenta de un socio o del personal del panel (staff, superusuario, rol distinto de barbero o con `Partner`): lo hace soporte. Un barbero con ventas, comisiones, vales o pagos no se borra: queda inactivo, su cuenta (si es solo de barbero) se da de baja y su historial se conserva. Ver T9.1 y T9.2 en `tasks.md`.

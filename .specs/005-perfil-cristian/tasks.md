@@ -24,7 +24,7 @@
 
 - [x] **T0.1** Llevar a Juan y Cristian las preguntas que siguen abiertas en `requirements.md` §10 y anotar las respuestas.
   - **Hecho (11-dic, noche):** P-D1b/c, P-5, P-D4a, P-D4c y P-1 respondidas. Nada bloquea empezar.
-  - Las que siguen abiertas (P-D2e, P-D5c, P-D6, P-1b, P-3, P-6 a P-10) tienen propuesta base: se implementa con la base y se ajusta si Juan dice otra cosa.
+  - Las que siguen abiertas (P-D2e, P-D5c, P-D6, P-1b, P-3, P-6 a P-9; P-10 se respondió el 13-dic) tienen propuesta base: se implementa con la base y se ajusta si Juan dice otra cosa.
 - [x] **T0.2** Commitear, o confirmar con Juan, el trabajo sin commitear de la insignia:
   - `apps/users/context_processors.py`, `templates/admin/_role_chip.html`, `base_admin.html`;
   - `config/settings/base.py`, `static/css/admin.css`;
@@ -227,10 +227,10 @@ Se sigue la tabla de `design.md` §3.5.
 
 ## Fase 9 — Riesgos actuales de `cristian.admin` (`design.md` §8)
 
-- [ ] **T9.1 (R-6) [si P-10]** El modal no cambia usuario ni clave de cuentas `is_staff` o con `Partner` (`apps/barbers/serializers.py:134-155`). Opcional: el `UserAdmin` de T6.1 protege también las cuentas canónicas.
-  - No hecho (12-dic): P-10 sigue abierta y sin propuesta base. Mientras tanto, el `UsuarioAdmin` de T6.1 ya impide tocar las cuentas de soporte e independientes desde `/django-admin/`, pero no las canónicas (`cristian.admin`, `camilorf`).
-- [ ] **T9.2 (R-7) [si P-10]** No se puede borrar un `Barber` con historial; solo ocultarlo (`apps/barbers/views.py:266-274`).
-  - No hecho (12-dic): P-10 sin respuesta. Para CristianLocal, el `PROTECT` de `misma_persona` ya impide borrarlo (el borrado responde 400 en vez de 500 desde la fase 5).
+- [x] **T9.1 (R-6) [si P-10]** El modal no cambia usuario ni clave de cuentas `is_staff` o con `Partner` (`apps/barbers/serializers.py:134-155`). Opcional: el `UserAdmin` de T6.1 protege también las cuentas canónicas.
+  - Hecho (13-dic-2026): P-10 respondida (Juan aceptó la propuesta). `es_cuenta_protegida()` en `apps/barbers/accounts.py` = staff, superusuario, rol distinto de barbero o fila `Partner`. Si un socio pide cambiar usuario o clave de esa cuenta desde el modal, `BarberAdminSerializer` responde 400 ("La cuenta de un socio o del personal del panel no se cambia desde aquí: pídeselo a soporte."); el usuario actual o vacío no cuenta como cambio. El API expone `cuenta_protegida` (solo lectura) y `barbers.html` deshabilita usuario, clave y "Generar" con esa nota. Para los barberos normales sigue igual; crear un barbero tampoco cambia (una cuenta huérfana de un socio ya no se reutiliza). La parte opcional (`UserAdmin` para las cuentas canónicas en `/django-admin/`) no se hizo. Pruebas: `CuentasProtegidasYBajaTests` (`apps/barbers/tests.py`).
+- [x] **T9.2 (R-7) [si P-10]** No se puede borrar un `Barber` con historial; solo ocultarlo (`apps/barbers/views.py:266-274`).
+  - Hecho (13-dic-2026): historial = alguna `Sale` (por sus citas o a su nombre), `Commission`, `BarberAdvance` o `BarberPayment` (`Barber.tiene_historial()`); las citas sin venta no cuentan. Con historial, DELETE responde 200 `{"ok": true, "dado_de_baja": true, "mensaje": …}`: `is_available=False`, cuenta dada de baja con `dar_de_baja_login()` si es solo de barbero (nunca la de un socio, admin u operativo) y línea en la bitácora. Sin historial borra como antes (204, con `retirar_login`). Los `PROTECT` de la spec 005 se revisan antes (con el `Collector` de Django, sin borrar nada): independiente y CristianLocal siguen en 400 aunque tengan ventas. El modal de eliminar explica los dos casos y muestra el mensaje del servidor. Un socio le devuelve el acceso poniéndole clave nueva desde el modal. Pruebas: `CuentasProtegidasYBajaTests` (`apps/barbers/tests.py`).
 - [x] **T9.3 (R-4)** Auditar todo cambio de `commission_percentage` (`apps/barbers/serializers.py:157-159`).
   - Hecho (12-dic): `BarberAdminSerializer.update` deja un `AuditLog` (acción `commission`, antes/después) cuando cambia el %; no para el independiente (no tiene comisión). "Prohibir cambiarse el propio" (mitigación de R-4 en design §8) entra en P-9 y no se hizo. Prueba: `ComisionAuditadaTests` (`apps/barbers/tests.py`).
 - [ ] **T9.4 (R-1, R-2, R-3, R-5) [si P-9]** "Nadie maneja su propia plata": aprobación, vales, liquidación y aportes propios (`apps/cashflow/services.py:1276-1280`, `cashflow/views.py:1751-1824`, `:1855-1960`, `roi/views.py:199-232`).
