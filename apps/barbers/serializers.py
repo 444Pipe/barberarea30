@@ -55,6 +55,9 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Excepciones de comisión por servicio (spec 006): solo lectura, para la
     # insignia de la tarjeta y la sección del modal.
     service_commissions = BarberServiceCommissionSerializer(many=True, read_only=True)
+    # Spec 005 (P-10): cuenta de un socio o del personal del panel. El modal
+    # deshabilita usuario y clave, y el servidor rechaza cambiarlos.
+    cuenta_protegida = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
@@ -63,14 +66,20 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'schedule', 'color_tag', 'total_cuts', 'rating', 'commission_percentage', 'created_at',
                   'only_custom_hours',
                   'service_commissions',
+                  'cuenta_protegida',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
+
+    def get_cuenta_protegida(self, obj):
+        from .accounts import es_cuenta_protegida
+        return es_cuenta_protegida(obj.user if obj.user_id else None)
 
     def validate(self, attrs):
         from django.contrib.auth.models import User
 
         self._validar_perfil_independiente(attrs)
+        self._validar_cuenta_protegida(attrs)
 
         # Solo los socios cambian el % base del perfil (spec 006, tarea 6.3;
         # Juan, 11-dic-2026). Si escribe otro rol del panel, el valor se
@@ -130,6 +139,35 @@ class BarberAdminSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'is_available': f'{instance.display_name} ya no recibe citas nuevas: ahora tiene su '
                                 'perfil independiente. Solo soporte puede volver a mostrarlo.'})
+
+    def _validar_cuenta_protegida(self, attrs):
+        """Spec 005 (P-10, R-6): el modal no renombra ni le cambia la clave a la
+        cuenta de un socio o del personal del panel. Pasó en una prueba: Camilo
+        dejó `cristian.admin` como `cristian`, y en el siguiente arranque el seed
+        creó otro `cristian.admin` y desactivó su `Partner` real.
+
+        El modal siempre manda el usuario actual: igual o vacío no es un cambio.
+        Solo cuenta lo que pide un socio (a los demás roles `update` les ignora
+        las credenciales, como siempre). Crear un barbero no pasa por aquí.
+        """
+        from .accounts import MENSAJE_CUENTA_PROTEGIDA, es_cuenta_protegida
+
+        instance = self.instance
+        if instance is None or not instance.user_id or not self._lo_pide_un_socio():
+            return
+        new_username = (attrs.get('new_username') or '').strip()
+        new_password = (attrs.get('new_password') or '').strip()
+        cambia_usuario = bool(new_username) and new_username != instance.user.username
+        if not (cambia_usuario or new_password):
+            return
+        if es_cuenta_protegida(instance.user):
+            campo = 'new_username' if cambia_usuario else 'new_password'
+            raise serializers.ValidationError({campo: MENSAJE_CUENTA_PROTEGIDA})
+
+    def _lo_pide_un_socio(self):
+        request = self.context.get('request')
+        profile = getattr(getattr(request, 'user', None), 'profile', None)
+        return bool(profile and profile.role == 'superadmin')
 
     def create(self, validated_data):
         from django.contrib.auth.models import User
@@ -199,9 +237,9 @@ class BarberAdminSerializer(serializers.ModelSerializer):
         new_username = validated_data.pop('new_username', '').strip()
         new_password = validated_data.pop('new_password', '').strip()
 
-        # Update User credentials if provided (only for superadmins)
-        request = self.context.get('request')
-        is_superadmin = request and hasattr(request.user, 'profile') and request.user.profile.role == 'superadmin'
+        # Update User credentials if provided (only for superadmins).
+        # La cuenta de un socio o del personal ya se rechazó en validate (P-10).
+        is_superadmin = self._lo_pide_un_socio()
 
         user_modified = False
         if is_superadmin:
@@ -222,8 +260,12 @@ class BarberAdminSerializer(serializers.ModelSerializer):
 
             if new_password:
                 instance.user.set_password(new_password)
+                # Un barbero dado de baja (spec 005, P-10) vuelve a entrar si un
+                # socio le pone clave nueva desde aquí.
+                if not instance.user.is_active:
+                    instance.user.is_active = True
                 user_modified = True
-                
+
             if user_modified:
                 instance.user.save()
 

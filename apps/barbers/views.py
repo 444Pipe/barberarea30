@@ -250,7 +250,10 @@ def barber_availability_view(request, barber_id):
 
 class BarberAdminListCreateView(generics.ListCreateAPIView):
     """GET/POST /api/admin/barbers/ — lista con stats y crear barbero."""
-    queryset = Barber.objects.all().prefetch_related(
+    queryset = Barber.objects.all().select_related(
+        # `cuenta_protegida` (spec 005, P-10) mira perfil y socio de cada cuenta.
+        'user__profile', 'user__partner_profile',
+    ).prefetch_related(
         'specialties', 'service_commissions__service',
         'service_commissions__updated_by', 'service_commissions__created_by',
     )
@@ -297,14 +300,60 @@ class BarberAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def destroy(self, request, *args, **kwargs):
         # Spec 005 (I-4): el independiente (con cobros) y el barbero del local
-        # enlazado a él no se borran: se perdería historial.
+        # enlazado a él no se borran: se perdería historial. Se revisa primero
+        # (sin borrar nada) para que sigan respondiendo 400 aunque tengan ventas.
+        # Spec 005 (P-10, R-7): un barbero con ventas, comisiones, vales o pagos
+        # tampoco se borra (la cascada cambiaba la caja): se da de baja → 200.
+        from django.db import router
         from django.db.models import ProtectedError
+        from django.db.models.deletion import Collector
+        instance = self.get_object()
         try:
-            return super().destroy(request, *args, **kwargs)
+            Collector(using=router.db_for_write(Barber)).collect([instance])
+            if instance.tiene_historial():
+                return self._dar_de_baja(instance)
+            self.perform_destroy(instance)
         except ProtectedError:
             return Response({'error': 'Este barbero tiene historial enlazado (perfil independiente, cobros '
                                       'o citas) y no se puede eliminar. Desactívalo en su lugar.'},
                             status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def _dar_de_baja(self, instance):
+        """Oculta al barbero (no recibe reservas), da de baja su cuenta si es
+        solo de barbero y deja la línea en la bitácora. Nada se borra."""
+        from apps.analytics.models import log_audit
+        from .accounts import dar_de_baja_login, es_cuenta_protegida
+        nombre = instance.display_name
+        with transaction.atomic():
+            estaba_disponible = instance.is_available
+            if estaba_disponible:
+                instance.is_available = False
+                instance.save(update_fields=['is_available'])
+            cuenta_retirada = dar_de_baja_login(instance.user)
+            log_audit(
+                user=self.request.user,
+                action='update',
+                obj=instance,
+                changes={'is_available': [estaba_disponible, False]},
+                request=self.request,
+                extra_data={
+                    'msg': (f'Eliminar barbero {nombre}: tiene historial, se dio de baja en vez de '
+                            f'borrarlo{" (cuenta de acceso dada de baja)" if cuenta_retirada else ""}.'),
+                    'dado_de_baja': True,
+                    'cuenta_dada_de_baja': cuenta_retirada,
+                },
+            )
+        if cuenta_retirada:
+            cuenta = 'su cuenta de acceso se dio de baja'
+        elif es_cuenta_protegida(instance.user):
+            cuenta = 'su cuenta no se tocó (es de un socio o del personal)'
+        else:
+            cuenta = 'su cuenta de acceso ya estaba dada de baja'
+        # Corto: el aviso del panel dura 5 segundos.
+        mensaje = (f'{nombre} tiene ventas, comisiones, vales o pagos: no se eliminó. Quedó '
+                   f'inactivo (no recibe reservas) y {cuenta}. Su historial se conserva.')
+        return Response({'ok': True, 'dado_de_baja': True, 'mensaje': mensaje}, status=status.HTTP_200_OK)
 
     def perform_update(self, serializer):
         # Un cambio del % de comisión del perfil queda en la bitácora (spec 006;

@@ -9,6 +9,7 @@ from django.apps import apps as global_apps
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import TestCase
+from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
 
 from apps.barbers.models import Barber, BarberUnavailability, BarberWorkHours
@@ -859,3 +860,211 @@ class ReelsBorrarTests(_PersonalDelPanelMixin, TestCase):
         self.assertEqual(borrados, ['reels/con-mini.mp4', 'reels/sin-mini.mp4',
                                     'reels/thumbs/con-mini.png'])
         self.assertFalse(Reel.objects.exists())
+
+
+class CuentasProtegidasYBajaTests(TestCase):
+    """Spec 005, P-10 (Juan aceptó la propuesta, 13-dic-2026).
+
+    R-6: desde el modal de Barberos un socio renombró `cristian.admin` y el seed
+    creó otro en el siguiente arranque. Ahora la cuenta de un socio o del
+    personal del panel no se cambia desde ahí (400); la de un barbero, sí.
+    R-7: borrar un barbero se llevaba en cascada sus comisiones, vales y pagos
+    (y movía la caja). Con historial ya no se borra: se da de baja (200).
+    """
+
+    MSG = 'pídeselo a soporte'
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+        self.client.force_login(self.esc.camilo)
+
+    def _patch(self, barber, **datos):
+        return self.client.patch(f'/api/admin/barbers/{barber.pk}/', datos,
+                                 content_type='application/json')
+
+    def _venta(self, barber, con_comision=True):
+        from apps.cashflow.models import Commission, Sale
+        cita = Booking.objects.create(
+            client_name='Cliente', client_phone='3001234567', barber=barber,
+            service=self.esc.servicio, date=timezone.localdate() - timedelta(days=2),
+            time=time(11, 0), duration_minutes=60, price=Decimal('40000'), status='completed')
+        venta = Sale.objects.create(booking=cita, barber=barber, base_price=Decimal('40000'),
+                                    approval_status='approved')
+        if con_comision:
+            Commission.objects.create(sale=venta, barber=barber, percentage=Decimal('40'))
+        return venta
+
+    # ── T9.1 (R-6): usuario y clave de las cuentas protegidas ───────────
+
+    def test_socio_no_renombra_ni_cambia_la_clave_de_otro_socio(self):
+        local = self.esc.cristian_local          # cuenta: cristian.admin (socio)
+        r = self._patch(local, new_username='cristian')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn(self.MSG, r.json()['new_username'][0])
+        r = self._patch(local, new_password='otra-clave-1')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn(self.MSG, r.json()['new_password'][0])
+        cuenta = User.objects.get(pk=self.esc.cristian_admin.pk)
+        self.assertEqual(cuenta.username, 'cristian.admin')
+        self.assertTrue(cuenta.check_password('x'))
+        self.assertTrue(cuenta.is_active)
+
+    def test_socio_no_cambia_la_cuenta_de_frank(self):
+        frank = self.esc.frank                   # operativo, is_staff
+        for datos in ({'new_username': 'franko'}, {'new_password': 'otra-clave-1'},
+                      {'new_username': 'franko', 'new_password': 'otra-clave-1'}):
+            r = self._patch(frank, **datos)
+            self.assertEqual(r.status_code, 400, (datos, r.content))
+        cuenta = User.objects.get(pk=self.esc.frank_user.pk)
+        self.assertEqual(cuenta.username, 'frank')
+        self.assertTrue(cuenta.check_password('x'))
+
+    def test_cuenta_solo_de_barbero_pero_socia_tambien_queda_protegida(self):
+        from apps.roi.models import Partner
+        Partner.objects.create(user=self.esc.santiago_user, display_name='Santi', share_percentage=0)
+        r = self._patch(self.esc.santiago, new_password='otra-clave-1')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertTrue(User.objects.get(pk=self.esc.santiago_user.pk).check_password('x'))
+
+    def test_el_modal_manda_el_usuario_actual_y_eso_no_es_un_cambio(self):
+        # El modal (PUT multipart) siempre manda el usuario que ya tiene.
+        r = self.client.put(f'/api/admin/barbers/{self.esc.frank.pk}/', encode_multipart(BOUNDARY, {
+            'display_name': 'Frank', 'color_tag': '#D4AF37', 'phone': '', 'bio': 'Ficha nueva',
+            'commission_percentage': '50', 'is_available': 'true', 'new_username': 'frank',
+        }), content_type=MULTIPART_CONTENT)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Barber.objects.get(pk=self.esc.frank.pk).bio, 'Ficha nueva')
+        r = self._patch(self.esc.cristian_local, new_username='', new_password='', bio='Hola')
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_socio_si_cambia_la_cuenta_de_un_barbero_normal(self):
+        r = self._patch(self.esc.santiago, new_username='santi30', new_password='nueva-clave-1')
+        self.assertEqual(r.status_code, 200, r.content)
+        cuenta = User.objects.get(pk=self.esc.santiago_user.pk)
+        self.assertEqual(cuenta.username, 'santi30')
+        self.assertTrue(cuenta.check_password('nueva-clave-1'))
+
+    def test_el_api_dice_que_cuentas_estan_protegidas(self):
+        datos = {b['id']: b['cuenta_protegida'] for b in self.client.get('/api/admin/barbers/').json()}
+        self.assertEqual(datos[self.esc.frank.pk], True)
+        self.assertEqual(datos[self.esc.cristian_local.pk], True)
+        self.assertEqual(datos[self.esc.santiago.pk], False)
+        r = self.client.get(f'/api/admin/barbers/{self.esc.santiago.pk}/')
+        self.assertIs(r.json()['cuenta_protegida'], False)
+        # Es de solo lectura: mandarlo no cambia nada.
+        r = self._patch(self.esc.frank, cuenta_protegida=False, new_password='otra-clave-1')
+        self.assertEqual(r.status_code, 400, r.content)
+
+    def test_crear_un_barbero_sigue_igual(self):
+        r = self.client.post('/api/admin/barbers/', {
+            'display_name': 'Nuevo', 'new_username': 'nuevo30', 'new_password': 'clave-1', 'is_available': 'true'})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertIs(r.json()['cuenta_protegida'], False)
+        # Con el usuario de un socio o de Frank se rechaza, como antes.
+        for usuario in ('cristian.admin', 'frank'):
+            r = self.client.post('/api/admin/barbers/', {'display_name': 'Otro', 'new_username': usuario})
+            self.assertEqual(r.status_code, 400, (usuario, r.content))
+
+    def test_la_pagina_deshabilita_la_cuenta_protegida_y_explica_el_borrado(self):
+        html = self.client.get('/admin-panel/barbers/').content.decode()
+        self.assertIn('id="cred-protected-note"', html)
+        self.assertIn('b.cuenta_protegida', html)
+        self.assertIn('data.mensaje', html)
+        self.assertNotIn('todas sus reservas asociadas', html)
+        self.assertNotIn('Error al eliminar el barbero', html)
+
+    # ── T9.2 (R-7): con historial no se borra, se da de baja ────────────
+
+    def test_borrar_un_barbero_con_venta_lo_da_de_baja(self):
+        from apps.analytics.models import AuditLog
+        from apps.cashflow.models import Commission, Sale
+        santi = self.esc.santiago
+        venta = self._venta(santi)
+        r = self.client.delete(f'/api/admin/barbers/{santi.pk}/')
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertTrue(body['ok'])
+        self.assertTrue(body['dado_de_baja'])
+        self.assertIn('historial se conserva', body['mensaje'])
+        self.assertIn('cuenta de acceso se dio de baja', body['mensaje'])
+        santi = Barber.objects.get(pk=santi.pk)            # sigue existiendo
+        self.assertFalse(santi.is_available)
+        self.assertEqual(Commission.objects.filter(barber=santi).count(), 1)
+        self.assertEqual(Sale.objects.get(pk=venta.pk).barber_id, santi.pk)
+        cuenta = User.objects.get(pk=self.esc.santiago_user.pk)
+        self.assertFalse(cuenta.is_active)
+        self.assertFalse(cuenta.has_usable_password())
+        self.assertNotEqual(cuenta.username, 'santiago')     # usuario liberado
+        self.assertEqual(santi.user_id, cuenta.pk)            # su perfil sigue con su cuenta
+        log = AuditLog.objects.get(model_name='Barber', object_id=santi.pk)
+        self.assertEqual(log.user, self.esc.camilo)
+        self.assertTrue(log.extra_data['dado_de_baja'])
+        # Repetirlo no renombra otra vez la cuenta.
+        r = self.client.delete(f'/api/admin/barbers/{santi.pk}/')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(User.objects.get(pk=cuenta.pk).username, cuenta.username)
+        # El usuario quedó libre: se puede crear otro barbero con él.
+        r = self.client.post('/api/admin/barbers/', {'display_name': 'Santiago 2', 'new_username': 'santiago'})
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_vale_o_pago_tambien_cuentan_como_historial(self):
+        from apps.cashflow.models import BarberAdvance, BarberPayment
+        BarberAdvance.objects.create(barber=self.esc.santiago, amount=Decimal('20000'))
+        BarberPayment.objects.create(barber=self.esc.frank, amount=Decimal('50000'))
+        for barber in (self.esc.santiago, self.esc.frank):
+            r = self.client.delete(f'/api/admin/barbers/{barber.pk}/')
+            self.assertEqual(r.status_code, 200, (barber.display_name, r.content))
+            self.assertFalse(Barber.objects.get(pk=barber.pk).is_available)
+        self.assertEqual(BarberAdvance.objects.count(), 1)
+        self.assertEqual(BarberPayment.objects.count(), 1)
+        # La cuenta de Frank (operativo) no se toca.
+        frank = User.objects.get(pk=self.esc.frank_user.pk)
+        self.assertTrue(frank.is_active)
+        self.assertEqual(frank.username, 'frank')
+
+    def test_borrar_un_barbero_sin_historial_lo_elimina(self):
+        santi = self.esc.santiago
+        cita = Booking.objects.create(       # una cita sin venta no es historial
+            client_name='Cliente', client_phone='3001234567', barber=santi,
+            service=self.esc.servicio, date=self.esc.dia, time=time(12, 0),
+            duration_minutes=60, price=Decimal('40000'), status='confirmed')
+        r = self.client.delete(f'/api/admin/barbers/{santi.pk}/')
+        self.assertEqual(r.status_code, 204, r.content)
+        self.assertFalse(Barber.objects.filter(pk=santi.pk).exists())
+        self.assertFalse(User.objects.get(pk=self.esc.santiago_user.pk).is_active)   # retirar_login
+        self.assertIsNone(Booking.objects.get(pk=cita.pk).barber_id)
+
+    def test_borrar_a_un_socio_barbero_con_historial_no_toca_su_cuenta(self):
+        socio_barbero = Barber.objects.create(
+            user=self.esc.camilo, barbershop=self.esc.shop, display_name='Camilo',
+            commission_percentage=Decimal('50'))
+        self._venta(socio_barbero)
+        self.client.force_login(self.esc.cristian_admin)
+        r = self.client.delete(f'/api/admin/barbers/{socio_barbero.pk}/')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn('no se tocó', r.json()['mensaje'])
+        self.assertFalse(Barber.objects.get(pk=socio_barbero.pk).is_available)
+        cuenta = User.objects.get(pk=self.esc.camilo.pk)
+        self.assertTrue(cuenta.is_active)
+        self.assertEqual(cuenta.username, 'camilorf')
+        self.assertTrue(cuenta.check_password('x'))
+
+    def test_cristian_local_enlazado_sigue_respondiendo_400_aunque_tenga_ventas(self):
+        local = self.esc.cristian_local      # PROTECT de misma_persona (spec 005, I-4)
+        self._venta(local)
+        r = self.client.delete(f'/api/admin/barbers/{local.pk}/')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn('no se puede eliminar', r.json()['error'])
+        self.assertTrue(Barber.objects.filter(pk=local.pk).exists())
+
+    def test_un_socio_le_devuelve_el_acceso_a_un_barbero_dado_de_baja(self):
+        santi = self.esc.santiago
+        self._venta(santi)
+        self.assertEqual(self.client.delete(f'/api/admin/barbers/{santi.pk}/').status_code, 200)
+        r = self._patch(santi, new_username='santiago', new_password='vuelve-1', is_available=True)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(self.client_class().login(username='santiago', password='vuelve-1'))
+        self.assertTrue(Barber.objects.get(pk=santi.pk).is_available)

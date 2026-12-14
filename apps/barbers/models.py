@@ -140,6 +140,20 @@ class Barber(models.Model):
         if problemas:
             raise ValidationError(problemas)
 
+    def tiene_historial(self):
+        """True si tiene ventas (por sus citas o a su nombre), comisiones, vales
+        o pagos. Un barbero así no se borra, se da de baja (spec 005, P-10): el
+        borrado en cascada se llevaba comisiones, vales y pagos y cambiaba los
+        números de la caja. Las citas sin venta no cuentan.
+        """
+        if not self.pk:
+            return False
+        from apps.cashflow.models import BarberAdvance, BarberPayment, Commission, Sale
+        return (Sale.objects.filter(models.Q(booking__barber_id=self.pk) | models.Q(barber_id=self.pk)).exists()
+                or Commission.objects.filter(barber_id=self.pk).exists()
+                or BarberAdvance.objects.filter(barber_id=self.pk).exists()
+                or BarberPayment.objects.filter(barber_id=self.pk).exists())
+
     def get_default_schedule(self):
         """Devuelve horario por defecto (L-V 10–20, Sáb 09–21, Dom 14–19)."""
         return {

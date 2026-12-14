@@ -31,9 +31,9 @@
 <!-- Add/Edit Barber Modal -->
 <div id="barber-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden">
   <div class="bg-jet-card border border-white/5 rounded-xl w-full max-w-lg mx-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-    <div class="flex items-center justify-between px-6 py-4 border-b border-white/5">
+    <div class="flex items-center justify-between gap-3 px-6 py-2 border-b border-white/5">
       <h3 class="text-sm tracking-[0.2em] uppercase text-smoke/50 font-semibold" id="barber-modal-title">Agregar Barbero</h3>
-      <button onclick="closeBarberModal()" class="text-smoke/40 hover:text-white">✕</button>
+      <button type="button" onclick="closeBarberModal()" aria-label="Cerrar" class="-mr-3 w-11 h-11 shrink-0 flex items-center justify-center rounded-md text-smoke/40 hover:text-white">✕</button>
     </div>
     <form id="barber-form" class="px-6 py-5 space-y-4" enctype="multipart/form-data">
       <!-- Avatar Upload -->
@@ -51,25 +51,25 @@
       <div class="grid grid-cols-2 gap-4">
         <div>
           <label class="admin-label">Nombre de trabajo</label>
-          <input type="text" name="display_name" required class="admin-input" placeholder="Carlos 'El Tigre'">
+          <input type="text" name="display_name" required class="admin-input min-h-[44px]" placeholder="Carlos 'El Tigre'">
         </div>
         <div>
           <label class="admin-label">Color</label>
-          <input type="color" name="color_tag" value="#D4AF37" class="w-full h-10 rounded-md bg-jet border border-white/10 cursor-pointer">
+          <input type="color" name="color_tag" value="#D4AF37" aria-label="Color" class="w-full h-11 rounded-md bg-jet border border-white/10 cursor-pointer">
         </div>
       </div>
       <div class="grid grid-cols-2 gap-4">
         <div>
           <label class="admin-label">Teléfono</label>
-          <input type="text" name="phone" class="admin-input" placeholder="+57 312 000 0000">
+          <input type="text" name="phone" class="admin-input min-h-[44px]" placeholder="+57 312 000 0000">
         </div>
         <div id="commission-field">
           <label class="admin-label">Comisión (%)</label>
           {% if user_role == 'superadmin' %}
-          <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input" placeholder="40" value="40">
+          <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input min-h-[44px]" placeholder="40" value="40">
           {% else %}
           {# Solo los socios cambian el % base (spec 006, tarea 6.3). #}
-          <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input opacity-60 cursor-not-allowed" placeholder="40" value="40" readonly aria-readonly="true" aria-describedby="commission-solo-socios">
+          <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input min-h-[44px] opacity-60 cursor-not-allowed" placeholder="40" value="40" readonly aria-readonly="true" aria-describedby="commission-solo-socios">
           <p id="commission-solo-socios" class="mt-1 text-[0.6rem] text-smoke/40">Solo los socios la cambian.</p>
           {% endif %}
         </div>
@@ -103,36 +103,39 @@
         <label class="admin-label">Bio / Especialidades</label>
         <textarea name="bio" rows="2" class="admin-input" placeholder="Especialista en fades, degradados..."></textarea>
       </div>
-      <div class="flex items-center gap-3">
+      <label for="barber-available" class="flex items-center gap-3 min-h-[44px] cursor-pointer">
         <input type="checkbox" name="is_available" checked id="barber-available" class="accent-gold w-4 h-4">
-        <label for="barber-available" class="text-xs text-smoke/60">Disponible para reservas</label>
-      </div>
+        <span class="text-xs text-smoke/60">Disponible para reservas</span>
+      </label>
 
-      <!-- Credenciales de acceso — solo al crear -->
+      <!-- Credenciales de acceso: al crear y, para los socios, al editar.
+           La cuenta de un socio o del personal del panel no se cambia aquí
+           (spec 005, P-10): campos deshabilitados y el servidor lo rechaza. -->
       <div id="credentials-section" class="border-t border-white/5 pt-4 space-y-3">
         <p class="text-[0.65rem] text-gold/70 uppercase tracking-widest font-semibold">🔐 Acceso al panel</p>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="admin-label">Usuario</label>
-            <input type="text" id="cred-username" name="new_username" autocomplete="off" class="admin-input" placeholder="ej: carlos_barber">
-            <p class="text-[0.6rem] text-smoke/30 mt-1">Dejar vacío para generar automático</p>
+        <p id="cred-protected-note" class="hidden text-[0.7rem] leading-relaxed text-amber-300/80 bg-amber-500/10 border border-amber-500/20 rounded-md px-3 py-2">La cuenta de un socio o del personal del panel no se cambia desde aquí: pídeselo a soporte.</p>
+        <div class="grid grid-cols-1 min-[400px]:grid-cols-2 gap-4">
+          <div class="min-w-0">
+            <label class="admin-label" for="cred-username">Usuario</label>
+            <input type="text" id="cred-username" name="new_username" autocomplete="off" class="admin-input min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed" placeholder="ej: carlos_barber">
+            <p id="cred-username-hint" class="text-[0.6rem] text-smoke/30 mt-1">Dejar vacío para generar automático</p>
           </div>
-          <div>
-            <label class="admin-label">Contraseña</label>
+          <div class="min-w-0">
+            <label class="admin-label" for="cred-password">Contraseña</label>
             <div class="relative">
-              <input type="text" id="cred-password" name="new_password" autocomplete="off" class="admin-input pr-9" placeholder="ej: Barber2024!">
-              <button type="button" onclick="generatePassword()" title="Generar contraseña" class="absolute right-2 top-1/2 -translate-y-1/2 text-smoke/40 hover:text-gold transition-colors">
+              <input type="text" id="cred-password" name="new_password" autocomplete="off" class="admin-input min-h-[44px] pr-12 disabled:opacity-50 disabled:cursor-not-allowed" placeholder="ej: Barber2024!">
+              <button type="button" id="cred-generate-btn" onclick="generatePassword()" title="Generar contraseña" aria-label="Generar contraseña" class="absolute right-0 inset-y-0 w-11 flex items-center justify-center text-smoke/40 hover:text-gold transition-colors disabled:opacity-40 disabled:pointer-events-none">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
               </button>
             </div>
-            <p class="text-[0.6rem] text-smoke/30 mt-1">Vacío usa: area30barber</p>
+            <p id="cred-password-hint" class="text-[0.6rem] text-smoke/30 mt-1">Vacío usa: area30barber</p>
           </div>
         </div>
       </div>
 
       <div class="flex gap-2 pt-2">
-        <button type="submit" id="barber-submit-btn" class="flex-1 py-2.5 rounded-md bg-gradient-to-r from-gold-dark to-gold text-jet text-xs tracking-widest uppercase font-bold">Guardar</button>
-        <button type="button" onclick="closeBarberModal()" class="px-6 py-2.5 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase">Cancelar</button>
+        <button type="submit" id="barber-submit-btn" class="flex-1 min-h-[44px] py-2.5 rounded-md bg-gradient-to-r from-gold-dark to-gold text-jet text-xs tracking-widest uppercase font-bold">Guardar</button>
+        <button type="button" onclick="closeBarberModal()" class="min-h-[44px] px-6 py-2.5 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase">Cancelar</button>
       </div>
     </form>
   </div>
@@ -273,11 +276,26 @@ function generatePassword() {
   document.getElementById('cred-password').value = pwd;
 }
 
+// Spec 005 (P-10): la cuenta de un socio o del personal del panel no se
+// renombra ni se le cambia la clave desde aquí. El servidor también lo rechaza.
+function setCredentialsLocked(locked) {
+  ['cred-username', 'cred-password', 'cred-generate-btn'].forEach(id => {
+    document.getElementById(id).disabled = locked;
+  });
+  document.getElementById('cred-protected-note').classList.toggle('hidden', !locked);
+  document.getElementById('cred-username-hint').classList.toggle('hidden', locked);
+  document.getElementById('cred-password-hint').classList.toggle('hidden', locked);
+}
+
 function openAddBarber() {
   document.getElementById('barber-modal-title').textContent = 'Agregar Barbero';
   document.getElementById('barber-form').reset();
   document.getElementById('barber-form').dataset.mode = 'create';
   document.getElementById('credentials-section').classList.remove('hidden');
+  setCredentialsLocked(false);
+  document.getElementById('cred-password').placeholder = 'ej: Barber2024!';
+  document.getElementById('cred-username-hint').textContent = 'Dejar vacío para generar automático';
+  document.getElementById('cred-password-hint').textContent = 'Vacío usa: area30barber';
   _svcCommissionBarberId = null;
   document.getElementById('svc-commission-section').classList.add('hidden');
   resetAvatarPreview();
@@ -302,13 +320,18 @@ function editBarber(id) {
       form.dataset.mode = 'edit';
       form.dataset.barberId = id;
       // Credenciales en modo edición (solo superadmin)
+      document.getElementById('cred-username').value = '';
+      document.getElementById('cred-password').value = '';
       if (userRole === 'superadmin') {
         document.getElementById('credentials-section').classList.remove('hidden');
         document.getElementById('cred-username').value = b.username || '';
-        document.getElementById('cred-password').value = '';
-        document.getElementById('cred-password').placeholder = 'Dejar vacío para no cambiar';
+        document.getElementById('cred-password').placeholder = b.cuenta_protegida ? '' : 'Dejar vacío para no cambiar';
+        document.getElementById('cred-username-hint').textContent = 'Con este usuario entra al panel';
+        document.getElementById('cred-password-hint').textContent = 'Vacío: no cambia';
+        setCredentialsLocked(!!b.cuenta_protegida);
       } else {
         document.getElementById('credentials-section').classList.add('hidden');
+        setCredentialsLocked(true);
       }
       if (b.avatar) {
         document.getElementById('avatar-img').src = b.avatar;
@@ -340,9 +363,12 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
 
   const isEdit = form.dataset.mode === 'edit';
 
-  // Credenciales (tanto al crear como al editar si se llenaron)
-  const customUser = document.getElementById('cred-username').value.trim();
-  const customPass = document.getElementById('cred-password').value.trim();
+  // Credenciales (tanto al crear como al editar si se llenaron). Deshabilitadas
+  // = cuenta protegida o rol sin permiso: no se mandan.
+  const userInput = document.getElementById('cred-username');
+  const passInput = document.getElementById('cred-password');
+  const customUser = userInput.disabled ? '' : userInput.value.trim();
+  const customPass = passInput.disabled ? '' : passInput.value.trim();
   if (customUser) formData.append('new_username', customUser);
   if (customPass) formData.append('new_password', customPass);
 
@@ -364,7 +390,7 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
   .then(r => r.json().then(data => ({ ok: r.ok, status: r.status, data })))
   .then(({ ok, data }) => {
     if (!ok) {
-      const msg = data.detail || data.new_username || data.non_field_errors || JSON.stringify(data);
+      const msg = data.detail || data.new_username || data.new_password || data.non_field_errors || data.is_available || JSON.stringify(data);
       alert('Error: ' + msg);
       return;
     }
@@ -526,19 +552,35 @@ function closeDeleteModal() {
   document.getElementById('delete-modal').classList.add('hidden');
 }
 
+function _barberNotice(msg, tipo) {
+  if (typeof window.showToast === 'function') window.showToast(msg, tipo);
+  else alert(msg);
+}
+
+// Spec 005 (P-10): con ventas, comisiones, vales o pagos el servidor no lo
+// borra, lo da de baja (200 + mensaje). Sin historial lo elimina (204).
 function deleteBarber() {
-  const id = document.getElementById('delete-modal').dataset.barberId;
+  const modal = document.getElementById('delete-modal');
+  const id = modal.dataset.barberId;
+  const name = document.getElementById('delete-barber-name').textContent;
+  const btn = document.getElementById('delete-barber-btn');
+  btn.disabled = true;
   fetch(`/api/admin/barbers/${id}/`, {
     method: 'DELETE',
     headers: { 'X-CSRFToken': getCSRF() },
   }).then(r => {
-    if (r.ok || r.status === 204) {
-      closeDeleteModal();
-      loadBarbers();
-    } else {
-      alert('Error al eliminar el barbero');
+    if (r.status === 204) return { ok: true, data: {} };
+    return r.json().catch(() => ({})).then(data => ({ ok: r.ok, data }));
+  }).then(({ ok, data }) => {
+    if (!ok) {
+      _barberNotice(data.error || data.detail || 'No se pudo eliminar el barbero.', 'error');
+      return;
     }
-  }).catch(() => alert('Error de conexión'));
+    closeDeleteModal();
+    loadBarbers();
+    _barberNotice(data.mensaje || `${name} se eliminó.`, 'success');
+  }).catch(() => _barberNotice('Error de conexión.', 'error'))
+    .finally(() => { btn.disabled = false; });
 }
 </script>
 
@@ -548,11 +590,14 @@ function deleteBarber() {
     <div class="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto mb-4">
       <svg class="w-7 h-7 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
     </div>
-    <h3 class="text-white font-semibold text-sm mb-2">¿Eliminar barbero?</h3>
-    <p class="text-smoke/50 text-xs mb-6">Se eliminará a <span id="delete-barber-name" class="text-gold font-semibold"></span> y todas sus reservas asociadas. Esta acción no se puede deshacer.</p>
+    <h3 class="text-white font-semibold text-sm mb-2">¿Eliminar a <span id="delete-barber-name" class="text-gold break-words"></span>?</h3>
+    <div class="text-left text-xs leading-relaxed text-smoke/60 space-y-2 mb-6">
+      <p><span class="text-white font-semibold">Si tiene ventas, comisiones, vales o pagos</span>, no se borra: queda inactivo (ya no recibe reservas), su cuenta de acceso se da de baja y su historial se conserva. La cuenta de un socio o del personal del panel no se toca.</p>
+      <p><span class="text-white font-semibold">Si no tiene</span>, se elimina del todo y no se puede deshacer. Sus citas no se borran: quedan sin barbero asignado.</p>
+    </div>
     <div class="flex gap-2">
-      <button onclick="closeDeleteModal()" class="flex-1 py-2.5 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase">Cancelar</button>
-      <button onclick="deleteBarber()" class="flex-1 py-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs tracking-wider uppercase font-bold transition-colors">Eliminar</button>
+      <button type="button" onclick="closeDeleteModal()" class="flex-1 min-h-[44px] py-2.5 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase">Cancelar</button>
+      <button type="button" id="delete-barber-btn" onclick="deleteBarber()" class="flex-1 min-h-[44px] py-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs tracking-wider uppercase font-bold transition-colors disabled:opacity-50">Eliminar</button>
     </div>
   </div>
 </div>
