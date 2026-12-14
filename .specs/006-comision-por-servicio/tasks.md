@@ -104,6 +104,7 @@ Reglas para quien implemente:
 - [x] El commit no incluye `bookings.db`.
 - [ ] Después del deploy, revisar en los logs de Railway que `migrate` aplicó las migraciones (o que `seed.py` creó la tabla y la columna) y que no hay "⚠".
 - [ ] Un socio abre Barberos → Frank → "Comisión por servicio" y confirma **Color 60 %**. Si Keratina ya existe y no aparece, la agrega al 60 %. Si la spec 002 sale después, este paso se repite cuando salga.
+  - Con la spec 002 (13-dic-2026): la excepción de Keratina la crea la migración `services 0010_keratina_y_60_de_frank` en el mismo despliegue; el socio solo confirma que salen **Color 60 %** y **Keratina 60 %**.
 - [ ] El primer Color o la primera Keratina cobrados después del despliegue se revisan en Caja: porcentaje 60 y base igual al total. Se comparan con la cuenta a mano.
 - [ ] Mostrarles a Cristian y Camilo el ejemplo de `design.md` §2.E (al local le quedan $20.000 en un Color de $200.000 con $60.000 de materiales).
 - [ ] Avisarle a Frank que escriba exactamente "Color" o "Keratina" en "Servicio manual", para que aplique el 60 %.

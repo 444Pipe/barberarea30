@@ -1,6 +1,21 @@
 # 002 · Servicio de keratina — Diseño
 
-- **Estado:** Implementada en la rama `feat/keratina` (11-dic-2026, falta merge). **Ojo:** el cuerpo todavía describe el diseño anterior al cambio P-5 (Juan, 11-dic-2026: Keratina a consulta como Color, sin `price_to_define`). Ponerlo al día quedó en pausa (12-dic-2026); mientras tanto valen `requirements.md` y las notas de `tasks.md`.
+- **Estado:** Implementada en la rama `feat/keratina` (13-dic-2026, falta merge). El cuerpo de abajo es el diseño **anterior** al cambio P-5; lo que se implementó de verdad está en "Cambio P-5" justo aquí, y manda sobre lo de abajo.
+
+## Cambio P-5 (Juan, 11-dic-2026): lo que se implementó
+
+Keratina va **a consulta, como Color**: la web abre WhatsApp y la cita se agenda desde "Servicio manual" con su precio (mano de obra + materiales). Por eso no existe `price_to_define` ni nada de lo que colgaba de esa marca.
+
+| Diseño anterior (abajo) | Implementado |
+|---|---|
+| `services 0009_service_price_to_define_and_more` con `price_to_define` + `ends_before_close` | `services 0009_service_ends_before_close`: solo `ends_before_close`. |
+| Keratina reservable con "Según valoración" | `requires_consultation=True`, 240 min, precio 0, exclusiva de Frank, `ends_before_close=True`. |
+| `Barber.booking_window_for(service, fecha)` | `Barber.window_for_service(fecha, service)` (quita `last_start`), `Barber.closing_time(fecha)` y `closing_problem()` en `apps/bookings/validators.py`, que también valida "Servicio manual" y el walk-in aunque el barbero no atienda ese día. |
+| Excepción del 60 % de Keratina a mano en el modal | `services 0010_keratina_y_60_de_frank`: crea Keratina si falta y la excepción de Frank una sola vez (`get_or_create`). Va en `services` para no chocar con `barbers 0022` de la spec 005. |
+| `/reservar/`, `/services/`, "Tu reserva", agenda, cobro ("Precio acordado") y correo con "precio a definir" | No aplica. La tarjeta de Keratina es "A consulta" en crema neutro (`consultClass()`); el cobro no cambia. |
+| Walk-in con "Keratina — precio a definir" | El walk-in oculta los exclusivos de otro barbero; a Frank le muestra Keratina y Color desactivadas, con enlace a "Servicio manual". |
+
+Sin cambios frente al diseño: el catálogo único en `apps/services/catalog.py` (§1), Frank `max(120, …)` (§2), solo Frank por cualquier camino (§3) y "Servicio manual" prefiere el servicio activo.
 - **Fecha:** 2026-12-11
 - **Origen:** WhatsApp 11-dic-2026 (Cristian → Juan). Requisitos en `requirements.md`.
 - **Actualización (11-dic-2026, noche):** P-1 y P-2 respondidas (Cristian, confirmado por Juan): keratina y Color son **solo de Frank** y Color se queda. Se quitó la opción "varios barberos" (`specialists_only`) y el cambio de duración de Frank pasó de opcional a obligatorio.

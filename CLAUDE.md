@@ -33,7 +33,7 @@ python manage.py collectstatic --noinput
 
 # Custom management commands
 python manage.py createsoporte                 # ensures the "soporte_tecnico" superuser
-python manage.py seed_services                 # syncs the 9 canonical services
+python manage.py seed_services                 # syncs the 11 official services (apps/services/catalog.py; never overwrites prices)
 python manage.py send_post_sale_surveys        # apps/bookings — manual trigger of the survey job
 python manage.py reset_roi                     # apps/roi — wipe ROI snapshots
 python manage.py audit_cash_box                # apps/cashflow — audita el cuadre de caja (solo lectura)
@@ -59,7 +59,7 @@ collectstatic → migrate → python seed.py → gunicorn
 
 `seed.py` runs on **every** boot. It is intentionally idempotent and is also the project's self-healing layer:
 
-- Re-creates the canonical 9 services and the two `PaymentMethod`s.
+- Re-creates the 11 official services (single list in [apps/services/catalog.py](apps/services/catalog.py), see "Catálogo oficial" below) and the two `PaymentMethod`s.
 - Re-creates/updates the canonical superusers (`camilorf`, `cristian.admin`, `soporte_tecnico`) and the operational user `frank`. `juandavid.castro` is kept but deactivated (ex-socio; his cash cuts reference him with PROTECT, so never delete him).
 - Forces `Partner` rows to exactly the two socios (Camilo + Cristian at 50/50). Cristian inherited Juan David's `Partner` row (same id, investments and history). Since oct-2026 `cristian.admin` is his **only** account: superadmin + socio + barber profile (the old `cristiang` barber login was merged into it with `python manage.py merge_user_accounts`; never delete a user that owns a `Barber` — it cascades commissions).
 - Contains **schema-repair fallbacks** that use `connection.schema_editor()` to add tables/columns (e.g. `bookings_blockeddate`, `cashflow_sale.approval_status`) when a migration silently failed in production. If you add a new field that production-might-be-missing, follow this pattern rather than relying on `migrate` alone — Railway's migration history has been unreliable here in the past.
@@ -77,7 +77,7 @@ All apps live under [apps/](apps/) and are registered as `apps.<name>` in [INSTA
 | App | Owns | Key models |
 | --- | --- | --- |
 | [users](apps/users/) | Auth, roles, the barbershop entity, **all admin panel HTML views** | `Barbershop`, `UserProfile` |
-| [services](apps/services/) | The 9 canonical service offerings | `Service` |
+| [services](apps/services/) | The 11 official service offerings (`catalog.py`) | `Service` |
 | [barbers](apps/barbers/) | Barber profiles, weekly schedules, gallery, reels | `Barber`, `BarberUnavailability`, `GalleryImage`, `Reel` |
 | [bookings](apps/bookings/) | Reservations, reviews, blocked dates, suggestions, **email + scheduler** | `Booking`, `Review`, `BlockedDate`, `Suggestion` |
 | [clients](apps/clients/) | Client master data (derived from bookings) | — |
@@ -180,6 +180,14 @@ El teléfono del cliente lo ve **todo** el personal del panel (barberos incluido
 
 Statuses recently changed: manual-service bookings are now created as **`confirmed`** (not `completed`) so they remain manageable. See commit `6770249`.
 
+### Catálogo oficial, Keratina y Color (dic-2026, spec 002)
+
+- **Una sola lista:** `CANONICAL_SERVICES` en [apps/services/catalog.py](apps/services/catalog.py) (11 servicios). `seed.py` y `seed_services` llaman a `sync_canonical_services()`; antes había dos copias a mano. Lo que no está en la lista queda **inactivo** (no se borra), también lo creado desde Configuración: el panel lo advierte. Nombre, duración, descripción y banderas se reponen en cada arranque; **el precio no**: el de un servicio que ya existe lo manejan los socios desde el panel (`seed_services` ya no pisa precios).
+- **Keratina y Color van "a consulta"** (Juan, 11-dic-2026): la web no los reserva, abre WhatsApp (Keratina en crema neutro, Color en verde). Se agendan desde **"Servicio manual"** escribiendo "Keratina" o "Color"; el formulario los sugiere, fija la duración y avisa de las reglas. **Solo Frank** los hace (`Service.exclusive_barber`, que el catálogo asigna solo si está vacío): el servidor rechaza otro barbero por cualquier camino (`exclusive_barber_problem` en [validators.py](apps/bookings/validators.py)) y el walk-in oculta los exclusivos de otro barbero.
+- **Keratina dura 240 minutos y tiene que terminar antes del cierre** (`Service.ends_before_close`): `Barber.window_for_service()` le quita la "última cita" y `closing_problem()` rechaza la que se pase de `Barber.closing_time()`. El domingo y festivo (cierre 7 p. m.) su último inicio es 3:00 p. m.; los demás servicios siguen con la última cita a las 6:30 p. m.
+- **Frank: `max(120, duración)`** en `effective_duration_minutes` y `occupied_minutes`: mínimo 2 h, pero un servicio más largo (Keratina) dura lo que dura.
+- La migración `services 0010` crea Keratina si falta y la excepción de Frank al 60 % en Keratina una sola vez (en el despliegue `migrate` corre antes de `seed.py`, así que `barbers 0021` no la encontraba). Pruebas: `CatalogoOficialTests`, `MigracionKeratinaTests`, `KeratinaTests`, `SoloFrankTests`, `DuracionFrankTests`.
+
 ### Reserva pública: página `/reservar/` en una sola pantalla (nov-2026)
 
 El asistente de 4 pasos de `/booking/` ya no existe. La reserva es una **página propia** (no un modal, decisión del dueño nov-2026): [reservar.html](templates/public/reservar.html) + [reserva.js](static/js/reserva.js) + [reserva.css](static/css/reserva.css). En computador, formulario a la izquierda y tarjeta "Tu reserva" fija a la derecha; en celular, una columna con barra fija abajo. `/reservar/?servicio=<id|slug>&barbero=<id>` es el enlace directo para Google / Instagram / WhatsApp; `/booking/` (y `/booking`, `/booking.html`) redirige a `/reservar/` conservando los parámetros, y el `#slug` de los enlaces viejos también elige el servicio.
@@ -220,7 +228,7 @@ Mismo **estilo sobrio** del inicio. Comparten tres parciales — [_head.html](te
 - **`/reels/`** (nov-2026): mismo mármol y botones planos; en computador el video va en una columna tipo teléfono con flechas ↑ ↓ al lado, y en celular sale el aviso "Desliza para ver más". "Reservar" lleva a `/reservar/?barbero=<id>` si el reel tiene barbero. Es un visor a pantalla completa con su propio menú (no usa `_nav.html` / `_pie.html`) y su lógica sigue dentro de la plantilla; los textos del panel se escapan antes de pintarse.
 - **Acabados generales** al final de [letrero.css](static/css/letrero.css) (la cargan todas las páginas públicas): desplazamiento suave, barra de desplazamiento fina en los tonos del sitio, color de selección y foco de teclado. Usan las variables `--a30-*`.
 
-**Color de cada servicio según su nombre** (pedido nov-2026): Silver = plata `#c9ced6`, Gold = oro `#C9A24A`, Diamond = diamante `#8fd3e8`; los que no llevan nivel (cejas, barba) quedan en crema neutro y los "a consulta" siguen en verde. Colores planos, sin brillo. Se decide por el nombre en tres sitios que deben ir a la par: `tierClass` en [reserva.js](static/js/reserva.js) (+ `reserva.css`), `tierOf` en [inicio.js](static/js/inicio.js) (+ `inicio.css`) y `tierOf` en [paginas.js](static/js/paginas.js) (+ `paginas.css`, catálogo `/services/`). Un servicio nuevo con "Silver/Gold/Diamond" en el nombre toma el color solo.
+**Color de cada servicio según su nombre** (pedido nov-2026): Silver = plata `#c9ced6`, Gold = oro `#C9A24A`, Diamond = diamante `#8fd3e8`; los que no llevan nivel (cejas, barba) quedan en crema neutro y los "a consulta" siguen en verde, **salvo Keratina, que va en crema neutro** (Juan, 11-dic-2026: `consultClass()` en `reserva.js` y `paginas.js`). Colores planos, sin brillo. Se decide por el nombre en tres sitios que deben ir a la par: `tierClass` en [reserva.js](static/js/reserva.js) (+ `reserva.css`), `tierOf` en [inicio.js](static/js/inicio.js) (+ `inicio.css`) y `tierOf` en [paginas.js](static/js/paginas.js) (+ `paginas.css`, catálogo `/services/`). Un servicio nuevo con "Silver/Gold/Diamond" en el nombre toma el color solo.
 
 Efectos "letrero dorado" del sitio público: [letrero.css](static/css/letrero.css) se carga al **final** del `<head>` de las páginas públicas (el admin no la carga). Solo efectos (latón `#C9A24A` en hoja de oro, doble filete en botones dorados, cinco estrellas en separadores, grano): **la tipografía se queda en Playfair Display + Montserrat (+ Italianno en el hero)**, decisión del dueño nov-2026. No cambiar fuentes desde esa capa.
 
@@ -247,7 +255,7 @@ Un barbero puede ganar otro % en servicios puntuales: Frank gana **60 % en Color
 - Con excepción la comisión va **sobre el total cobrado**: los materiales separados no bajan la base (el egreso de materiales se registra igual). Con el % del perfil sigue la regla de siempre (base = mano de obra).
 - El % se **congela en el cobro**: crear, cambiar o borrar una excepción no toca lo ya cobrado. Cuenta la fecha del cobro, no la de la reserva.
 - El detector de comisiones mal calculadas y "Recalcular pendientes" (`recalculate_unpaid_commissions`, también el comando `fix_unpaid_commissions`) **ignoran** `rate_source='service'`: nunca las bajan al % del perfil.
-- Las de Frank las crea **una sola vez** la migración `barbers 0021` (slugs `color-cabello`/`color` y `keratina`, las que existan), **no** `seed.py`: si un socio borra una, no vuelve. Keratina (spec 002) todavía no existe: cuando exista, un socio agrega "Keratina 60 %" en el modal. `seed.py` solo autocura la tabla y la columna `rate_source`. Pruebas: `ComisionPorServicioTests`, `ReglasDeComisionTests`.
+- Las de Frank las crean **una sola vez** las migraciones `barbers 0021` (Color: slugs `color-cabello`/`color`) y `services 0010` (Keratina, que se crea en ese mismo paso), **no** `seed.py`: si un socio borra una, no vuelve. `seed.py` solo autocura la tabla y la columna `rate_source`. Pruebas: `ComisionPorServicioTests`, `ReglasDeComisionTests`, `MigracionKeratinaTests`.
 
 ### Email + background jobs
 

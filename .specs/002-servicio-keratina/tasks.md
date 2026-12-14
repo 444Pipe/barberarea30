@@ -93,8 +93,8 @@
   - `CobroPrecioADefinirTests`: **No aplica (P-5: Keratina a consulta como Color, Juan 11-dic-2026).** `ConciliacionCajaTests` y `ComisionPorServicioTests` en verde (a esta última solo se le ajustó el `setUp`, porque Keratina ya existe por la migración).
 - [x] **T6.5** `apps/clients/tests.py`: sello por keratina aprobada.
 - [x] **T6.6** Correr `python manage.py test apps` completo, todo en verde: `Ran 170 tests … OK` (12-dic-2026).
-- [ ] **T6.7** Actualizar CLAUDE.md (lo hace quien implementa): número de servicios oficiales, ~~la marca "precio a definir"~~ (P-5) Keratina a consulta, solo Frank, 240 minutos y agendada desde "Servicio manual", la regla de domingo para servicios largos, Frank `max(120, …)`, que `seed_services` ya no pisa precios, el catálogo en `apps/services/catalog.py` y el párrafo "Color de cada servicio" (Keratina en crema neutro).
-  - **En pausa (12-dic-2026): falta** T6.7 (CLAUDE.md), poner al día `design.md` (estado y notas del cambio P-5: `window_for_service` / `closing_time` / `closing_problem` en vez de `booking_window_for`, `services 0009` y `0010`, sin `price_to_define`) y anotar en `.specs/006-comision-por-servicio/tasks.md` que la excepción de Keratina ahora la crea `services 0010`.
+- [x] **T6.7** Actualizar CLAUDE.md (lo hace quien implementa): número de servicios oficiales, ~~la marca "precio a definir"~~ (P-5) Keratina a consulta, solo Frank, 240 minutos y agendada desde "Servicio manual", la regla de domingo para servicios largos, Frank `max(120, …)`, que `seed_services` ya no pisa precios, el catálogo en `apps/services/catalog.py` y el párrafo "Color de cada servicio" (Keratina en crema neutro).
+  - **Hecho (13-dic-2026):** CLAUDE.md (sección "Catálogo oficial, Keratina y Color", 11 servicios, comisión de Keratina por `services 0010`, color crema neutro), `design.md` con la tabla "Cambio P-5" y la nota en `.specs/006-comision-por-servicio/tasks.md`.
 
 ## Lista de despliegue
 - [x] P-1 y P-2 aplicadas (solo Frank, Color se queda). P-3 respondida (o el valor por defecto aceptado por escrito).
