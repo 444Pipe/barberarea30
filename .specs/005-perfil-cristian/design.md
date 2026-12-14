@@ -1,6 +1,6 @@
 # 005 — Perfil independiente de Cristian: diseño
 
-- **Estado:** Implementada en la rama `feat/perfil-independiente` (13-dic-2026, falta merge; incluye 002, 006 y 003). P-9 se deja como está y "Resumen" pasa a ser **Mis cortes** (Juan, 13-dic-2026). P-10 (propuesta base) va en `feat/p10-cuentas-y-borrado`, encima de esta rama.
+- **Estado:** Implementada en la rama `feat/perfil-independiente` (13-dic-2026, falta merge; incluye 002, 006 y 003). P-9 se deja como está y "Resumen" pasa a ser **Mis cortes** (Juan, 13-dic-2026). P-10 (los dos candados, confirmados por Juan el 13-dic) va en `feat/p10-cuentas-y-borrado`, encima de esta rama.
 - **Fecha:** 2026-12-11
 - **Actualización 2 (11-dic-2026, noche):** Juan respondió lo que bloqueaba el despliegue: usuario y nombre público `cristian.barber` (P-D1b/c), **sin correo** (P-5), **no aparece** en el panel del local (P-D4a), **no entra** en "El primero libre" (P-D4c) y Juan y Felipe **comparten** la cuenta `soporte` (P-1). `soporte_tecnico` sigue sin respuesta: mientras tanto **no** cuenta como soporte (P-1b). Lo que sigue abierto tiene propuesta base y no bloquea.
 - **Origen:** `requirements.md` de esta carpeta, que sigue la corrección de Juan del 11-dic-2026 ("crear OTRO perfil… como trabajador independiente"). **Reemplaza por completo** el diseño anterior, que quitaba la contabilidad a `cristian.admin`. Los hallazgos sobre la cuenta actual de Cristian se conservan en §8.
