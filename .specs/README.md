@@ -15,11 +15,11 @@ su encabezado.
 | # | Spec | Estado | Qué falta |
 | --- | --- | --- | --- |
 | 001 | [Línea base del proyecto](001-proyecto/README.md) | Vigente (11-dic-2026, `HEAD` `8154537`) | Nada: es documentación viva. Riesgos de prioridad Alta en [pendientes.md](001-proyecto/pendientes.md) |
-| 002 | [Servicio de keratina (4 h, precio por valoración)](002-servicio-keratina/requirements.md) | Borrador | Respondido: la hace solo Frank y Color se queda. Preguntar antes de programar: P-2b (¿Color en línea?), P-3 (domingo), P-5 (qué precio ve el cliente) |
-| 003 | [La galería no deja borrar fotos](003-galeria-no-deja-borrar/requirements.md) | **Lista para implementar** | Solo confirmar con Cristian que lo intentó desde el celular (P-1). El arreglo sirve igual en computador |
+| 002 | [Servicio de keratina (a consulta, solo Frank, 4 h)](002-servicio-keratina/requirements.md) | **Implementada** en `feat/keratina` (11-dic-2026, falta merge; incluye 006). Cambio P-5 (Juan): Keratina a consulta como Color, se agenda desde "Servicio manual" | Tras el despliegue: revisar "Keratina 60 %" en el modal de Frank (la crea `services 0010`) |
+| 003 | [La galería no deja borrar fotos](003-galeria-no-deja-borrar/requirements.md) | **Implementada** en `fix/galeria-borrar` (falta merge) | Nada que bloquee. Juan: fue desde el celular (P-1) y sí se borra el archivo en Cloudinary (P-5). P-2/P-3 sin confirmar con Cristian |
 | 004 | [Pago de quincena con fecha de corte](004-pago-quincena-con-corte/requirements.md) | **En pausa** | Juan, 11-dic-2026: "el tema de la quincena ya quedó resuelto". Se conserva por si vuelve a pasar |
 | 005 | [Perfil de Cristian como barbero independiente](005-perfil-cristian/requirements.md) | **Lista para implementar** | Todo lo que bloqueaba está respondido: `cristian.barber`, sin correo, no aparece en el panel del local, no entra en "El primero libre", Juan y Felipe comparten `soporte`. Lo abierto tiene propuesta base |
-| 006 | [Comisión por servicio: Frank 60 % en Color y Keratina](006-comision-por-servicio/requirements.md) | **Lista para implementar** | Respondido: 60 % sobre el total, desde el despliegue, sin tocar lo ya cobrado. Antes hay que arreglar `fix-frank-history` ([P-A2](001-proyecto/pendientes.md)) |
+| 006 | [Comisión por servicio: Frank 60 % en Color y Keratina](006-comision-por-servicio/requirements.md) | **Implementada** en `feat/comision-por-servicio` (11-dic-2026, falta merge; incluye `fix/fix-frank-history`) | P-4 y 6.3 respondidas por Juan (11-dic-2026). Tras el despliegue: un socio revisa "Color 60 %" y "Keratina 60 %" en el modal de Frank (la de Keratina la crea `services 0010`) |
 
 ## Por dónde empezar (próxima sesión)
 
@@ -28,10 +28,10 @@ Orden recomendado. Cada paso en su **propia rama** desde `main`, siguiendo el
 
 | Paso | Qué | Rama sugerida | Por qué en este orden |
 | --- | --- | --- | --- |
-| 1 | P-A2: retirar o blindar `fix-frank-history` (`apps/cashflow/views.py:1345`, ruta en `apps/cashflow/urls.py:13`) | `fix/fix-frank-history` | Es pequeño y es prerrequisito de 006: hoy un GET reescribe todas las comisiones de Frank al 50 % |
+| 1 | **Hecho** (falta merge). P-A2: retirar o blindar `fix-frank-history` (`apps/cashflow/views.py:1345`, ruta en `apps/cashflow/urls.py:13`) | `fix/fix-frank-history` | Es pequeño y es prerrequisito de 006: hoy un GET reescribe todas las comisiones de Frank al 50 % |
 | 2 | 003 · Galería | `fix/galeria-borrar` | Pequeño y Cristian lo está esperando |
-| 3 | 006 · Comisión por servicio | `feat/comision-por-servicio` | Depende del paso 1 |
-| 4 | 002 · Keratina | `feat/keratina` | Preguntar antes P-2b, P-3 y P-5. La excepción de 60 % de Keratina se crea cuando exista el servicio (ver 006) |
+| 3 | **Hecho** (falta merge). 006 · Comisión por servicio | `feat/comision-por-servicio` | Depende del paso 1 (ya va incluido en la rama) |
+| 4 | **Hecho** (falta merge). 002 · Keratina | `feat/keratina` | Preguntas respondidas por Juan el 11-dic-2026. La excepción de 60 % de Keratina la crea la migración `services 0010` |
 | 5 | 005 · Perfil independiente | `feat/perfil-independiente` | La más grande. Fases 1–3 primero: no cambian nada visible |
 
 **Antes de tocar código:**

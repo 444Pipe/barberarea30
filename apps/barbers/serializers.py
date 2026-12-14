@@ -1,6 +1,23 @@
 from rest_framework import serializers
-from .models import Barber, GalleryImage, Reel
+from .models import Barber, BarberServiceCommission, GalleryImage, Reel
 from apps.services.serializers import ServiceSerializer
+
+
+class BarberServiceCommissionSerializer(serializers.ModelSerializer):
+    """Excepción de comisión por servicio (spec 006), solo lectura. Se cambia
+    por `commission-rules/` (solo socios), nunca desde la ficha del barbero."""
+    service_id = serializers.IntegerField(read_only=True)
+    service_name = serializers.CharField(source='service.name', read_only=True)
+    updated_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BarberServiceCommission
+        fields = ['id', 'service_id', 'service_name', 'percentage', 'updated_by', 'updated_at']
+        read_only_fields = fields
+
+    def get_updated_by(self, obj):
+        user = obj.updated_by or obj.created_by
+        return (user.get_full_name() or user.username) if user else None
 
 
 class BarberListSerializer(serializers.ModelSerializer):
@@ -35,6 +52,9 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Write-only: credenciales personalizadas al crear
     new_username = serializers.CharField(write_only=True, required=False, allow_blank=True)
     new_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    # Excepciones de comisión por servicio (spec 006): solo lectura, para la
+    # insignia de la tarjeta y la sección del modal.
+    service_commissions = BarberServiceCommissionSerializer(many=True, read_only=True)
 
     class Meta:
         model = Barber
@@ -42,6 +62,7 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'bio', 'specialties', 'specialty_ids', 'is_available',
                   'schedule', 'color_tag', 'total_cuts', 'rating', 'commission_percentage', 'created_at',
                   'only_custom_hours',
+                  'service_commissions',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
@@ -50,6 +71,17 @@ class BarberAdminSerializer(serializers.ModelSerializer):
         from django.contrib.auth.models import User
 
         self._validar_perfil_independiente(attrs)
+
+        # Solo los socios cambian el % base del perfil (spec 006, tarea 6.3;
+        # Juan, 11-dic-2026). Si escribe otro rol del panel, el valor se
+        # ignora y el resto de la ficha se guarda igual: el modal siempre
+        # manda el campo, aunque el admin no lo pueda tocar.
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if 'commission_percentage' in attrs and user is not None and user.is_authenticated:
+            profile = getattr(user, 'profile', None)
+            if not (profile and profile.is_superadmin):
+                attrs.pop('commission_percentage')
 
         # Sin tope de barberos (dueño, 1-dic-2026).
         if self.instance is None:
@@ -195,21 +227,9 @@ class BarberAdminSerializer(serializers.ModelSerializer):
             if user_modified:
                 instance.user.save()
 
-        pct_antes = instance.commission_percentage
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()
-        # Spec 005 (T9.3, R-4): todo cambio del % de comisión queda en la auditoría.
-        if 'commission_percentage' in validated_data and pct_antes != instance.commission_percentage \
-                and not instance.es_independiente:
-            from apps.analytics.models import log_audit
-            log_audit(
-                getattr(request, 'user', None) if request else None, 'commission', instance,
-                {'commission_percentage': [str(pct_antes), str(instance.commission_percentage)]},
-                request,
-                extra_data={'msg': f'Cambió el % de comisión de {instance.display_name}: '
-                                   f'{pct_antes}% → {instance.commission_percentage}%'},
-            )
         
         if specialties is not None:
             instance.specialties.set(specialties)

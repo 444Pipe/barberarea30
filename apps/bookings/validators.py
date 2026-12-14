@@ -38,6 +38,60 @@ parse_booking_date = _parse_date
 parse_booking_time = _parse_time
 
 
+def _hora(t):
+    """datetime.time → '3:00 p. m.'"""
+    return f'{t.hour % 12 or 12}:{t.minute:02d} {"p. m." if t.hour >= 12 else "a. m."}'
+
+
+def exclusive_barber_problem(service, barber):
+    """Regla única de "este servicio solo lo hace X" (spec 002, P-1).
+
+    Devuelve None si `barber` puede hacer `service` (o el servicio no tiene
+    barbero exclusivo), o el mensaje para el 400. La usan la reserva web, el
+    walk-in, el servicio manual y la edición de la cita (PATCH). No se puede
+    forzar: no es un bloqueo de agenda, es quién sabe hacer el servicio.
+    """
+    if service is None or not service.exclusive_barber_id:
+        return None
+    if barber is not None and barber.id == service.exclusive_barber_id:
+        return None
+    owner = service.exclusive_barber
+    name = owner.display_name if owner is not None else 'otro barbero'
+    return f'El servicio {service.name} solo lo hace {name}.'
+
+
+def closing_problem(barber, service, date, time, duration_minutes):
+    """Un servicio con `ends_before_close` (Keratina) tiene que TERMINAR
+    antes del cierre de ese día, también domingos y festivos (spec 002, P-3).
+
+    Devuelve None si termina a tiempo (o el servicio no tiene la regla), o el
+    mensaje de error. `duration_minutes` pasa por `occupied_minutes`.
+    """
+    if barber is None or service is None or not getattr(service, 'ends_before_close', False):
+        return None
+    d = _parse_date(date)
+    t = _parse_time(time)
+    close = barber.closing_time(d)
+    if close is None:
+        return None
+    minutes = barber.occupied_minutes(duration_minutes)
+    start = datetime.combine(d, t)
+    end = start + timedelta(minutes=minutes)
+    close_dt = datetime.combine(d, close)
+    if end <= close_dt:
+        return None
+    horas = f'{minutes // 60} h' if minutes % 60 == 0 else f'{minutes} min'
+    ultimo = close_dt - timedelta(minutes=minutes)
+    inicio = (
+        f'La última hora de inicio ese día es {_hora(ultimo.time())}.'
+        if ultimo.date() == d else 'Ese día no alcanza a terminar a tiempo.'
+    )
+    return (
+        f'{service.name} dura {horas} y tiene que terminar antes del cierre '
+        f'({_hora(close)} el {d.strftime("%d/%m/%Y")}). {inicio}'
+    )
+
+
 def unavailability_conflict(barber, date, time, duration_minutes):
     """Mensaje de error si [date time, +duración) cae sobre un bloqueo de
     inactividad (BarberUnavailability) del barbero; None si no.

@@ -57,7 +57,7 @@ Rutas de prueba: `apps/<app>/tests.py`. Correr con `python manage.py test apps`.
 ### I-9 · `Commission.save()` recalcula base, comisión y total
 
 - Según `discount_assumed_by` (`apps/cashflow/models.py:176-191`).
-- **Excepción deliberada**: servicio con materiales separados y recálculo de pendientes escriben con `.update()` para conservar la base ajustada (`apps/cashflow/services.py:1324-1331, 287-292`). Llamar `save()` sobre esas comisiones las infla (lo hace el comando `fix_frank_history`, `P-M7`).
+- **Excepción deliberada**: servicio con materiales separados y recálculo de pendientes escriben con `.update()` para conservar la base ajustada (`apps/cashflow/services.py:1324-1331, 287-292`). Llamar `save()` sobre esas comisiones las infla (lo hacía el comando `fix_frank_history`, retirado por `P-A2`; ver `P-M7`).
 - Pruebas: sin prueba unitaria; ninguna cubre el caso con materiales.
 
 ### I-10 · La venta de un barbero nace pendiente; solo operativo y socios la aprueban o rechazan

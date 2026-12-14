@@ -124,6 +124,48 @@ class BarberStatsTests(TestCase):
         self.assertNotIn('sold', r.context['barber_day'])
         self.assertEqual(self.client.get('/admin-panel/mis-estadisticas/').status_code, 200)
 
+    @override_settings(STORAGES={
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    })
+    def test_comision_por_servicio_en_ganado_y_en_el_texto(self):
+        """Spec 006: "Ganado" usa la comisión real (60 % en Color) y el texto
+        del porcentaje dice "45% (60% en Color)", no solo "tu 45%"."""
+        from apps.barbers.models import BarberServiceCommission
+        color = Service.objects.create(name='Color', slug='color-t', price=Decimal('0'))
+        BarberServiceCommission.objects.create(
+            barber=self.barber, service=color, percentage=Decimal('60'))
+        self._sale(time(10, 0), 30000)                      # Silver al 45 %
+        bk = Booking.objects.create(
+            client_name='Cliente Color', client_phone='3005550000', barber=self.barber,
+            service=color, date=DAY, time=time(12, 0), price=Decimal('200000'),
+            status='completed',
+        )
+        sale = Sale.objects.create(booking=bk, barber=self.barber, service=color,
+                                   base_price=Decimal('200000'), approval_status='approved')
+        Sale.objects.filter(pk=sale.pk).update(
+            created_at=timezone.make_aware(timezone.datetime.combine(DAY, time(20, 0))))
+        Commission.objects.create(sale=sale, barber=self.barber, percentage=Decimal('60'),
+                                  rate_source=Commission.RATE_SERVICE)
+
+        data = compute_barber_stats(self.barber, DAY, DAY)
+        self.assertEqual(data['totals']['earned'], 13500 + 120000)
+        self.assertEqual(data['barber']['commission_rules'],
+                         [{'service': 'Color', 'percentage': 60.0}])
+        self.assertEqual(data['barber']['commission_label'], '45% (60% en Color)')
+        self.assertEqual(sorted(s['percentage'] for s in data['sales']), [45.0, 60.0])
+
+        # El barbero ve lo mismo, sin ningún monto de venta.
+        self.client.force_login(self.user)
+        r = self.client.get(f'/api/admin/stats/barber/?start={DAY}&end={DAY}').json()
+        self.assertEqual(r['barber']['commission_label'], '45% (60% en Color)')
+        self.assertEqual(r['totals']['earned'], 133500)
+        self.assertNotIn('sold', r['totals'])
+        self.assertTrue(all('sold' not in x for x in r['sales']))
+        dash = self.client.get(f'/admin-panel/?date={DAY}')
+        self.assertEqual(dash.context['barber_day']['commission_label'], '45% (60% en Color)')
+        self.assertContains(dash, '(45% (60% en Color))')
+
 
 class VideoPorPartesNoCierraLaConexionTests(SimpleTestCase):
     """Error "the connection is closed" en producción (nov–dic 2026).

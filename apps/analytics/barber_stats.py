@@ -133,11 +133,20 @@ def compute_barber_stats(barber, start, end, include_detail=True, prev_start=Non
         },
     }
 
+    # Excepciones por servicio (spec 006): "50% (60% en Color y Keratina)".
+    # Los montos no cambian de fuente: "Ganado" ya sale de cada Commission.
+    from apps.barbers.models import commission_label
+    commission_rules = [
+        {'service': r.service.name, 'percentage': float(r.percentage)}
+        for r in barber.service_commissions.select_related('service')
+    ]
     data = {
         'barber': {
             'id': barber.id,
             'name': barber.display_name,
             'commission_percentage': float(barber.commission_percentage),
+            'commission_rules': commission_rules,
+            'commission_label': commission_label(barber.commission_percentage, commission_rules),
         },
         'start': start.isoformat(),
         'end': end.isoformat(),

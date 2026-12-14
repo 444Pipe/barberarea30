@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 from apps.users.models import Barbershop
 from apps.services.models import Service
@@ -245,6 +246,45 @@ class Barber(models.Model):
             'reason': shop.description,
         }
 
+    def window_for_service(self, target_date, service, work_hours=None):
+        """`booking_window` para un servicio concreto.
+
+        Un servicio con `ends_before_close` (Keratina, 4 h) tiene que TERMINAR
+        antes del cierre, también domingos y festivos: se le quita la "última
+        cita" (`last_start`), así que no puede empezar a las 6:30 p. m. y acabar
+        a las 10:30 p. m. Los demás servicios siguen igual (spec 002, P-3).
+        """
+        window = self.booking_window(target_date, work_hours)
+        if window and window.get('last_start') and getattr(service, 'ends_before_close', False):
+            window = {**window, 'last_start': None}
+        return window
+
+    def closing_time(self, target_date):
+        """Hora de cierre de `target_date` para las citas de este barbero.
+
+        Es el fin de su ventana de reserva (horario + horario especial del
+        local). Si ese día no atiende según su horario (el servicio manual igual
+        deja agendarle), se usa el cierre del horario por defecto del local
+        (L-V 8 p. m., sábado 9 p. m., domingo y festivo 7 p. m.), recortado por
+        el horario especial del local si lo hay.
+        """
+        window = self.booking_window(target_date)
+        if window:
+            return window['end']
+        from apps.bookings.holidays import is_holiday
+        from apps.bookings.models import BlockedDate
+
+        day_names = ['monday', 'tuesday', 'wednesday', 'thursday',
+                     'friday', 'saturday', 'sunday']
+        day_key = day_names[target_date.weekday()]
+        if day_key != 'sunday' and is_holiday(target_date):
+            day_key = 'sunday'
+        end = _parse_hhmm(self.get_default_schedule()[day_key]['end'])
+        shop = BlockedDate.objects.filter(date=target_date).first()
+        if shop and shop.start_time and shop.end_time:
+            end = min(end, shop.end_time)
+        return end
+
     def _base_day_window(self, target_date):
         """Ventana según el horario semanal (con festivo → horario dominical)."""
         from apps.bookings.holidays import is_holiday
@@ -332,33 +372,30 @@ class Barber(models.Model):
 
     @property
     def is_frank(self):
-        """Frank tiene comportamiento especial (slots de 2h en cualquier servicio)."""
+        """Frank tiene comportamiento especial (mínimo 2h en cualquier servicio)."""
         return 'frank' in (self.display_name or '').lower()
 
     def effective_duration_minutes(self, service):
         """Duración real de una reserva para ESTE barbero ofreciendo `service`.
 
-        Frank usa siempre 2h por servicio (decisión de negocio). El resto de
-        barberos toma la duración del servicio (default 60).
+        Frank usa mínimo 2h por servicio (decisión de negocio); uno más largo
+        (Keratina, 4 h) dura lo que dura (spec 002). El resto de barberos toma
+        la duración del servicio (default 60).
         """
-        if self.is_frank:
-            return 120
-        if service is None:
-            return 60
-        return service.duration_minutes or 60
+        base = (service.duration_minutes if service is not None else 60) or 60
+        return max(120, base) if self.is_frank else base
 
     def occupied_minutes(self, stored_duration_minutes):
         """Minutos que realmente ocupa una cita de ESTE barbero al detectar
         solapamientos.
 
-        Frank ocupa 2h aunque la reserva se haya guardado con otra duración
-        (datos antiguos o creados por flujos que no aplicaron la regla). Esto
-        hace que la detección de cruces sea correcta sin depender del valor
-        guardado en `duration_minutes`.
+        Frank ocupa mínimo 2h aunque la reserva se haya guardado con menos
+        (datos antiguos o creados por flujos que no aplicaron la regla); una
+        Keratina guardada con 240 ocupa sus 4 h. Así la detección de cruces es
+        correcta sin depender del valor guardado en `duration_minutes`.
         """
-        if self.is_frank:
-            return 120
-        return stored_duration_minutes or 60
+        base = stored_duration_minutes or 60
+        return max(120, base) if self.is_frank else base
 
 
 def problemas_de_independiente(barber):
@@ -435,6 +472,82 @@ class BarberWorkHours(models.Model):
         if not (self.date_from <= target_date <= self.date_to):
             return False
         return not self.weekdays or target_date.weekday() in self.weekdays
+
+
+class BarberServiceCommission(models.Model):
+    """Excepción de comisión por servicio (spec 006, dic-2026).
+
+    Por defecto un barbero gana el `commission_percentage` de su perfil en todo.
+    Una fila aquí dice "en ESTE servicio gana X %". Primer caso: Frank, 60 % en
+    Color y Keratina y 50 % en lo demás (Cristian, 11-dic-2026).
+
+    El porcentaje va sobre el TOTAL cobrado (la base de `Commission.save()`):
+    en esos servicios los materiales no bajan la base. Lo aplica el cobro
+    (`cashflow.services.resolve_commission_rate`) y queda congelado en la
+    comisión, así que crear, cambiar o borrar una excepción no toca lo ya
+    cobrado. Solo los socios las cambian.
+    """
+    barber = models.ForeignKey(
+        Barber, on_delete=models.CASCADE, related_name='service_commissions'
+    )
+    service = models.ForeignKey(
+        Service, on_delete=models.CASCADE, related_name='barber_commissions'
+    )
+    percentage = models.DecimalField(
+        max_digits=5, decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text='Porcentaje sobre el total cobrado (0-100)',
+    )
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    updated_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Comisión por servicio'
+        verbose_name_plural = 'Comisiones por servicio'
+        ordering = ['service__name', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['barber', 'service'], name='uniq_comision_barbero_servicio'
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.barber.display_name}: {self.service.name} {format_pct(self.percentage)}%'
+
+
+def format_pct(value):
+    """Porcentaje para los textos del panel: 60.00 → '60'; 62.50 → '62,5'."""
+    from decimal import Decimal
+    d = Decimal(str(value or 0))
+    if d == d.to_integral_value():
+        return str(int(d))
+    return f'{d.normalize():f}'.replace('.', ',')
+
+
+def commission_label(profile_percentage, rules):
+    """Texto del porcentaje de un barbero con sus excepciones por servicio.
+
+    `rules` = [{'service': 'Color', 'percentage': 60}, ...]. Sin excepciones →
+    '50%'. Con excepciones → '50% (60% en Color y Keratina)'; si hay varios
+    porcentajes distintos se separan con punto y coma.
+    """
+    base = f'{format_pct(profile_percentage)}%'
+    if not rules:
+        return base
+    grouped = {}
+    for rule in rules:
+        grouped.setdefault(format_pct(rule['percentage']), []).append(rule['service'])
+    parts = []
+    for pct, names in grouped.items():
+        joined = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' y ' + names[-1]
+        parts.append(f'{pct}% en {joined}')
+    return f'{base} ({"; ".join(parts)})'
 
 
 class BarberUnavailability(models.Model):

@@ -65,6 +65,11 @@
     if (n.indexOf('gold') !== -1 || n.indexOf('oro') !== -1) return 'gold';
     return 'otros';
   }
+  // Los "a consulta" van en verde, salvo Keratina, que va en crema neutro como
+  // cejas y barba (Juan, 11-dic-2026). Mismo criterio que /reservar/ (reserva.js).
+  function consultClass(s) {
+    return String(s.name).toLowerCase().indexOf('keratina') !== -1 ? 'is-consult is-plain' : 'is-consult';
+  }
   function featuresOf(text) {
     return String(text || '').split(/[\n,;]+|\s+y\s+/i)
       .map(function (t) { return t.trim().replace(/\.$/, ''); })
@@ -83,7 +88,7 @@
     }
     var wa = 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(
       'Hola Área 30 👋 Quiero agendar el servicio *' + s.name + '* (a consulta). ¿Me podrían indicar disponibilidad y precio?');
-    return '<article class="pg-svc ' + (consult ? 'is-consult' : 'is-' + tier) + '" data-reveal>' +
+    return '<article class="pg-svc ' + (consult ? consultClass(s) : 'is-' + tier) + '" data-reveal>' +
       '<div class="pg-svc-top"><span class="pg-svc-tag">' + label + '</span>' +
       (consult ? '' : '<span class="pg-svc-time">' + esc(s.duration_minutes) + ' min</span>') + '</div>' +
       '<h2>' + esc(s.name) + '</h2>' + body +

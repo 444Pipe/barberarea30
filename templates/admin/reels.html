@@ -96,58 +96,82 @@
 <script>
 document.addEventListener('DOMContentLoaded', loadReels);
 
-function loadReels() {
-  fetch('/api/admin/reels/')
-    .then(r => r.json())
-    .then(renderReels)
-    .catch(() => {
-      document.getElementById('reels-grid').innerHTML = '<div class="col-span-full text-center text-smoke/30 text-sm py-12">Error al cargar reels</div>';
-    });
+function reelsMessage(html) {
+  document.getElementById('reels-grid').innerHTML = `<div class="col-span-full text-center text-smoke/30 text-sm py-12">${html}</div>`;
 }
 
+function loadReels() {
+  fetch('/api/admin/reels/')
+    .then(r => {
+      if (r.status === 403) return reelsMessage('No tienes permiso para administrar los reels.');
+      if (!r.ok) return reelsMessage(`Error al cargar reels (${r.status}). Recarga la página.`);
+      return r.json().then(renderReels);
+    })
+    .catch(() => reelsMessage('Error al cargar reels. Revisa tu conexión y recarga la página.'));
+}
+
+// Último listado, para que los botones no tengan que llevar el título
+// metido en un onclick (antes se interpolaba sin escapar).
+let reelsById = new Map();
+
+const ICON_EYE = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>';
+const ICON_EDIT = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>';
+const ICON_TRASH = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>';
+
+// Los controles van en una barra siempre visible debajo del video: antes
+// estaban en una capa que solo aparecía con el cursor (invisibles en el
+// celular). Nada de esta página depende de :hover (spec 003).
 function renderReels(reels) {
-  const grid = document.getElementById('reels-grid');
+  reelsById = new Map(reels.map(r => [r.id, r]));
   if (!reels.length) {
-    grid.innerHTML = '<div class="col-span-full text-center py-16"><div class="text-smoke/20 text-sm mb-2">🎬 No hay reels subidos</div><p class="text-smoke/30 text-xs">Haz clic en "+ Subir Reel" para comenzar</p></div>';
-    return;
+    return reelsMessage('<div class="text-smoke/20 mb-2">🎬 No hay reels subidos</div><p class="text-smoke/30 text-xs">Haz clic en "+ Subir Reel" para comenzar</p>');
   }
-  grid.innerHTML = reels.map(r => `
-    <div class="group relative bg-jet border border-white/5 rounded-xl overflow-hidden hover:border-gold/20 transition-all">
-      <!-- Video thumbnail / preview -->
+  const esc = window.esc;
+  const btn = 'min-h-[44px] min-w-0 rounded-md flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50';
+  document.getElementById('reels-grid').innerHTML = reels.map(r => {
+    const id = Number(r.id);
+    const titulo = r.title || 'Reel sin título';
+    const visible = r.is_active
+      ? { label: 'Ocultar de la página pública', cls: 'bg-emerald-500/80 hover:bg-emerald-500 text-white' }
+      : { label: 'Mostrar en la página pública', cls: 'bg-smoke/20 hover:bg-smoke/30 text-white' };
+    return `
+    <div class="flex flex-col bg-jet border border-white/5 rounded-xl overflow-hidden hover:border-gold/20 transition-colors">
       <div class="relative aspect-[9/16] bg-jet-lighter">
         ${r.thumbnail
-          ? `<img src="${r.thumbnail}" class="w-full h-full object-cover" alt="${r.title || 'Reel'}">`
-          : `<video src="${r.video}" class="w-full h-full object-cover" preload="metadata" muted playsinline
+          ? `<img src="${esc(r.thumbnail)}" class="w-full h-full object-cover" alt="${esc(titulo)}" loading="lazy">`
+          : `<video src="${esc(r.video)}" class="w-full h-full object-cover" preload="metadata" muted playsinline
                onmouseenter="this.play()" onmouseleave="this.pause();this.currentTime=0"></video>`
         }
-        <!-- Overlay con controles -->
-        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3">
-          <div class="flex justify-end gap-1">
-            <button onclick="toggleActive(${r.id}, ${!r.is_active})" class="w-7 h-7 rounded-full ${r.is_active ? 'bg-emerald-500/80' : 'bg-smoke/20'} flex items-center justify-center" title="${r.is_active ? 'Activo' : 'Inactivo'}">
-              <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-            </button>
-            <button onclick="editReel(${r.id})" class="w-7 h-7 rounded-full bg-gold/80 flex items-center justify-center">
-              <svg class="w-3.5 h-3.5 text-jet" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-            </button>
-            <button onclick="deleteReel(${r.id}, '${(r.title||'este reel').replace(/'/g,"\\'")}')" class="w-7 h-7 rounded-full bg-red-500/80 flex items-center justify-center">
-              <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-            </button>
-          </div>
-          <div>
-            ${r.title ? `<p class="text-gold text-xs font-semibold truncate">${r.title}</p>` : ''}
-            ${r.barber_name ? `<p class="text-smoke/60 text-[0.6rem]">Por: ${r.barber_name}</p>` : ''}
-          </div>
-        </div>
-        <!-- Badge estado -->
         <div class="absolute top-2 left-2">
           <span class="px-1.5 py-0.5 rounded text-[0.55rem] font-bold tracking-wider ${r.is_active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}">
             ${r.is_active ? 'ACTIVO' : 'OCULTO'}
           </span>
         </div>
       </div>
-    </div>
-  `).join('');
+      <div class="flex-1 flex flex-col justify-between gap-2 p-2">
+        <div class="min-w-0">
+          <p class="text-xs font-semibold truncate ${r.title ? 'text-gold' : 'text-smoke/30'}">${esc(titulo)}</p>
+          ${r.barber_name ? `<p class="text-smoke/60 text-[0.6rem] truncate">Por: ${esc(r.barber_name)}</p>` : ''}
+        </div>
+        <div class="grid grid-cols-3 gap-1">
+          <button type="button" data-act="reel-visible" data-id="${id}" title="${visible.label}" aria-label="${visible.label}" class="${btn} ${visible.cls}">${ICON_EYE}</button>
+          <button type="button" data-act="reel-editar" data-id="${id}" title="Editar" aria-label="Editar ${esc(titulo)}" class="${btn} bg-gold/80 hover:bg-gold text-jet">${ICON_EDIT}</button>
+          <button type="button" data-act="reel-eliminar" data-id="${id}" title="Eliminar" aria-label="Eliminar ${esc(titulo)}" class="${btn} bg-red-500/80 hover:bg-red-500 text-white">${ICON_TRASH}</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
 }
+
+document.getElementById('reels-grid').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const id = Number(b.dataset.id);
+  const reel = reelsById.get(id);
+  if (b.dataset.act === 'reel-visible') toggleActive(id, !(reel && reel.is_active));
+  else if (b.dataset.act === 'reel-editar') editReel(id);
+  else if (b.dataset.act === 'reel-eliminar') deleteReel(id, (reel && reel.title) || 'este reel', b);
+});
 
 function previewVideo(input) {
   const file = input.files[0];
@@ -219,12 +243,39 @@ function toggleActive(id, newState) {
   }).catch(() => alert('No se pudo actualizar el estado del reel.'));
 }
 
-function deleteReel(id, name) {
-  if (!confirm(`¿Eliminar "${name}"? Esta acción no se puede deshacer.`)) return;
+function reelError(message) {
+  if (window.showToast) window.showToast(message, 'error');
+  else alert(message);
+}
+
+// Antes, si el borrado fallaba no pasaba nada en pantalla.
+function deleteReel(id, name, btn) {
+  if (!confirm(`¿Eliminar "${name}"? Deja de salir en /reels/. Esta acción no se puede deshacer.`)) return;
+  if (btn) btn.disabled = true;
   fetch(`/api/admin/reels/${id}/`, {
     method: 'DELETE',
     headers: { 'X-CSRFToken': getCSRF() }
-  }).then(r => { if (r.ok || r.status === 204) loadReels(); });
+  }).then(async r => {
+    if (r.ok) {
+      loadReels();
+      if (window.showToast) window.showToast('Reel eliminado.', 'success');
+      return;
+    }
+    let msg;
+    if (r.status === 403) msg = 'No tienes permiso o tu sesión venció. Vuelve a iniciar sesión.';
+    else if (r.status === 404) msg = 'Ese reel ya no existe. Recarga la página.';
+    else msg = `Error del servidor (${r.status}). Intenta de nuevo.`;
+    try {
+      const data = await r.json();
+      if (data && data.detail) msg += ` (${data.detail})`;
+    } catch (_) {}
+    reelError('No se pudo eliminar el reel: ' + msg);
+    if (r.status === 404) loadReels();
+  }).catch(() => {
+    reelError('No se pudo eliminar el reel: sin conexión. Revisa tu internet e intenta de nuevo.');
+  }).finally(() => {
+    if (btn && btn.isConnected) btn.disabled = false;
+  });
 }
 
 document.getElementById('reel-form').addEventListener('submit', function(e) {

@@ -67,6 +67,7 @@
 .pg-svc.is-gold { --tier: var(--a30-gold); }
 .pg-svc.is-diamond { --tier: #8fd3e8; }
 .pg-svc.is-consult { --tier: #6fcf8e; }
+.pg-svc.is-consult.is-plain { --tier: var(--a30-cream); }   /* Keratina: a consulta, en crema neutro (Juan, 11-dic-2026) */
 .pg-svc:hover { background: var(--a30-panel-2); border-color: rgba(239, 231, 214, 0.26); border-top-color: var(--tier); }
 .pg-svc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 10px; font-weight: 600; letter-spacing: 0.28em; text-transform: uppercase; }
 .pg-svc-tag { color: var(--tier); }

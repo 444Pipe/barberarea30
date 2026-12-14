@@ -351,7 +351,8 @@ class BarberoIndependienteTests(TestCase):
 
 class ComisionAuditadaTests(TestCase):
     """Spec 005 (T9.3, R-4): cambiar el % de comisión de un barbero desde el
-    modal queda en el log de auditoría (antes no dejaba rastro)."""
+    modal queda en el log de auditoría (antes no dejaba rastro). La línea la
+    deja `perform_update` de la spec 006 (acción 'update'), una sola vez."""
 
     def setUp(self):
         from apps.independientes.escenario_pruebas import EscenarioIndependiente
@@ -365,7 +366,8 @@ class ComisionAuditadaTests(TestCase):
         url = f'/api/admin/barbers/{self.esc.frank.pk}/'
         r = self.client.patch(url, {'commission_percentage': '60'}, content_type='application/json')
         self.assertEqual(r.status_code, 200, r.content)
-        log = AuditLog.objects.get(action='commission', object_id=self.esc.frank.pk)
+        log = AuditLog.objects.get(model_name='Barber', object_id=self.esc.frank.pk)
+        self.assertEqual(log.action, 'update')
         self.assertEqual(log.user, self.esc.camilo)
         self.assertEqual([Decimal(x) for x in log.changes['commission_percentage']],
                          [Decimal('50'), Decimal('60')])
@@ -373,5 +375,487 @@ class ComisionAuditadaTests(TestCase):
         r = self.client.patch(url, {'commission_percentage': '60', 'bio': 'x'},
                               content_type='application/json')
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(AuditLog.objects.filter(action='commission').count(), 1)
+        self.assertEqual(AuditLog.objects.filter(model_name='Barber').count(), 1)
 
+
+class ReglasDeComisionTests(TestCase):
+    """Comisión por servicio (spec 006): la configuran solo los socios.
+
+    Admin y operativo la ven; el barbero ni la ve. Cada cambio queda en la
+    bitácora con el porcentaje anterior y el nuevo, igual que un cambio del %
+    del perfil (antes no dejaba rastro).
+    """
+
+    def setUp(self):
+        from apps.barbers.models import BarberServiceCommission  # noqa: F401
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.socio = self._user('socio_rc', 'superadmin')
+        self.admin = self._user('admin_rc', 'admin')
+        self.operativo = self._user('frank_rc', 'operational_admin')
+        self.barbero_user = self._user('carlos_rc', 'barber')
+        self.frank = Barber.objects.create(
+            user=self.operativo, barbershop=self.shop, display_name='Franko',
+            commission_percentage=Decimal('50.00'),
+        )
+        Barber.objects.create(user=self.barbero_user, barbershop=self.shop,
+                              display_name='Carlos')
+        self.color, _ = Service.objects.update_or_create(
+            slug='color-cabello', defaults={'name': 'Color', 'price': Decimal('0')})
+        self.url = f'/api/admin/barbers/{self.frank.id}/commission-rules/'
+
+    def _user(self, username, role):
+        user = User.objects.create_user(username, password='x')
+        UserProfile.objects.create(user=user, role=role, barbershop=self.shop)
+        return user
+
+    def _post(self, user, **data):
+        self.client.force_login(user)
+        return self.client.post(self.url, data, content_type='application/json')
+
+    def test_el_socio_crea_actualiza_y_borra_con_bitacora(self):
+        from apps.analytics.models import AuditLog
+        from apps.barbers.models import BarberServiceCommission
+
+        r = self._post(self.socio, service_id=self.color.id, percentage=60)
+        self.assertEqual(r.status_code, 201, r.content)
+        rule_id = r.json()['id']
+        self.assertEqual(r.json()['service_name'], 'Color')
+
+        r = self._post(self.socio, service_id=self.color.id, percentage='65')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['id'], rule_id)
+        self.assertEqual(BarberServiceCommission.objects.count(), 1)   # no duplica
+        self.assertEqual(BarberServiceCommission.objects.get().percentage, Decimal('65.00'))
+
+        r = self.client.delete(f'{self.url}{rule_id}/')
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(BarberServiceCommission.objects.exists())
+
+        logs = list(AuditLog.objects.filter(model_name='BarberServiceCommission')
+                    .order_by('created_at', 'id'))
+        self.assertEqual([l.action for l in logs], ['create', 'update', 'delete'])
+        self.assertTrue(all(l.user_id == self.socio.id for l in logs))
+        self.assertEqual(logs[0].changes['percentage'], ['50.00', '60.00'])
+        self.assertEqual(logs[1].changes['percentage'], ['60.00', '65.00'])
+        self.assertEqual(logs[2].changes['percentage'], ['65.00', '50.00'])
+        self.assertEqual(logs[0].changes['barber'], 'Franko')
+        self.assertEqual(logs[0].changes['service'], 'Color')
+        self.assertIn('Color', logs[1].extra_data['msg'])
+
+        # La ficha del barbero trae las excepciones (insignia de la tarjeta).
+        self._post(self.socio, service_id=self.color.id, percentage=60)
+        lista = self.client.get('/api/admin/barbers/').json()
+        frank = next(b for b in lista if b['id'] == self.frank.id)
+        self.assertEqual([(x['service_name'], x['percentage']) for x in frank['service_commissions']],
+                         [('Color', '60.00')])
+
+    def test_solo_los_socios_escriben_y_admin_y_operativo_leen(self):
+        from apps.barbers.models import BarberServiceCommission
+        rule = BarberServiceCommission.objects.create(
+            barber=self.frank, service=self.color, percentage=Decimal('60'))
+        for user in (self.admin, self.operativo, self.barbero_user):
+            r = self._post(user, service_id=self.color.id, percentage=70)
+            self.assertEqual(r.status_code, 403, user.username)
+            r = self.client.delete(f'{self.url}{rule.id}/')
+            self.assertEqual(r.status_code, 403, user.username)
+        rule.refresh_from_db()
+        self.assertEqual(rule.percentage, Decimal('60.00'))
+
+        for user in (self.admin, self.operativo):
+            self.client.force_login(user)
+            r = self.client.get(self.url)
+            self.assertEqual(r.status_code, 200, user.username)
+            self.assertEqual(r.json()['profile_percentage'], 50.0)
+            self.assertEqual(r.json()['rules'][0]['service_name'], 'Color')
+            self.assertFalse(r.json()['can_edit'])
+        self.client.force_login(self.barbero_user)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.client.force_login(self.socio)
+        self.assertTrue(self.client.get(self.url).json()['can_edit'])
+
+    def test_datos_invalidos_dan_400(self):
+        from apps.barbers.models import BarberServiceCommission
+        for pct in (-1, 101, '100.5', 'abc', '', None):
+            r = self._post(self.socio, service_id=self.color.id, percentage=pct)
+            self.assertEqual(r.status_code, 400, pct)
+        r = self._post(self.socio, service_id=999999, percentage=60)
+        self.assertEqual(r.status_code, 400)
+        r = self._post(self.socio, percentage=60)
+        self.assertEqual(r.status_code, 400)
+        self.client.force_login(self.socio)
+        r = self.client.post('/api/admin/barbers/999999/commission-rules/',
+                             {'service_id': self.color.id, 'percentage': 60},
+                             content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(BarberServiceCommission.objects.exists())
+        # Los extremos sí valen.
+        self.assertEqual(self._post(self.socio, service_id=self.color.id, percentage=0).status_code, 201)
+        self.assertEqual(self._post(self.socio, service_id=self.color.id, percentage=100).status_code, 200)
+
+    def test_cambiar_el_porcentaje_del_perfil_queda_en_la_bitacora(self):
+        from apps.analytics.models import AuditLog
+        self.client.force_login(self.socio)
+        url = f'/api/admin/barbers/{self.frank.id}/'
+        r = self.client.patch(url, {'commission_percentage': '55'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        log = AuditLog.objects.get(model_name='Barber', object_id=self.frank.id)
+        self.assertEqual(log.action, 'update')
+        self.assertEqual(log.user_id, self.socio.id)
+        self.assertEqual(log.changes['commission_percentage'], ['50.00', '55.00'])
+        # Guardar la ficha sin cambiar el % no deja otra fila.
+        self.client.patch(url, {'commission_percentage': '55', 'phone': '300'},
+                          content_type='application/json')
+        self.assertEqual(AuditLog.objects.filter(model_name='Barber').count(), 1)
+
+    def test_solo_los_socios_cambian_el_porcentaje_del_perfil(self):
+        """Tarea 6.3 (Juan, 11-dic-2026): el admin guarda la ficha, pero el %
+        base no cambia; el socio sí lo cambia."""
+        url = f'/api/admin/barbers/{self.frank.id}/'
+        self.client.force_login(self.admin)
+        r = self.client.patch(url, {'commission_percentage': '70', 'phone': '311'},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.frank.refresh_from_db()
+        self.assertEqual(self.frank.commission_percentage, Decimal('50.00'))
+        self.assertEqual(self.frank.phone, '311')
+        page = self.client.get('/admin-panel/barbers/').content.decode()
+        self.assertIn('Solo los socios la cambian.', page)
+
+        self.client.force_login(self.socio)
+        r = self.client.patch(url, {'commission_percentage': '55'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.frank.refresh_from_db()
+        self.assertEqual(self.frank.commission_percentage, Decimal('55.00'))
+        page = self.client.get('/admin-panel/barbers/').content.decode()
+        self.assertNotIn('Solo los socios la cambian.', page)
+
+    def test_migracion_crea_las_excepciones_de_frank(self):
+        from apps.barbers.models import BarberServiceCommission
+        mig = import_module('apps.barbers.migrations.0021_frank_60_color_keratina')
+
+        # Sin Keratina (antes de la spec 002; ahora la crea services 0010): crea solo Color.
+        Service.objects.filter(slug='keratina').delete()
+        mig.forwards(global_apps, None)
+        self.assertEqual(
+            list(BarberServiceCommission.objects.values_list('service__slug', 'percentage')),
+            [('color-cabello', Decimal('60.00'))])
+
+        # Con Keratina: la agrega, sin duplicar ni pisar lo que ya existe.
+        keratina = Service.objects.create(name='Keratina', slug='keratina', price=Decimal('0'))
+        BarberServiceCommission.objects.filter(service=self.color).update(percentage=Decimal('55'))
+        mig.forwards(global_apps, None)
+        reglas = dict(BarberServiceCommission.objects.values_list('service_id', 'percentage'))
+        self.assertEqual(reglas, {self.color.id: Decimal('55.00'), keratina.id: Decimal('60.00')})
+        self.assertTrue(all(r.barber_id == self.frank.id
+                            for r in BarberServiceCommission.objects.all()))
+
+    def test_migracion_no_falla_sin_frank(self):
+        from apps.barbers.models import BarberServiceCommission
+        mig = import_module('apps.barbers.migrations.0021_frank_60_color_keratina')
+        Barber.objects.filter(pk=self.frank.pk).update(display_name='Otro')
+        mig.forwards(global_apps, None)
+        self.assertFalse(BarberServiceCommission.objects.exists())
+
+    def test_texto_del_porcentaje(self):
+        from apps.barbers.models import commission_label
+        self.assertEqual(commission_label(Decimal('50.00'), []), '50%')
+        self.assertEqual(
+            commission_label(Decimal('50.00'), [{'service': 'Color', 'percentage': 60},
+                                                {'service': 'Keratina', 'percentage': 60}]),
+            '50% (60% en Color y Keratina)')
+        self.assertEqual(
+            commission_label(40, [{'service': 'A', 'percentage': 62.5},
+                                  {'service': 'B', 'percentage': 45},
+                                  {'service': 'C', 'percentage': 62.5}]),
+            '40% (62,5% en A y C; 45% en B)')
+
+
+@mock.patch('threading.Thread')
+class DuracionFrankTests(TestCase):
+    """Frank ocupa MÍNIMO 2 h: una Keratina de 4 h lo bloquea 4 h (spec 002)."""
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.frank = Barber.objects.create(
+            user=User.objects.create_user('frank_dur', password='x'),
+            barbershop=self.shop, display_name='Franko')
+        self.carlos = Barber.objects.create(
+            user=User.objects.create_user('carlos_dur', password='x'),
+            barbershop=self.shop, display_name='Carlos')
+        self.larga = Service.objects.create(name='Larga', slug='larga-dur', price=Decimal('0'),
+                                            duration_minutes=240, ends_before_close=True)
+        self.corta = Service.objects.create(name='Corta', slug='corta-dur', price=Decimal('30000'),
+                                            duration_minutes=60)
+
+    def test_frank_dura_minimo_2_horas_y_lo_largo_dura_lo_que_dura(self, _thread):
+        self.assertEqual(self.frank.effective_duration_minutes(self.larga), 240)
+        self.assertEqual(self.frank.effective_duration_minutes(self.corta), 120)
+        self.assertEqual(self.frank.effective_duration_minutes(None), 120)
+        self.assertEqual(self.frank.occupied_minutes(240), 240)
+        self.assertEqual(self.frank.occupied_minutes(60), 120)
+        self.assertEqual(self.frank.occupied_minutes(None), 120)
+        # Los demás barberos no cambian.
+        self.assertEqual(self.carlos.effective_duration_minutes(self.larga), 240)
+        self.assertEqual(self.carlos.effective_duration_minutes(self.corta), 60)
+        self.assertEqual(self.carlos.occupied_minutes(60), 60)
+
+    def test_disponibilidad_entre_semana_cabe_hasta_el_cierre(self, _thread):
+        day = _next_working_wednesday()   # cierre 8:00 p. m.
+        slots = self.client.get(
+            f'/api/barbers/{self.frank.id}/availability/',
+            {'date': day.strftime('%Y-%m-%d'), 'service_id': self.larga.id},
+        ).json()['slots']
+        libres = [s['time'] for s in slots if s['available']]
+        self.assertEqual(libres[-1], '16:00')
+
+    def test_el_domingo_lo_que_debe_terminar_antes_del_cierre_empieza_a_las_3(self, _thread):
+        day = timezone.localdate() + timedelta(days=7)
+        while day.weekday() != 6:
+            day += timedelta(days=1)
+
+        def libres(service):
+            slots = self.client.get(
+                f'/api/barbers/{self.frank.id}/availability/',
+                {'date': day.strftime('%Y-%m-%d'), 'service_id': service.id},
+            ).json()['slots']
+            return [s['time'] for s in slots if s['available']]
+
+        self.assertEqual(libres(self.larga)[-1], '15:00')
+        # Los demás servicios siguen con la "última cita" de las 6:30 p. m.
+        self.assertEqual(libres(self.corta)[-1], '18:30')
+
+
+# ─── Galería y Reels: borrar desde el panel (spec 003) ─────────────────────
+
+def _png_subido(nombre='trabajo.png'):
+    """PNG pequeño generado en memoria (no lee ni escribe en media/)."""
+    import io as _io
+    from PIL import Image
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    buf = _io.BytesIO()
+    Image.new('RGB', (12, 12), (201, 162, 74)).save(buf, 'PNG')
+    return SimpleUploadedFile(nombre, buf.getvalue(), content_type='image/png')
+
+
+class _PersonalDelPanelMixin:
+    """Un usuario por rol del panel, con su perfil."""
+
+    def _crear_personal(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.socio = self._usuario('socio_test', 'superadmin')
+        self.operativo = self._usuario('operativo_test', 'operational_admin')
+        self.admin = self._usuario('admin_test', 'admin')
+        self.barbero_user = self._usuario('barbero_test', 'barber')
+        Barber.objects.create(user=self.barbero_user, barbershop=self.shop,
+                              display_name='Barbero Test')
+
+    def _usuario(self, username, role):
+        user = User.objects.create_user(username, password='clave-segura-123')
+        UserProfile.objects.create(user=user, role=role, barbershop=self.shop)
+        return user
+
+    def _cliente_con_csrf(self, username):
+        """Navegador real: entra por el formulario de login y guarda el token."""
+        from django.test import Client
+        from django.urls import reverse
+        c = Client(enforce_csrf_checks=True)
+        c.get(reverse('admin_login'))
+        r = c.post(reverse('admin_login'), {
+            'username': username, 'password': 'clave-segura-123',
+            'csrfmiddlewaretoken': c.cookies['csrftoken'].value,
+        })
+        self.assertEqual(r.status_code, 302, 'el login debería redirigir')
+        return c
+
+
+class GaleriaBorrarTests(_PersonalDelPanelMixin, TestCase):
+    """Cristian (11-dic-2026): "el panel no deja borrar" las fotos de
+    "Nuestros trabajos". El servidor sí borraba; la página escondía el botón
+    tras el cursor (invisible en el celular) y fallaba en silencio."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from django.conf import settings
+        from django.test import override_settings
+        super().setUpClass()
+        cls._media = tempfile.mkdtemp(prefix='a30-galeria-')
+        storages = dict(settings.STORAGES)
+        # El .env local puede traer Cloudinary: en pruebas nunca se sube nada.
+        storages['default'] = {'BACKEND': 'django.core.files.storage.FileSystemStorage'}
+        cls._override = override_settings(MEDIA_ROOT=cls._media, STORAGES=storages)
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        cls._override.disable()
+        shutil.rmtree(cls._media, ignore_errors=True)
+        super().tearDownClass()
+
+    def setUp(self):
+        self._crear_personal()
+
+    def _foto(self):
+        from apps.barbers.models import GalleryImage
+        return GalleryImage.objects.create(image='gallery/existente.png', title='Fade')
+
+    def test_superadmin_borra_con_sesion_y_csrf(self):
+        c = self._cliente_con_csrf('socio_test')
+        self.assertEqual(c.get('/admin-panel/gallery/').status_code, 200)
+        token = c.cookies['csrftoken'].value
+
+        subida = c.post('/api/admin/gallery/', {'image': _png_subido(), 'title': 'Fade'},
+                        HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(subida.status_code, 201, subida.content)
+        foto_id = subida.json()['id']
+        self.assertEqual(len(c.get('/api/gallery/').json()), 1)
+
+        borrado = c.delete(f'/api/admin/gallery/{foto_id}/', HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(borrado.status_code, 204)
+        self.assertEqual(c.get('/api/gallery/').json(), [])
+
+    def test_operativo_y_admin_tambien_borran(self):
+        from apps.barbers.models import GalleryImage
+        for user in (self.operativo, self.admin):
+            foto = self._foto()
+            self.client.force_login(user)
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+            self.assertEqual(r.status_code, 204, user.username)
+            self.assertFalse(GalleryImage.objects.filter(id=foto.id).exists())
+
+    def test_barbero_no_lista_ni_borra(self):
+        from apps.barbers.models import GalleryImage
+        foto = self._foto()
+        self.client.force_login(self.barbero_user)
+        self.assertEqual(self.client.get('/api/admin/gallery/').status_code, 403)
+        self.assertEqual(self.client.delete(f'/api/admin/gallery/{foto.id}/').status_code, 403)
+        self.assertTrue(GalleryImage.objects.filter(id=foto.id).exists())
+
+    def test_sin_csrf_responde_403(self):
+        """Por esto la página tiene que mandar X-CSRFToken al borrar."""
+        from apps.barbers.models import GalleryImage
+        foto = self._foto()
+        c = self._cliente_con_csrf('socio_test')
+        r = c.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(GalleryImage.objects.filter(id=foto.id).exists())
+
+    def test_la_pagina_muestra_eliminar_sin_hover(self):
+        self.client.force_login(self.socio)
+        html = self.client.get('/admin-panel/gallery/').content.decode()
+        self.assertIn('data-act="eliminar-foto"', html)
+        self.assertIn('min-h-[44px]', html)
+        # Nada de la página de Galería se esconde tras el cursor.
+        plantilla = open('templates/admin/gallery.html', encoding='utf-8').read()
+        self.assertNotIn('opacity-0', plantilla)
+        self.assertNotIn('group-hover:', plantilla)
+
+    def test_la_pagina_maneja_errores_al_borrar(self):
+        self.client.force_login(self.socio)
+        html = self.client.get('/admin-panel/gallery/').content.decode()
+        self.assertIn('id="delete-gallery-error"', html)
+        self.assertIn('No se pudo eliminar la foto', html)
+        self.assertIn('Eliminando…', html)
+        # Con 403 no dice "No hay fotos": dice que no hay permiso.
+        self.assertIn('No tienes permiso para administrar la galería', html)
+        # Y explica dónde salen estas fotos.
+        self.assertIn('Estas fotos salen en el inicio (Nuestros trabajos)', html)
+
+
+    # ── Fase 4 (P-5 = sí): también se borra el archivo ─────────────────
+
+    def test_borrar_quita_el_archivo(self):
+        import os
+        from apps.barbers.models import GalleryImage
+        self.client.force_login(self.socio)
+        subida = self.client.post('/api/admin/gallery/', {'image': _png_subido()})
+        self.assertEqual(subida.status_code, 201, subida.content)
+        foto = GalleryImage.objects.get(id=subida.json()['id'])
+        ruta = os.path.join(self._media, foto.image.name)
+        self.assertTrue(os.path.exists(ruta))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(os.path.exists(ruta))
+
+    def test_si_el_almacenamiento_falla_igual_borra_la_fila(self):
+        from django.db.models.fields.files import FieldFile
+        from apps.barbers.models import GalleryImage
+        foto = self._foto()
+        self.client.force_login(self.socio)
+        with mock.patch.object(FieldFile, 'delete', side_effect=RuntimeError('Cloudinary caído')), \
+                self.assertLogs('apps.barbers.views', level='ERROR') as logs, \
+                self.captureOnCommitCallbacks(execute=True):
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(GalleryImage.objects.filter(id=foto.id).exists())
+        self.assertIn('gallery/existente.png', '\n'.join(logs.output))
+
+    def test_no_borra_un_archivo_que_otra_foto_sigue_usando(self):
+        from django.db.models.fields.files import FieldFile
+        foto = self._foto()
+        self._foto()  # misma imagen en otra fila
+        self.client.force_login(self.socio)
+        with mock.patch.object(FieldFile, 'delete') as borrar, \
+                self.captureOnCommitCallbacks(execute=True):
+            r = self.client.delete(f'/api/admin/gallery/{foto.id}/')
+        self.assertEqual(r.status_code, 204)
+        borrar.assert_not_called()
+
+
+class ReelsBorrarTests(_PersonalDelPanelMixin, TestCase):
+    """Mismo arreglo en Reels (el otro botón de "Nuestros trabajos")."""
+
+    def setUp(self):
+        self._crear_personal()
+
+    def _reel(self):
+        from apps.barbers.models import Reel
+        # Solo el nombre del archivo: no toca el almacenamiento (Cloudinary).
+        return Reel.objects.create(video='reels/existente.mp4', title='Fade')
+
+    def test_reel_se_borra_con_sesion_y_csrf(self):
+        from apps.barbers.models import Reel
+        reel = self._reel()
+        c = self._cliente_con_csrf('socio_test')
+        self.assertEqual(c.get('/admin-panel/reels/').status_code, 200)
+        r = c.delete(f'/api/admin/reels/{reel.id}/',
+                     HTTP_X_CSRFTOKEN=c.cookies['csrftoken'].value)
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(Reel.objects.filter(id=reel.id).exists())
+
+    def test_reel_barbero_no_borra(self):
+        from apps.barbers.models import Reel
+        reel = self._reel()
+        self.client.force_login(self.barbero_user)
+        self.assertEqual(self.client.delete(f'/api/admin/reels/{reel.id}/').status_code, 403)
+        self.assertTrue(Reel.objects.filter(id=reel.id).exists())
+
+    def test_pagina_reels_controles_sin_hover(self):
+        self.client.force_login(self.socio)
+        html = self.client.get('/admin-panel/reels/').content.decode()
+        self.assertIn('data-act="reel-eliminar"', html)
+        self.assertIn('No se pudo eliminar el reel', html)
+        plantilla = open('templates/admin/reels.html', encoding='utf-8').read()
+        self.assertNotIn('opacity-0', plantilla)
+        self.assertNotIn('group-hover:', plantilla)
+
+    def test_borrar_un_reel_quita_video_y_miniatura(self):
+        """Fase 4 (P-5 = sí). El almacenamiento se simula: en pruebas nunca se
+        llama a Cloudinary."""
+        from django.db.models.fields.files import FieldFile
+        from apps.barbers.models import Reel
+        con_miniatura = Reel.objects.create(video='reels/con-mini.mp4',
+                                            thumbnail='reels/thumbs/con-mini.png')
+        sin_miniatura = Reel.objects.create(video='reels/sin-mini.mp4')
+        self.client.force_login(self.socio)
+        with mock.patch.object(FieldFile, 'delete', autospec=True) as borrar, \
+                self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(f'/api/admin/reels/{con_miniatura.id}/').status_code, 204)
+            self.assertEqual(self.client.delete(f'/api/admin/reels/{sin_miniatura.id}/').status_code, 204)
+        borrados = sorted(c.args[0].name for c in borrar.call_args_list)
+        self.assertEqual(borrados, ['reels/con-mini.mp4', 'reels/sin-mini.mp4',
+                                    'reels/thumbs/con-mini.png'])
+        self.assertFalse(Reel.objects.exists())

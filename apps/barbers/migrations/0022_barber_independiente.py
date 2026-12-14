@@ -12,7 +12,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('barbers', '0019_quitar_sedes'),
+        ('barbers', '0021_frank_60_color_keratina'),
     ]
 
     operations = [

@@ -87,6 +87,8 @@
   })();
 
   // ─── Servicios destacados (tarjetas por nivel) ──────────────────
+  // Keratina (sin nivel) cae en 'Club', crema neutro, como en /reservar/ y
+  // /services/; igual el inicio no muestra los servicios a consulta.
   function tierOf(name) {
     var n = name.toLowerCase();
     if (n.indexOf('diamond') !== -1 || n.indexOf('diamante') !== -1 || n.indexOf('vip') !== -1) return ['is-diamond', 'Diamond'];

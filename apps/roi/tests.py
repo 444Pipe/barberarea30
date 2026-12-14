@@ -28,7 +28,7 @@ class IndependienteNoTocaROITests(EscenarioIndependiente, TestCase):
         from apps.cashflow.services import process_checkout
         with mock.patch('threading.Thread'):
             process_checkout(booking=cita, confirmed_by=self.frank_user,
-                             payment_method_id=efectivo.id, commission_percentage=40)
+                             payment_method_id=efectivo.id)  # Santiago: 40 % de su perfil
         Expense.objects.create(description='Jabón', amount=Decimal('5000'),
                                expense_type='variable', payment_source='cash')
 

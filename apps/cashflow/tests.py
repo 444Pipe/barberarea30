@@ -906,7 +906,7 @@ class IndependienteNoTocaCajaTests(TestCase):
             duration_minutes=60, price=Decimal('40000'), status='confirmed')
         with mock.patch('threading.Thread'):
             process_checkout(booking=cita, confirmed_by=self.esc.frank_user,
-                             payment_method_id=self.efectivo.id, commission_percentage=40)
+                             payment_method_id=self.efectivo.id)  # Santiago: 40 % de su perfil
         Expense.objects.create(description='Jabón', amount=Decimal('5000'),
                                expense_type='variable', payment_source='cash')
 
@@ -1000,3 +1000,274 @@ class IndependienteNoTocaCajaTests(TestCase):
         self.assertEqual(self.client.get(f'{base}/detail/').status_code, 404)
         self.assertFalse(BarberAdvance.objects.filter(barber=self.esc.indep).exists())
         self.assertFalse(BarberPayment.objects.filter(barber=self.esc.indep).exists())
+
+
+class FixFrankHistoryRetiradoTests(TestCase):
+    """P-A2: `fix-frank-history` se retiró (URL, vista y comando).
+
+    Era un GET que, con solo abrir el enlace, ponía a Frank en 50 % y
+    reescribía al 50 % todas sus comisiones, pagadas o no, y todos los cierres.
+    Habría devuelto al 50 % las comisiones de Color y Keratina (spec 006) y
+    tocado las de mayo-2026, que se dejaron así a propósito.
+    """
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.camilo = User.objects.create_user('camilo_test', password='x')
+        UserProfile.objects.create(user=self.camilo, role='superadmin',
+                                   barbershop=self.shop)
+        frank_user = User.objects.create_user('frank_test', password='x',
+                                              first_name='Frank')
+        UserProfile.objects.create(user=frank_user, role='operational_admin',
+                                   barbershop=self.shop)
+        self.frank = Barber.objects.create(
+            user=frank_user, barbershop=self.shop, display_name='Frank',
+            commission_percentage=Decimal('60.00'),
+        )
+        sale = Sale.objects.create(
+            barber=self.frank, base_price=Decimal('200000'),
+            approval_status=Sale.STATUS_APPROVED,
+        )
+        self.comision = Commission.objects.create(
+            sale=sale, barber=self.frank, percentage=Decimal('60.00'),
+        )
+
+    def test_la_url_ya_no_existe_y_no_toca_las_comisiones(self):
+        self.client.force_login(self.camilo)
+        r = self.client.get('/api/admin/cashflow/fix-frank-history/')
+        self.assertEqual(r.status_code, 404)
+
+        self.comision.refresh_from_db()
+        self.frank.refresh_from_db()
+        self.assertEqual(self.comision.percentage, Decimal('60.00'))
+        self.assertEqual(self.comision.commission_amount, Decimal('120000'))
+        self.assertEqual(self.frank.commission_percentage, Decimal('60.00'))
+
+    def test_el_comando_ya_no_existe(self):
+        from django.core.management import CommandError, call_command
+        with self.assertRaises(CommandError):
+            call_command('fix_frank_history')
+        self.comision.refresh_from_db()
+        self.assertEqual(self.comision.percentage, Decimal('60.00'))
+
+
+# ── Comisión por servicio (spec 006) ───────────────────────────────────────
+from datetime import time as _time
+from unittest import mock as _mock
+
+from apps.barbers.models import BarberServiceCommission
+from apps.bookings.models import Booking
+from apps.cashflow.services import (
+    compute_frank_ledger, recalculate_unpaid_commissions,
+)
+from apps.services.models import Service
+
+
+@_mock.patch('apps.bookings.emails.send_post_sale_survey_email')
+class ComisionPorServicioTests(TestCase):
+    """Frank gana el 60 % en Color y Keratina, sobre el TOTAL cobrado.
+
+    Cristian, 11-dic-2026: "Solo en Color y en Keratina a Franco el 60 %; lo
+    demás, el 50 %". Juan: "sobre todo" (los materiales no bajan la base),
+    "desde ahorita" (cuenta la fecha del cobro) y lo ya cobrado no se toca.
+    Los cobros van por la API, como en caja.
+    """
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.camilo = User.objects.create_user('camilo_cps', password='x')
+        UserProfile.objects.create(user=self.camilo, role='superadmin',
+                                   barbershop=self.shop)
+        frank_user = User.objects.create_user('frank_cps', password='x')
+        UserProfile.objects.create(user=frank_user, role='operational_admin',
+                                   barbershop=self.shop)
+        self.frank = Barber.objects.create(
+            user=frank_user, barbershop=self.shop, display_name='Franko',
+            commission_percentage=Decimal('50.00'),
+        )
+        carlos_user = User.objects.create_user('carlos_cps', password='x')
+        UserProfile.objects.create(user=carlos_user, role='barber',
+                                   barbershop=self.shop)
+        self.carlos = Barber.objects.create(
+            user=carlos_user, barbershop=self.shop, display_name='Carlos',
+            commission_percentage=Decimal('40.00'),
+        )
+        self.color, _ = Service.objects.update_or_create(
+            slug='color-cabello', defaults={'name': 'Color', 'price': Decimal('0')})
+        # La Keratina ya existe (la crea services 0010, spec 002).
+        self.keratina, _ = Service.objects.update_or_create(
+            slug='keratina', defaults={'name': 'Keratina', 'price': Decimal('250000')})
+        self.corte = Service.objects.create(
+            name='Corte', slug='corte-cps', price=Decimal('30000'))
+        self.efectivo, _ = PaymentMethod.objects.get_or_create(
+            slug='efectivo', defaults={'name': 'Efectivo'})
+        self.transferencia, _ = PaymentMethod.objects.get_or_create(
+            slug='transferencia', defaults={'name': 'Transferencia'})
+        self._hora = 8
+
+    def _regla(self, service, pct='60'):
+        return BarberServiceCommission.objects.create(
+            barber=self.frank, service=service, percentage=Decimal(pct))
+
+    def _cita(self, service, price=0, barber=None):
+        self._hora += 1
+        return Booking.objects.create(
+            client_name='Cliente', client_phone='3001234567',
+            barber=barber or self.frank, service=service,
+            date=timezone.localdate(), time=_time(self._hora % 24, 0),
+            duration_minutes=120, price=Decimal(price), status='confirmed',
+        )
+
+    def _cobrar(self, booking, **data):
+        data.setdefault('payment_method_id', self.efectivo.id)
+        self.client.force_login(self.camilo)
+        r = self.client.post(reverse('admin_checkout_api', args=[booking.id]),
+                             data=data, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        return Commission.objects.get(sale__booking=booking)
+
+    def _con_materiales(self, service=None, **extra):
+        data = {'frank_materials_cost': 60000, 'frank_labor_cost': 140000,
+                'frank_materials_source': 'cash'}
+        data.update(extra)
+        return self._cobrar(self._cita(service or self.color), **data)
+
+    # ── Cobro ─────────────────────────────────────────────────────────
+
+    def test_color_de_frank_sin_materiales_va_al_60(self, _mail):
+        self._regla(self.color)
+        comm = self._cobrar(self._cita(self.color, price=200000))
+        self.assertEqual(comm.percentage, Decimal('60.00'))
+        self.assertEqual(comm.rate_source, Commission.RATE_SERVICE)
+        self.assertEqual(comm.basis_amount, Decimal('200000'))
+        self.assertEqual(comm.commission_amount, Decimal('120000'))
+        # Caja muestra el % de esa comisión (60), no el del perfil.
+        r = self.client.get(reverse('admin_live_cashflow_detail_api'))
+        venta = next(s for s in r.json()['sales_detail'] if s['id'] == comm.sale_id)
+        self.assertEqual(venta['commission_percentage'], 60.0)
+
+    def test_keratina_de_frank_sin_materiales_va_al_60(self, _mail):
+        self._regla(self.keratina)
+        comm = self._cobrar(self._cita(self.keratina, price=250000))
+        self.assertEqual(comm.commission_amount, Decimal('150000'))   # hoy: 125.000
+        self.assertEqual(comm.rate_source, Commission.RATE_SERVICE)
+
+    def test_color_de_frank_con_materiales_va_sobre_el_total(self, _mail):
+        self._regla(self.color)
+        comm = self._con_materiales(frank_materials_source='transfer', tip_amount=10000)
+        self.assertEqual(comm.sale.base_price, Decimal('200000'))
+        self.assertEqual(comm.basis_amount, Decimal('200000'))
+        self.assertEqual(comm.commission_amount, Decimal('120000'))   # hoy: 70.000
+        self.assertEqual(comm.total_earnings, Decimal('130000'))
+        # El egreso de materiales se registra igual: mismo monto y fuente.
+        egreso = Expense.objects.get(description__contains=f'(venta #{comm.sale_id})')
+        self.assertEqual(egreso.amount, Decimal('60000'))
+        self.assertEqual(egreso.payment_source, 'transfer')
+        self.assertEqual(egreso.expense_type, Expense.TYPE_MATERIALS)
+
+    def test_descuento_segun_quien_lo_asume(self, _mail):
+        self._regla(self.color)
+        esperado = {'company': '120000', 'barber': '108000', 'shared': '114000'}
+        for quien, monto in esperado.items():
+            comm = self._con_materiales(discount_amount=20000, discount_assumed_by=quien)
+            self.assertEqual(comm.commission_amount, Decimal(monto), quien)
+
+    def test_corte_de_frank_con_materiales_sigue_igual(self, _mail):
+        self._regla(self.color)
+        comm = self._con_materiales(service=self.corte)
+        self.assertEqual(comm.percentage, Decimal('50.00'))
+        self.assertEqual(comm.rate_source, Commission.RATE_PROFILE)
+        # Base = solo la mano de obra, como siempre.
+        self.assertEqual(comm.basis_amount, Decimal('140000'))
+        self.assertEqual(comm.commission_amount, Decimal('70000'))
+        self.assertTrue(Expense.objects.filter(
+            description__contains=f'(venta #{comm.sale_id})', amount=60000).exists())
+
+    def test_otro_barbero_no_cambia(self, _mail):
+        """P-4 (propuesta base): otro barbero en Color cobra el % de su perfil."""
+        self._regla(self.color)
+        comm = self._cobrar(self._cita(self.color, price=200000, barber=self.carlos))
+        self.assertEqual(comm.percentage, Decimal('40.00'))
+        self.assertEqual(comm.rate_source, Commission.RATE_PROFILE)
+        self.assertEqual(comm.commission_amount, Decimal('80000'))
+
+    def test_excepcion_creada_despues_no_cambia_lo_cobrado(self, _mail):
+        viejo = self._cobrar(self._cita(self.color, price=200000))
+        reservada_antes = self._cita(self.color, price=200000)
+        self._regla(self.color)
+
+        viejo.refresh_from_db()
+        self.assertEqual(viejo.percentage, Decimal('50.00'))
+        self.assertEqual(viejo.commission_amount, Decimal('100000'))
+        # Cuenta la fecha del COBRO, no la de la reserva.
+        nuevo = self._cobrar(reservada_antes)
+        self.assertEqual(nuevo.percentage, Decimal('60.00'))
+
+    # ── Detector y recálculo ──────────────────────────────────────────
+
+    def test_detector_no_marca_ni_el_60_ni_lo_anterior(self, _mail):
+        viejo = self._cobrar(self._cita(self.color, price=200000))   # al 50 %
+        self._regla(self.color)
+        nuevo = self._cobrar(self._cita(self.color, price=200000))   # al 60 %
+        self.client.force_login(self.camilo)
+
+        r = self.client.get(reverse('cashflow_barber_payment_detail_api', args=[self.frank.id]))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['commission_mismatch']['count'], 0)
+
+        r = self.client.post(reverse('cashflow_recalculate_commissions_api', args=[self.frank.id]))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['count'], 0)
+        viejo.refresh_from_db()
+        nuevo.refresh_from_db()
+        self.assertEqual((viejo.percentage, viejo.commission_amount),
+                         (Decimal('50.00'), Decimal('100000')))
+        self.assertEqual((nuevo.percentage, nuevo.commission_amount),
+                         (Decimal('60.00'), Decimal('120000')))
+
+    def test_recalculo_ignora_excepciones_aunque_el_perfil_suba(self, _mail):
+        self._regla(self.color)
+        color = self._cobrar(self._cita(self.color, price=200000))
+        corte = self._cobrar(self._cita(self.corte, price=30000))
+
+        result = recalculate_unpaid_commissions(self.frank, Decimal('70'), apply=True)
+        self.assertEqual(result['count'], 1)
+        color.refresh_from_db()
+        corte.refresh_from_db()
+        self.assertEqual(color.percentage, Decimal('60.00'))
+        self.assertEqual(corte.percentage, Decimal('70.00'))
+
+    # ── Caja, ledger de Frank y ROI ───────────────────────────────────
+
+    def test_invariante_de_caja_con_materiales_y_excepcion(self, _mail):
+        self._regla(self.color)
+        self._con_materiales(frank_materials_source='cash')
+        self._con_materiales(frank_materials_source='transfer',
+                             payment_method_id=self.transferencia.id)
+        box = compute_cash_box()
+        self.assertEqual(box['cash_out'], Decimal('60000'))
+        self.assertEqual(box['transfer_out'], Decimal('60000'))
+        for fuente in ('cash', 'transfer'):
+            total = summarize_outflows(compute_outflows(source=fuente))['by_source'][fuente]
+            self.assertEqual(total, box[f'{fuente}_out'], fuente)
+
+    def test_ledger_de_frank_incluye_el_60(self, _mail):
+        self._regla(self.color)
+        antes = compute_frank_ledger()['earnings_total']
+        self._con_materiales(tip_amount=10000)
+        despues = compute_frank_ledger()['earnings_total']
+        self.assertEqual(despues - antes, Decimal('130000'))
+
+    def test_roi_cuenta_el_60_sin_duplicar_el_pago_diario(self, _mail):
+        """Color de $200.000 con $60.000 de materiales: al local le quedan $20.000."""
+        from apps.roi.services import get_month_financials
+
+        self._regla(self.color)
+        self._con_materiales(tip_amount=10000)
+        Expense.objects.create(description='Pago Diario: Franko', amount=Decimal('130000'),
+                               expense_type='barber_payment')
+        hoy = timezone.localdate()
+        datos = get_month_financials(hoy.year, hoy.month)
+        self.assertEqual(datos['total_commissions'], Decimal('120000'))
+        self.assertEqual(datos['total_operational_expenses'], Decimal('60000'))
+        self.assertEqual(datos['net_income'], Decimal('20000'))

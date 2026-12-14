@@ -63,7 +63,7 @@
         <div class="text-[0.65rem] tracking-widest uppercase text-smoke/45 font-semibold">Ganaste {% if is_today %}hoy{% else %}este día{% endif %}</div>
       </div>
       <div class="text-3xl font-bold text-white mt-2 tabular-nums">${{ barber_day.earned }}</div>
-      <div class="text-[0.7rem] text-smoke/55 mt-1">Comisión ${{ barber_day.commission }} ({{ barber_day.commission_pct }}%) + propinas ${{ barber_day.tips }}</div>
+      <div class="text-[0.7rem] text-smoke/55 mt-1">Comisión ${{ barber_day.commission }} ({{ barber_day.commission_label }}) + propinas ${{ barber_day.tips }}</div>
       {% if barber_day.delta_earned is not None %}
       <div class="mt-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.65rem] font-semibold {% if barber_day.delta_up %}bg-emerald-500/15 text-emerald-300{% elif barber_day.delta_earned == 0 %}bg-white/5 text-smoke/60{% else %}bg-red-500/15 text-red-300{% endif %}">
         {% if barber_day.delta_up %}+{% endif %}{{ barber_day.delta_earned }}% <span class="font-normal opacity-80">vs {{ barber_day.prev_label }}</span>

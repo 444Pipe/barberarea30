@@ -43,7 +43,7 @@
   <div class="flex items-start justify-between gap-3">
     <div class="min-w-0">
       <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Mis Estadísticas</h1>
-      <p class="text-xs text-smoke/40 mt-1 tracking-wider uppercase truncate" id="st-subtitle">Cargando…</p>
+      <p class="text-xs text-smoke/40 mt-1 tracking-wider uppercase break-words" id="st-subtitle">Cargando…</p>
     </div>
     <a href="/admin-panel/barbers/my-agenda/" class="hidden sm:inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-white/10 text-xs text-smoke/60 uppercase tracking-widest hover:text-gold hover:border-gold/30">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -230,7 +230,7 @@
     }
     const d = state.data;
     document.getElementById('st-subtitle').textContent = d
-      ? `${d.barber.name} · comisión ${Number(d.barber.commission_percentage).toLocaleString('es-CO')}%`
+      ? `${d.barber.name} · comisión ${d.barber.commission_label || (Number(d.barber.commission_percentage).toLocaleString('es-CO') + '%')}`
       : 'Cargando…';
     const picker = document.getElementById('st-barbers');
     if (d && d.can_pick_barber && d.barbers.length) {
@@ -326,7 +326,7 @@
           ${kpi('Servicios', t.services.toLocaleString('es-CO'), deltaBadge(d.previous.delta.services, cmp))}
           ${kpi('Por servicio', money(t.avg_earned), deltaBadge(d.previous.delta.avg_earned, cmp), null, 'ganas en promedio')}
           ${kpi('Propinas', money(t.tips), deltaBadge(d.previous.delta.tips, cmp))}
-          ${kpi('Comisión', money(t.commission), '', null, `tu ${Number(d.barber.commission_percentage).toLocaleString('es-CO')}%`)}`}
+          ${kpi('Comisión', money(t.commission), '', null, `tu ${esc(d.barber.commission_label || (Number(d.barber.commission_percentage).toLocaleString('es-CO') + '%'))}`)}`}
         </div>
       </div>`;
   }
@@ -571,7 +571,7 @@
       </summary>
       <ul class="mt-3 space-y-2 text-xs text-smoke/65 leading-relaxed list-disc pl-4">
         ${d.show_sold ? '<li><strong class="text-smoke/90">Vendiste</strong>: lo que pagaron los clientes por los servicios (sin propina, con descuentos aplicados). Solo lo ven socios y administradores.</li>' : ''}
-        <li><strong class="text-smoke/90">Ganaste</strong>: tu comisión (${Number(d.barber.commission_percentage).toLocaleString('es-CO')}%) más las propinas. Es lo que te corresponde.</li>
+        <li><strong class="text-smoke/90">Ganaste</strong>: tu comisión (${esc(d.barber.commission_label || (Number(d.barber.commission_percentage).toLocaleString('es-CO') + '%'))}) más las propinas. Es lo que te corresponde.</li>
         <li>Cada servicio cuenta <strong class="text-smoke/90">el día que lo hiciste</strong>, aunque se haya cobrado en caja después.</li>
         <li>Las ventas rechazadas no cuentan. Las "por aprobar" sí, y se marcan hasta que Caja las confirme.</li>
         <li>La comparación es contra el mismo tramo del periodo anterior (por ejemplo, del 1 al 8 de este mes contra el 1 al 8 del mes pasado).</li>
