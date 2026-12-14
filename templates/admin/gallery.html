@@ -7,6 +7,7 @@
     <div class="min-w-0">
       <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Galería</h1>
       <p class="text-xs text-smoke/40 mt-1 tracking-wider uppercase">Fotos de trabajos realizados</p>
+      <p class="text-xs text-smoke/60 mt-2">Estas fotos salen en el inicio (Nuestros trabajos) y en <a href="/gallery/" target="_blank" rel="noopener" class="text-gold hover:underline">/gallery/</a>.</p>
     </div>
     <button onclick="openUploadModal()" class="whitespace-nowrap px-5 py-2.5 rounded-md bg-gradient-to-r from-gold-dark to-gold text-jet text-xs tracking-widest uppercase font-bold hover:shadow-lg hover:shadow-gold/20 transition-all">
       + Subir Foto
@@ -64,10 +65,11 @@
       <svg class="w-7 h-7 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
     </div>
     <h3 class="text-white font-semibold text-sm mb-2">¿Eliminar esta foto?</h3>
-    <p class="text-smoke/50 text-xs mb-6">Esta acción no se puede deshacer.</p>
+    <p class="text-smoke/50 text-xs mb-6">Deja de salir en el inicio y en /gallery/. Esta acción no se puede deshacer.</p>
+    <p id="delete-gallery-error" role="alert" class="hidden text-red-400 text-xs text-left mb-4 -mt-2"></p>
     <div class="flex gap-2">
-      <button onclick="closeDeleteGalleryModal()" class="flex-1 py-2.5 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase">Cancelar</button>
-      <button onclick="deleteGalleryImage()" class="flex-1 py-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs tracking-wider uppercase font-bold transition-colors">Eliminar</button>
+      <button type="button" id="delete-gallery-cancel" onclick="closeDeleteGalleryModal()" class="flex-1 min-h-[44px] py-2.5 rounded-md bg-jet border border-white/10 text-smoke/60 text-xs tracking-wider uppercase">Cancelar</button>
+      <button type="button" id="delete-gallery-confirm" onclick="deleteGalleryImage()" class="flex-1 min-h-[44px] py-2.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs tracking-wider uppercase font-bold transition-colors disabled:opacity-60 disabled:cursor-wait">Eliminar</button>
     </div>
   </div>
 </div>
@@ -78,32 +80,55 @@ document.addEventListener('DOMContentLoaded', () => {
   loadBarbers();
 });
 
+function galleryMessage(text) {
+  document.getElementById('gallery-grid').innerHTML =
+    `<p class="text-smoke/30 text-sm col-span-full text-center py-12">${window.esc(text)}</p>`;
+}
+
 function loadGallery() {
   fetch('/api/admin/gallery/')
-    .then(r => r.json())
-    .then(images => {
-      const grid = document.getElementById('gallery-grid');
-      if (!images.length) {
-        grid.innerHTML = '<p class="text-smoke/30 text-sm col-span-full text-center py-12">No hay fotos en la galería. ¡Sube la primera!</p>';
-        return;
-      }
-      grid.innerHTML = images.map(img => `
-        <div class="relative group rounded-lg overflow-hidden bg-jet border border-white/5 aspect-square">
-          <img src="${img.image}" alt="${img.title || ''}" class="w-full h-full object-cover">
-          <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2">
-            ${img.title ? `<p class="text-white text-xs font-semibold text-center px-2">${img.title}</p>` : ''}
-            ${img.barber_name ? `<p class="text-gold text-[0.6rem] tracking-wider uppercase">${img.barber_name}</p>` : ''}
-            <button onclick="confirmDeleteImage(${img.id})" class="mt-2 px-3 py-1.5 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-[0.6rem] tracking-wider uppercase font-bold transition-colors">
-              Eliminar
-            </button>
-          </div>
-        </div>
-      `).join('');
+    .then(r => {
+      // Un barbero que entra por URL recibe 403: decirlo, no "no hay fotos".
+      if (r.status === 403) return galleryMessage('No tienes permiso para administrar la galería.');
+      if (!r.ok) return galleryMessage(`Error al cargar la galería (${r.status}). Recarga la página.`);
+      return r.json().then(renderGallery);
     })
-    .catch(() => {
-      document.getElementById('gallery-grid').innerHTML = '<p class="text-smoke/30 text-sm col-span-full text-center py-12">Error al cargar la galería</p>';
-    });
+    .catch(() => galleryMessage('Error al cargar la galería. Revisa tu conexión y recarga la página.'));
 }
+
+// Cada foto lleva su botón "Eliminar" siempre visible, debajo de la imagen:
+// antes vivía en una capa que solo aparecía con el cursor y en el celular no
+// se veía (spec 003). Nada de esta página depende de :hover.
+function renderGallery(images) {
+  if (!images.length) return galleryMessage('No hay fotos en la galería. ¡Sube la primera!');
+  const esc = window.esc;
+  document.getElementById('gallery-grid').innerHTML = images.map(img => {
+    const titulo = img.title
+      ? `<p class="text-white text-xs font-semibold truncate">${esc(img.title)}</p>`
+      : '<p class="text-smoke/30 text-xs truncate">Sin título</p>';
+    const barbero = img.barber_name
+      ? `<p class="text-gold text-[0.6rem] tracking-wider uppercase truncate">${esc(img.barber_name)}</p>`
+      : '';
+    const etiqueta = img.title ? `Eliminar la foto ${img.title}` : 'Eliminar esta foto';
+    return `
+      <figure class="flex flex-col rounded-lg overflow-hidden bg-jet border border-white/5">
+        <img src="${esc(img.image)}" alt="${esc(img.title || 'Foto de la galería')}" loading="lazy" class="w-full aspect-square object-cover bg-jet-lighter">
+        <figcaption class="flex-1 flex flex-wrap content-between items-center gap-2 p-2">
+          <div class="min-w-0 flex-[999_1_6rem]">${titulo}${barbero}</div>
+          <button type="button" data-act="eliminar-foto" data-id="${Number(img.id)}" aria-label="${esc(etiqueta)}"
+            class="flex-[1_0_auto] inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-md bg-red-600/80 hover:bg-red-600 text-white text-[0.6rem] tracking-wider uppercase font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            Eliminar
+          </button>
+        </figcaption>
+      </figure>`;
+  }).join('');
+}
+
+document.getElementById('gallery-grid').addEventListener('click', e => {
+  const btn = e.target.closest('[data-act="eliminar-foto"]');
+  if (btn) confirmDeleteImage(Number(btn.dataset.id));
+});
 
 function loadBarbers() {
   fetch('/api/admin/barbers/')
@@ -190,7 +215,7 @@ document.getElementById('upload-form').addEventListener('submit', function(e) {
     let msg = 'No se pudo subir la foto. Intenta de nuevo.';
     try {
       const data = await r.json();
-      const detail = data.detail || (data.image && data.image[0]) || (data.non_field_errors && data.non_field_errors[0]);
+      const detail = data.error || data.detail || (data.image && data.image[0]) || (data.non_field_errors && data.non_field_errors[0]);
       if (detail) msg = detail;
     } catch (_) {}
     showUploadFeedback(msg, true);
@@ -203,23 +228,74 @@ document.getElementById('upload-form').addEventListener('submit', function(e) {
 });
 
 let deleteImageId = null;
+let deletingImage = false;
 
 function confirmDeleteImage(id) {
   deleteImageId = id;
+  hideDeleteGalleryError();
   document.getElementById('delete-gallery-modal').classList.remove('hidden');
+  document.getElementById('delete-gallery-cancel').focus();
 }
 
 function closeDeleteGalleryModal() {
+  deleteImageId = null;
   document.getElementById('delete-gallery-modal').classList.add('hidden');
 }
 
+function showDeleteGalleryError(message) {
+  const el = document.getElementById('delete-gallery-error');
+  el.textContent = message;
+  el.classList.remove('hidden');
+}
+
+function hideDeleteGalleryError() {
+  const el = document.getElementById('delete-gallery-error');
+  el.textContent = '';
+  el.classList.add('hidden');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.getElementById('delete-gallery-modal').classList.contains('hidden')) {
+    closeDeleteGalleryModal();
+  }
+});
+
+// Antes, si el borrado fallaba (sesión vencida, token viejo, sin red) la
+// ventana se quedaba abierta sin decir nada y parecía que "no deja".
 function deleteGalleryImage() {
-  if (!deleteImageId) return;
+  if (!deleteImageId || deletingImage) return;
+  const btn = document.getElementById('delete-gallery-confirm');
+  deletingImage = true;
+  btn.disabled = true;
+  btn.textContent = 'Eliminando…';
+  hideDeleteGalleryError();
+
   fetch(`/api/admin/gallery/${deleteImageId}/`, {
     method: 'DELETE',
     headers: { 'X-CSRFToken': getCSRF() },
-  }).then(r => {
-    if (r.ok) { closeDeleteGalleryModal(); loadGallery(); }
+  }).then(async r => {
+    if (r.ok) {
+      closeDeleteGalleryModal();
+      loadGallery();
+      window.showToast('Foto eliminada: ya no sale en el inicio ni en la galería.', 'success');
+      return;
+    }
+    let msg;
+    if (r.status === 403) msg = 'No tienes permiso o tu sesión venció. Vuelve a iniciar sesión.';
+    else if (r.status === 404) msg = 'Esa foto ya no existe. Recarga la página.';
+    else msg = `Error del servidor (${r.status}). Intenta de nuevo.`;
+    try {
+      const data = await r.json();
+      if (data && data.detail) msg += ` (${data.detail})`;
+    } catch (_) {}
+    showDeleteGalleryError('No se pudo eliminar la foto: ' + msg);
+    if (r.status === 404) loadGallery();
+  }).catch(() => {
+    showDeleteGalleryError('No se pudo eliminar la foto: sin conexión. Revisa tu internet e intenta de nuevo.');
+  }).finally(() => {
+    deletingImage = false;
+    btn.disabled = false;
+    btn.textContent = 'Eliminar';
   });
 }
 

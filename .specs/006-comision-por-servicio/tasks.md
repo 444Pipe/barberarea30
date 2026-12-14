@@ -17,7 +17,7 @@ Reglas para quien implemente:
   - Verificación: `test_fix_frank_history_retirado`. `grep -rn fix-frank-history templates static` no encuentra nada (hoy tampoco).
   - **Hecho** (11-dic-2026, rama `fix/fix-frank-history`): se retiraron los tres (la base de P-A2). Pruebas: `FixFrankHistoryRetiradoTests.test_la_url_ya_no_existe_y_no_toca_las_comisiones` y `test_el_comando_ya_no_existe` (`apps/cashflow/tests.py`). La línea del comando ya salió de `CLAUDE.md`.
 - [x] **0.2** Confirmar con Juan la propuesta de P-4 (otro barbero en Color o Keratina → su % de perfil). No bloquea.
-  - **Propuesta base aplicada, falta confirmación de Juan.** Prueba: `test_otro_barbero_no_cambia`.
+  - **Confirmada por Juan (11-dic-2026):** "con el 50 o con el correspondiente puesto por el administrador", es decir, el % de su perfil. Prueba: `test_otro_barbero_no_cambia`.
 
 ## Fase 1 · Modelos y autocuración
 
@@ -91,8 +91,8 @@ Reglas para quien implemente:
 - [x] **6.1** `CLAUDE.md`: sección corta "Comisión por servicio" (dónde se configura, que va sobre el total, que se congela en el cobro, que el detector la ignora). Además, quitar `fix_frank_history` de la lista de comandos si se retiró.
   - **Hecho:** sección "Comisión por servicio". `fix_frank_history` ya había salido con la fase 0.
 - [x] **6.2** En `.specs/001-proyecto/pendientes.md`, marcar P-A2 como resuelto por 006 (lo hace quien implemente, al cerrar). Hecho junto con la fase 0.
-- [ ] **6.3** *(Opcional, preguntar a Juan.)* Que solo los socios puedan cambiar el % base del perfil (`BarberAdminSerializer` ignora `commission_percentage` si no escribe un socio).
-  - **No se hizo:** falta la respuesta de Juan. Mientras tanto, todo cambio del % del perfil queda en la bitácora (4.2).
+- [x] **6.3** *(Opcional, preguntar a Juan.)* Que solo los socios puedan cambiar el % base del perfil (`BarberAdminSerializer` ignora `commission_percentage` si no escribe un socio).
+  - **Hecho (Juan, 11-dic-2026: "si los socios").** `BarberAdminSerializer.validate` descarta `commission_percentage` cuando escribe otro rol: la ficha se guarda igual y el % no cambia (el modal siempre manda el campo). En el modal de Barberos, para quien no es socio el campo queda de solo lectura con "Solo los socios la cambian.". Prueba: `ReglasDeComisionTests.test_solo_los_socios_cambian_el_porcentaje_del_perfil`.
 - [x] **6.4** `python manage.py test apps` completo, en verde.
   - **Hecho:** `Ran 141 tests … OK` (120 de base + 21 nuevas).
 

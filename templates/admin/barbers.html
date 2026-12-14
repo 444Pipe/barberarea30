@@ -60,7 +60,13 @@
         </div>
         <div id="commission-field">
           <label class="admin-label">Comisión (%)</label>
+          {% if user_role == 'superadmin' %}
           <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input" placeholder="40" value="40">
+          {% else %}
+          {# Solo los socios cambian el % base (spec 006, tarea 6.3). #}
+          <input type="number" name="commission_percentage" min="0" max="100" step="1" class="admin-input opacity-60 cursor-not-allowed" placeholder="40" value="40" readonly aria-readonly="true" aria-describedby="commission-solo-socios">
+          <p id="commission-solo-socios" class="mt-1 text-[0.6rem] text-smoke/40">Solo los socios la cambian.</p>
+          {% endif %}
         </div>
       </div>
 
