@@ -32,14 +32,15 @@ python manage.py createsuperuser
 python manage.py collectstatic --noinput
 
 # Custom management commands
-python manage.py createsoporte                 # ensures the "soporte_tecnico" superuser
+python manage.py createsoporte                 # ensures the "soporte" superuser (password from SOPORTE_PASSWORD)
 python manage.py seed_services                 # syncs the 11 official services (apps/services/catalog.py; never overwrites prices)
 python manage.py send_post_sale_surveys        # apps/bookings — manual trigger of the survey job
 python manage.py reset_roi                     # apps/roi — wipe ROI snapshots
 python manage.py audit_cash_box                # apps/cashflow — audita el cuadre de caja (solo lectura)
 python manage.py convert_expense_to_advance --expense-id N --barber-id N --apply
 python manage.py find_bookings_in_blocks [--barber frank]   # apps/bookings — citas activas dentro de bloqueos (solo lectura)
-python manage.py merge_user_accounts --keep A --remove B [--apply]  # apps/users — une dos cuentas sin perder historial
+python manage.py merge_user_accounts --keep A --remove B [--apply]  # apps/users — une dos cuentas sin perder historial (nunca la de un independiente)
+python manage.py crear_perfil_independiente --username cristian.barber --nombre-publico "cristian.barber" --misma-persona-que cristian.admin [--mover-portafolio]  # apps/independientes — lo corre soporte una vez
 
 # Full idempotent seed run on every Railway boot (see Procfile)
 python seed.py
@@ -242,6 +243,18 @@ Reglas globales en [admin.css](static/css/admin.css) (bloque "Estructura respons
 - **Modales**: centrado seguro global (si el modal es más alto que la pantalla arranca arriba y el fondo se desplaza). Sirve para los dos estilos que hay (`fixed inset-0 flex items-center` y velo `absolute inset-0` + panel `absolute top-1/2 -translate-y-1/2`); un modal nuevo con cualquiera de los dos queda cubierto.
 - **Tablas en celular**: `.rtable` (cada `<td data-label="…">`, título con `.rtable-title`) convierte filas en tarjetas bajo 768 px (Clientes). Reservas tiene su propia disposición en tarjetas (`.bk-*` en `bookings.html`) y su menú "Acciones" va fijo a la pantalla (antes se cortaba dentro de la tabla).
 - En pantallas táctiles los campos van a 16 px (si no, el iPhone hace zoom al escribir). El menú lateral se cierra con Esc, al tocar fuera o al pasar a escritorio. La barra superior en escritorio solo existe para socios (campana).
+
+### Perfil independiente (dic-2026, spec 005)
+
+Cristian atiende también como **barbero independiente**: su propia cuenta (`cristian.barber`, rol `barber`), su agenda y su plata, que el local **no ve**. App [apps/independientes](apps/independientes/). La cuenta la crea soporte una sola vez con `crear_perfil_independiente`; el seed nunca la toca ni la crea.
+
+- **Dos `Barber`, una silla.** El independiente es otro `Barber` con `es_independiente=True` y `misma_persona` → el `Barber` del local de la misma persona (CristianLocal, que queda `is_available=False`). La disponibilidad pública y los cruces miran **las dos** agendas como una sola (`_slot_problem`, `Barber.silla_ids`): no se le puede reservar a la vez en las dos. "El primero libre" nunca asigna al independiente. Nadie puede volver a poner disponible a CristianLocal desde el panel; solo soporte (`/django-admin/` o consola).
+- **Un solo lugar decide quién ve qué:** [apps/independientes/acceso.py](apps/independientes/acceso.py). Lo privado (citas, clientes, cobros, gastos) lo ven **solo el dueño y soporte**. Soporte = `settings.SOPORTE_USERNAMES` (hoy solo `soporte`, cuenta compartida de Juan y Felipe); no depende del rol ni de `is_superuser`. Los socios, aunque sean superadmin y superusuarios de Django, son "el local". En el panel se filtra con `Barber.objects.locales()`, `Booking.objects.del_local()`, `citas_visibles()` y `barberos_visibles()`: **toda consulta nueva del panel o del API sobre barberos o citas tiene que pasar por ahí**, o el independiente aparece en pantallas del local. La API responde 404 para lo suyo.
+- **`/django-admin/` filtrado modelo por modelo** (los socios siguen siendo superusuarios): `UsuarioAdmin` no lista ni deja tocar las cuentas de soporte ni las del independiente y rechaza los nombres de soporte; `Barber` y `Booking` excluyen al independiente; los modelos de `apps/independientes` solo los ve soporte, en solo lectura.
+- **Su plata nunca toca `apps/cashflow` ni el ROI.** Cobra en "Mi caja" (`CobroIndependiente`), registra gastos en "Mis gastos" (`GastoIndependiente`) y todo cambio queda en `EventoIndependiente`. La caja del local se niega a cobrar sus citas por cualquier camino (`process_checkout` incluido). Su cobro usa el **precio vigente** del servicio (la caja del local usa `booking.price`); si difieren, la pantalla muestra "Reservó a $X; precio actual $Y". No hay comisión ni pago al local.
+- **Mis cortes** (Juan, 13-dic-2026; reemplaza "Resumen"): lo cobrado por Hoy, Semana (desde el lunes), Mes, Año o entre dos fechas, con cada corte (día y hora), totales y exportar CSV. Todo sale de `services.resumen()` y del listado de cobros. **Sin ROI**: no registra inversiones; el ROI del local sigue siendo de los socios y él no lo ve desde esta cuenta.
+- Menú propio: Mi agenda, Mi horario, Mi caja, Mis gastos, Mis cortes. Insignia "Independiente".
+- Pruebas: `FugasIndependienteTests` (busca marcadores privados en todas las pantallas, el API, los correos y **todo** `/django-admin/` como cada cuenta del local: si registras un modelo nuevo con citas o clientes, esta prueba lo detecta), `AccesoIndependienteTests`, `ContabilidadIndependienteTests`, `DjangoAdminIndependienteTests`, `MismaSillaTests`, `IndependienteNoTocaCajaTests`, `IndependienteNoTocaROITests`, `PerfilIndependienteTests`.
 
 ### Sale / Commission auto-calculation
 

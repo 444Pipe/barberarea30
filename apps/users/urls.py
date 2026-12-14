@@ -36,6 +36,7 @@ urlpatterns = [
     # Perfil independiente (spec 005)
     path('independiente/caja/', views.admin_indep_caja_view, name='admin_indep_caja'),
     path('independiente/gastos/', views.admin_indep_gastos_view, name='admin_indep_gastos'),
+    path('independiente/cortes/', views.admin_indep_cortes_view, name='admin_indep_cortes'),
     path('independiente/resumen/', views.admin_indep_resumen_view, name='admin_indep_resumen'),
     path('soporte/independientes/', views.admin_soporte_independientes_view, name='admin_soporte_independientes'),
 ]

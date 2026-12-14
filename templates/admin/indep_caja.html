@@ -141,7 +141,9 @@
 <script>
 (function () {
   'use strict';
-  const I = window.A30Indep, esc = window.esc;
+  // window.esc se define al final de base_admin.html, después de este script:
+  // se busca al usarlo, no al cargar (antes quedaba undefined y nada se pintaba).
+  const I = window.A30Indep, esc = s => window.esc(s);
   const $ = id => document.getElementById(id);
   const mCobro = $('ic-modal-cobro'), mWalk = $('ic-modal-walkin'), mAnular = $('ic-modal-anular');
   [mCobro, mWalk, mAnular].forEach(I.prepararModal);

@@ -73,6 +73,7 @@ def _anotar_consulta(request, barber, que):
 def _cobro_json(c):
     return {
         'id': c.id, 'fecha': c.fecha.isoformat(), 'cita_id': c.booking_id,
+        'hora': c.booking.time.strftime('%H:%M') if c.booking_id and c.booking.time else '',
         'cliente': c.cliente_nombre, 'servicio': c.servicio_nombre,
         'precio': _pesos(c.precio), 'precio_reserva': _pesos(c.precio_reserva),
         'descuento': _pesos(c.descuento), 'propina': _pesos(c.propina), 'total': _pesos(c.total),
@@ -157,7 +158,8 @@ def cobros_view(request):
     except _ErrorDeRango as e:
         return _error(str(e))
     _anotar_consulta(request, barber, 'cobros')
-    qs = CobroIndependiente.objects.filter(barber=barber, fecha__gte=desde, fecha__lte=hasta)
+    qs = (CobroIndependiente.objects.filter(barber=barber, fecha__gte=desde, fecha__lte=hasta)
+          .select_related('booking'))
     return Response({'desde': desde.isoformat(), 'hasta': hasta.isoformat(),
                      'cobros': [_cobro_json(c) for c in qs.order_by('-fecha', '-creado_en')]})
 

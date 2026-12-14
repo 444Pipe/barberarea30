@@ -276,10 +276,10 @@ def admin_barber_agenda_view(request):
 @staff_required
 def admin_barber_stats_view(request):
     """Mis Estadísticas — cuánto vende y cuánto gana el barbero (o el que elija un admin)."""
-    # Spec 005: sale de las comisiones del local; el independiente tiene su Resumen.
+    # Spec 005: sale de las comisiones del local; el independiente tiene "Mis cortes".
     from apps.independientes.acceso import perfil_independiente
     if perfil_independiente(request.user) is not None:
-        return redirect('admin_indep_resumen')
+        return redirect('admin_indep_cortes')
     context = {
         'user_role': getattr(request.user, 'profile', None) and request.user.profile.role,
         'user_name': request.user.get_full_name() or request.user.username,
@@ -895,8 +895,17 @@ def admin_indep_gastos_view(request):
 
 
 @independiente_required
+def admin_indep_cortes_view(request):
+    """Mis cortes: lo cobrado por día, semana, mes, año o entre dos fechas
+    (Juan, 13-dic-2026; reemplaza "Resumen"). Sin ROI: el independiente no
+    registra inversiones y el ROI del local no es suyo."""
+    return render(request, 'admin/indep_cortes.html', _contexto_independiente(request, 'indep_cortes'))
+
+
+@independiente_required
 def admin_indep_resumen_view(request):
-    return render(request, 'admin/indep_resumen.html', _contexto_independiente(request, 'indep_resumen'))
+    """La dirección vieja de "Resumen" lleva a Mis cortes."""
+    return redirect('admin_indep_cortes')
 
 
 # ── Soporte: perfiles independientes (spec 005, T6.5) ─────────────────────

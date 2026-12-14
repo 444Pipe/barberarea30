@@ -1,0 +1,249 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Mis cortes{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* Mis cortes (spec 005, Juan 13-dic-2026): lo que ha hecho el perfil
+     independiente por día, semana, mes, año o entre dos fechas. */
+  .mc-periodos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; }
+  @media (max-width: 639px) { .mc-periodos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .mc-periodo { min-height: 44px; padding: 0 0.5rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.1); background: #111; color: rgba(245,245,245,0.7); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; transition: background .15s, color .15s, border-color .15s; }
+  .mc-periodo:hover { border-color: rgba(212,175,55,0.45); color: #fff; }
+  .mc-periodo[aria-pressed="true"] { background: #D4AF37; border-color: #D4AF37; color: #0a0a0a; }
+  .mc-periodo:focus-visible, .mc-btn:focus-visible { outline: 2px solid rgba(212,175,55,0.7); outline-offset: 2px; }
+  .mc-rango { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 0.5rem; align-items: end; }
+  @media (max-width: 767px) { .mc-rango { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mc-rango .mc-agrupar, .mc-rango .mc-btn { grid-column: 1 / -1; } }
+  .mc-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  .mc-btn { min-height: 44px; padding: 0 1.1rem; border-radius: 0.5rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; display: inline-flex; align-items: center; justify-content: center; }
+  .mc-btn-gold { background: #D4AF37; color: #0a0a0a; }
+  .mc-btn-gold:hover { background: #f3d97f; }
+  .mc-btn-ghost { border: 1px solid rgba(212,175,55,0.4); color: #D4AF37; }
+  .mc-btn-ghost:hover { background: rgba(212,175,55,0.1); }
+  .mc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (max-width: 1023px) { .mc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .mc-kpi { background: #111; border: 1px solid rgba(255,255,255,0.05); border-radius: 0.75rem; padding: 0.9rem 1rem; min-width: 0; }
+  .mc-kpi b { display: block; font-size: 1.2rem; color: #fff; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .mc-kpi span { font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(245,245,245,0.45); }
+  .mc-kpi.is-main b { color: #D4AF37; font-size: 1.5rem; }
+  .mc-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  @media (max-width: 639px) { .mc-dos { grid-template-columns: minmax(0, 1fr); } }
+  .mc-linea { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; font-size: 0.8rem; }
+  .mc-linea + .mc-linea { border-top: 1px solid rgba(255,255,255,0.05); }
+</style>
+{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-serif font-bold text-white tracking-wider">Mis cortes</h1>
+    <p class="text-xs text-smoke/45 mt-1 tracking-wider">Todo lo que has cobrado en «Mi caja» (sin lo anulado). Nada de esto entra a la contabilidad del local.</p>
+  </div>
+
+  <div class="bg-jet-card border border-white/5 rounded-xl p-4 space-y-4">
+    <div class="mc-periodos" role="group" aria-label="Periodo">
+      <button type="button" class="mc-periodo" data-periodo="hoy" aria-pressed="false">Hoy</button>
+      <button type="button" class="mc-periodo" data-periodo="semana" aria-pressed="false">Semana</button>
+      <button type="button" class="mc-periodo" data-periodo="mes" aria-pressed="false">Mes</button>
+      <button type="button" class="mc-periodo" data-periodo="anio" aria-pressed="false">Año</button>
+      <button type="button" class="mc-periodo" data-periodo="rango" aria-pressed="false">Entre fechas</button>
+    </div>
+    <div id="mc-rango" class="mc-rango hidden">
+      <label class="block"><span class="admin-label">Desde</span><input id="mc-desde" type="date" class="admin-input"></label>
+      <label class="block"><span class="admin-label">Hasta</span><input id="mc-hasta" type="date" class="admin-input"></label>
+      <label class="block mc-agrupar"><span class="admin-label">Ver por</span>
+        <select id="mc-agrupar" class="admin-input"><option value="dia">Día</option><option value="mes">Mes</option></select></label>
+      <button type="button" id="mc-ver" class="mc-btn mc-btn-ghost">Ver</button>
+    </div>
+    <div class="mc-barra">
+      <p id="mc-titulo" class="text-sm text-white font-semibold tracking-wide" aria-live="polite">—</p>
+      <a id="mc-csv" href="#" class="mc-btn mc-btn-gold" download>Exportar CSV</a>
+    </div>
+  </div>
+
+  <div class="mc-kpis" aria-live="polite">
+    <div class="mc-kpi is-main"><span>Cortes</span><b id="mc-cortes">—</b></div>
+    <div class="mc-kpi is-main"><span>Ingresos</span><b id="mc-ingresos">—</b></div>
+    <div class="mc-kpi"><span>Gastos</span><b id="mc-gastos">—</b></div>
+    <div class="mc-kpi"><span>Neto</span><b id="mc-neto">—</b></div>
+    <div class="mc-kpi"><span>Bruto (precio)</span><b id="mc-bruto">—</b></div>
+    <div class="mc-kpi"><span>Descuentos</span><b id="mc-descuentos">—</b></div>
+    <div class="mc-kpi"><span>Propinas</span><b id="mc-propinas">—</b></div>
+    <div class="mc-kpi"><span>Efectivo en mano</span><b id="mc-efectivo">—</b></div>
+  </div>
+
+  <div class="rtable-card bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <h2 class="text-sm font-semibold text-white tracking-wider px-4 pt-4">Cortes del periodo</h2>
+    <div class="rtable-wrap overflow-x-auto">
+      <table class="rtable min-w-full text-xs">
+        <thead>
+          <tr class="text-left text-smoke/40 uppercase tracking-widest text-[0.6rem] border-b border-white/5">
+            <th class="px-4 py-3">Cliente</th><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Servicio</th>
+            <th class="px-4 py-3">Método</th><th class="px-4 py-3 text-right">Descuento</th>
+            <th class="px-4 py-3 text-right">Propina</th><th class="px-4 py-3 text-right">Total</th>
+          </tr>
+        </thead>
+        <tbody id="mc-lista"><tr><td class="px-4 py-6 text-smoke/40" colspan="7">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="rtable-card bg-jet-card border border-white/5 rounded-xl overflow-hidden">
+    <h2 id="mc-por-titulo" class="text-sm font-semibold text-white tracking-wider px-4 pt-4">Por día</h2>
+    <div class="rtable-wrap overflow-x-auto">
+      <table class="rtable min-w-full text-xs">
+        <thead>
+          <tr class="text-left text-smoke/40 uppercase tracking-widest text-[0.6rem] border-b border-white/5">
+            <th class="px-4 py-3">Periodo</th><th class="px-4 py-3 text-right">Cortes</th>
+            <th class="px-4 py-3 text-right">Ingresos</th><th class="px-4 py-3 text-right">Descuentos</th>
+            <th class="px-4 py-3 text-right">Propinas</th><th class="px-4 py-3 text-right">Gastos</th>
+            <th class="px-4 py-3 text-right">Neto</th>
+          </tr>
+        </thead>
+        <tbody id="mc-filas"><tr><td class="px-4 py-6 text-smoke/40" colspan="7">Cargando…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="mc-dos">
+    <div class="bg-jet-card border border-white/5 rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white tracking-wider mb-2">Ingresos por método</h2>
+      <div id="mc-metodos"></div>
+    </div>
+    <div class="bg-jet-card border border-white/5 rounded-xl p-4">
+      <h2 class="text-sm font-semibold text-white tracking-wider mb-2">Gastos por categoría</h2>
+      <div id="mc-categorias"></div>
+    </div>
+  </div>
+</div>
+
+{% include "admin/_independiente_js.html" %}
+<script>
+(function () {
+  'use strict';
+  // window.esc se define al final de base_admin.html, después de este script:
+  // se busca al usarlo, no al cargar (antes quedaba undefined y nada se pintaba).
+  const I = window.A30Indep, esc = s => window.esc(s);
+  const $ = id => document.getElementById(id);
+  const METODOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', otro: 'Otro' };
+  const CATEGORIAS = { productos: 'Productos', herramientas: 'Herramientas', otros: 'Otros' };
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const NOMBRES = { hoy: 'Hoy', semana: 'Esta semana', mes: 'Este mes', anio: 'Este año' };
+
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const deISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+
+  // Rango de cada botón, siempre hasta hoy. La semana empieza el lunes.
+  function rangoDe(periodo) {
+    const hoy = deISO(I.hoyISO());
+    const desde = new Date(hoy);
+    if (periodo === 'semana') desde.setDate(hoy.getDate() - ((hoy.getDay() + 6) % 7));
+    else if (periodo === 'mes') desde.setDate(1);
+    else if (periodo === 'anio') { desde.setMonth(0); desde.setDate(1); }
+    return { desde: iso(desde), hasta: iso(hoy), agrupar: periodo === 'anio' ? 'mes' : 'dia' };
+  }
+
+  let actual = 'hoy';
+  let pedido = 0;
+
+  function marcar(periodo) {
+    actual = periodo;
+    document.querySelectorAll('.mc-periodo').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.periodo === periodo)));
+    $('mc-rango').classList.toggle('hidden', periodo !== 'rango');
+  }
+
+  function rangoActual() {
+    if (actual !== 'rango') return rangoDe(actual);
+    let desde = $('mc-desde').value || I.inicioMesISO(), hasta = $('mc-hasta').value || I.hoyISO();
+    if (desde > hasta) [desde, hasta] = [hasta, desde];
+    return { desde, hasta, agrupar: $('mc-agrupar').value };
+  }
+
+  function titulo(r) {
+    const texto = r.desde === r.hasta ? I.fecha(r.desde) : `Del ${I.fecha(r.desde)} al ${I.fecha(r.hasta)}`;
+    return actual === 'rango' ? texto : `${NOMBRES[actual]} · ${texto}`;
+  }
+  function lineas(obj, nombres) {
+    return Object.keys(obj).map(k => `<div class="mc-linea"><span class="text-smoke/70">${esc(nombres[k] || k)}</span><b class="text-white tabular-nums">${I.money(obj[k])}</b></div>`).join('');
+  }
+  function periodo(p) {
+    if (p.length === 7) { const [y, m] = p.split('-').map(Number); return `${MESES[m - 1]} ${y}`; }
+    return I.fecha(p);
+  }
+  function vacio(id, texto) { $(id).innerHTML = `<tr><td class="px-4 py-6 text-smoke/40" colspan="7">${esc(texto)}</td></tr>`; }
+
+  async function cargar() {
+    const r = rangoActual();
+    const q = `desde=${r.desde}&hasta=${r.hasta}`;
+    const mio = ++pedido;   // si se toca otro botón antes de que llegue, se ignora esta respuesta
+    $('mc-titulo').textContent = titulo(r);
+    $('mc-csv').href = `/api/admin/independiente/exportar.csv?${q}`;
+    $('mc-por-titulo').textContent = r.agrupar === 'mes' ? 'Por mes' : 'Por día';
+    try {
+      const [res, cob] = await Promise.all([I.api(`resumen/?${q}&agrupar=${r.agrupar}`), I.api(`cobros/?${q}`)]);
+      if (mio !== pedido) return;
+      const t = res.totales;
+      $('mc-cortes').textContent = t.servicios;
+      $('mc-ingresos').textContent = I.money(t.ingresos);
+      $('mc-gastos').textContent = I.money(t.gastos);
+      $('mc-neto').textContent = I.money(t.neto);
+      $('mc-bruto').textContent = I.money(t.bruto);
+      $('mc-descuentos').textContent = I.money(t.descuentos);
+      $('mc-propinas').textContent = I.money(t.propinas);
+      $('mc-efectivo').textContent = I.money(res.efectivo_en_mano);
+      $('mc-metodos').innerHTML = lineas(res.por_metodo, METODOS);
+      $('mc-categorias').innerHTML = lineas(res.gastos_por_categoria, CATEGORIAS);
+
+      const cortes = cob.cobros.filter(c => !c.anulado);
+      if (cortes.length) {
+        $('mc-lista').innerHTML = cortes.map(c => `
+          <tr class="border-b border-white/5">
+            <td class="rtable-title px-4 py-3 text-white font-medium">${esc(c.cliente || 'Sin nombre')}</td>
+            <td data-label="Fecha" class="px-4 py-3 whitespace-nowrap">${esc(I.fecha(c.fecha))}${c.hora ? ' · ' + esc(c.hora) : ''}</td>
+            <td data-label="Servicio" class="px-4 py-3">${esc(c.servicio || '—')}</td>
+            <td data-label="Método" class="px-4 py-3">${esc(c.metodo_display || c.metodo)}</td>
+            <td data-label="Descuento" class="px-4 py-3 text-right tabular-nums">${I.money(c.descuento)}</td>
+            <td data-label="Propina" class="px-4 py-3 text-right tabular-nums">${I.money(c.propina)}</td>
+            <td data-label="Total" class="px-4 py-3 text-right tabular-nums text-gold">${I.money(c.total)}</td>
+          </tr>`).join('');
+      } else vacio('mc-lista', 'No hay cortes en este periodo.');
+
+      if (res.filas.length) {
+        $('mc-filas').innerHTML = res.filas.map(f => `
+          <tr class="border-b border-white/5">
+            <td class="rtable-title px-4 py-3 text-white font-medium">${esc(periodo(f.periodo))}</td>
+            <td data-label="Cortes" class="px-4 py-3 text-right tabular-nums">${f.servicios}</td>
+            <td data-label="Ingresos" class="px-4 py-3 text-right tabular-nums">${I.money(f.ingresos)}</td>
+            <td data-label="Descuentos" class="px-4 py-3 text-right tabular-nums">${I.money(f.descuentos)}</td>
+            <td data-label="Propinas" class="px-4 py-3 text-right tabular-nums">${I.money(f.propinas)}</td>
+            <td data-label="Gastos" class="px-4 py-3 text-right tabular-nums">${I.money(f.gastos)}</td>
+            <td data-label="Neto" class="px-4 py-3 text-right tabular-nums text-gold">${I.money(f.neto)}</td>
+          </tr>`).join('');
+      } else vacio('mc-filas', 'Sin movimientos en este periodo.');
+    } catch (e) {
+      if (mio !== pedido) return;
+      vacio('mc-lista', 'No se pudieron cargar tus cortes. Intenta de nuevo.');
+      vacio('mc-filas', '—');
+      I.toastError(e);
+    }
+  }
+
+  document.querySelectorAll('.mc-periodo').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.periodo === 'rango' && actual !== 'rango') {
+      const r = rangoDe(actual);   // arranca con las fechas del botón que estaba
+      $('mc-desde').value = r.desde; $('mc-hasta').value = r.hasta; $('mc-agrupar').value = r.agrupar;
+    }
+    marcar(b.dataset.periodo);
+    if (location.hash !== '#' + b.dataset.periodo) history.replaceState(null, '', '#' + b.dataset.periodo);
+    cargar();
+  }));
+  $('mc-ver').addEventListener('click', cargar);
+  $('mc-agrupar').addEventListener('change', cargar);
+
+  const inicial = (location.hash || '').slice(1);
+  marcar(['hoy', 'semana', 'mes', 'anio', 'rango'].includes(inicial) ? inicial : 'hoy');
+  if (actual === 'rango') { $('mc-desde').value = I.inicioMesISO(); $('mc-hasta').value = I.hoyISO(); }
+  cargar();
+})();
+</script>
+{% endblock %}
