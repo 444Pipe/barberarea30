@@ -264,8 +264,17 @@ class BarberAdminListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         # Spec 005 (CA-24): el modal del local no lista al independiente.
-        from apps.independientes.acceso import barberos_visibles
-        return barberos_visibles(self.request.user, super().get_queryset())
+        from apps.independientes.acceso import barberos_visibles, es_soporte
+        qs = barberos_visibles(self.request.user, super().get_queryset())
+        # Soporte sí ve al independiente: la ficha vieja del local enlazada a
+        # él (oculta, con todo su historial) no se repite en la lista, así
+        # sale un solo Cristian (Juan, 15-dic-2026). No se borra nada: el
+        # detalle por id sigue abriendo y, si el local vuelve a estar
+        # disponible (deshacer el perfil), reaparece. Los socios no ven al
+        # independiente y siguen viendo la ficha del local.
+        if es_soporte(self.request.user):
+            qs = qs.exclude(misma_persona_de__isnull=False, is_available=False)
+        return qs
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

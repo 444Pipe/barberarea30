@@ -78,6 +78,31 @@ class AccesoIndependienteTests(EscenarioIndependiente, TestCase):
         self.assertIn(self.indep, barberos_visibles(self.soporte))
         self.assertIn(self.indep, barberos_visibles(self.indep_user))
 
+    def test_barberos_de_soporte_un_solo_cristian(self):
+        # Juan, 15-dic-2026: en Barberos soporte veía dos "Cristian" (la ficha
+        # vieja del local, inactiva, y el perfil independiente).
+        def ids(user):
+            self.client.force_login(user)
+            r = self.client.get('/api/admin/barbers/')
+            self.assertEqual(r.status_code, 200)
+            return {b['id'] for b in r.json()}
+
+        soporte = ids(self.soporte)
+        self.assertIn(self.indep.id, soporte)
+        self.assertNotIn(self.cristian_local.id, soporte)
+        # No se borra ni se esconde del todo: el detalle por id sigue abriendo.
+        self.assertEqual(self.client.get(f'/api/admin/barbers/{self.cristian_local.id}/').status_code, 200)
+        self.assertTrue(Barber.objects.filter(pk=self.cristian_local.pk).exists())
+
+        # Los socios no ven al independiente: siguen viendo la ficha del local.
+        camilo = ids(self.camilo)
+        self.assertIn(self.cristian_local.id, camilo)
+        self.assertNotIn(self.indep.id, camilo)
+
+        # Si se deshace el perfil (el local vuelve a estar disponible), reaparece.
+        Barber.objects.filter(pk=self.cristian_local.pk).update(is_available=True)
+        self.assertIn(self.cristian_local.id, ids(self.soporte))
+
     # ── API /api/admin/independiente/ (T4.3) ──────────────────────
     URLS_GET = ('servicios/', 'citas-por-cobrar/', 'cobros/', 'gastos/', 'resumen/',
                 'exportar.csv', 'bitacora/')
