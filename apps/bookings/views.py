@@ -167,8 +167,28 @@ def _create_booking(request, data, *, is_walk_in, force=False):
     except (Service.DoesNotExist, ValueError, TypeError):
         return Response({'error': 'Servicio no válido'}, status=400)
 
-    # 1b. Servicios "a consulta" no se reservan online.
-    if service.requires_consultation:
+    # 1b. Servicios "a consulta" (Color, Keratina) no se reservan online. En el
+    #     walk-in del panel sí (Cristian, 21-dic-2026), con el precio acordado
+    #     con el cliente: no tienen precio fijo. El exclusivo (solo Franko) lo
+    #     sigue aplicando `exclusive_barber_problem` más abajo.
+    agreed_price = None
+    if service.requires_consultation and is_walk_in:
+        import re
+        from decimal import Decimal, InvalidOperation
+        raw = data.get('agreed_price')
+        if isinstance(raw, str):
+            raw = re.sub(r'\D', '', raw)   # "$250.000" → "250000" (COP, sin centavos)
+        try:
+            agreed_price = Decimal(str(raw or 0)).quantize(Decimal('1'))
+        except (InvalidOperation, ValueError):
+            agreed_price = Decimal('0')
+        if not agreed_price.is_finite() or agreed_price <= 0 or agreed_price >= Decimal('100000000'):
+            return Response({
+                'ok': False,
+                'error': f'{service.name} no tiene precio fijo: escribe el precio acordado con el cliente.',
+                'requires_agreed_price': True,
+            }, status=400)
+    elif service.requires_consultation:
         return Response({
             'error': (
                 f'El servicio "{service.name}" es por consulta. '
@@ -261,7 +281,9 @@ def _create_booking(request, data, *, is_walk_in, force=False):
         booking = serializer.save(
             barber=barber,
             service=service,
-            price=service.price,
+            # Precio del servidor (I-2), salvo el acordado de un servicio a
+            # consulta en walk-in (Color, Keratina), que no tiene precio fijo.
+            price=agreed_price if agreed_price is not None else service.price,
             duration_minutes=barber.effective_duration_minutes(service),
         )
 

@@ -1149,14 +1149,61 @@ class KeratinaTests(_KeratinaBase):
         self.assertEqual(Booking.objects.get().service, self.keratina)
         self.assertEqual(Service.objects.filter(name__iexact='keratina').count(), 2)
 
-    def test_walkin_rechaza_keratina_en_el_servidor(self, _thread):
-        self.client.force_login(self.frank_user)
-        r = self.client.post('/api/admin/bookings/walk-in/', {
-            'client_name': 'Walk', 'service_id': self.keratina.id, 'barber_id': self.frank.id,
+    # Walk-in con Keratina y Color (Cristian, 21-dic-2026): se puede, solo con
+    # Franko y con el precio acordado (no tienen precio fijo).
+    def _walkin(self, service, barber, user=None, t='11:00', **extra):
+        self.client.force_login(user or self.frank_user)
+        body = {'client_name': 'Walk', 'service_id': service.id,
+                'barber_id': barber if barber == 'any' else barber.id,
+                'date': self.day.strftime('%Y-%m-%d'), 'time': t}
+        body.update(extra)
+        return self.client.post('/api/admin/bookings/walk-in/', body,
+                                content_type='application/json')
+
+    def test_walkin_de_keratina_sin_precio_acordado_da_400(self, _thread):
+        for precio in (None, 0, '', 'abc', -5000):
+            extra = {} if precio is None else {'agreed_price': precio}
+            r = self._walkin(self.keratina, self.frank, **extra)
+            self.assertEqual(r.status_code, 400, precio)
+            self.assertTrue(r.json()['requires_agreed_price'])
+            self.assertIn('precio acordado', r.json()['error'])
+        self.assertFalse(Booking.objects.exists())
+
+    def test_walkin_de_keratina_con_precio_acordado(self, _thread):
+        r = self._walkin(self.keratina, self.frank, agreed_price=250000)
+        self.assertEqual(r.status_code, 201, r.content)
+        bk = Booking.objects.get()
+        self.assertEqual((bk.service, bk.barber, bk.price), (self.keratina, self.frank, Decimal('250000')))
+        self.assertEqual(bk.duration_minutes, 240)
+        self.assertTrue(bk.is_walk_in)
+
+    def test_walkin_de_color_acepta_el_precio_con_puntos(self, _thread):
+        r = self._walkin(self.color, self.frank, agreed_price='$180.000')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Booking.objects.get().price, Decimal('180000'))
+
+    def test_walkin_de_keratina_con_cualquier_barbero_va_a_franko(self, _thread):
+        r = self._walkin(self.keratina, 'any', user=self.socio, agreed_price=250000)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Booking.objects.get().barber, self.frank)
+
+    def test_walkin_de_keratina_con_otro_barbero_da_400(self, _thread):
+        r = self._walkin(self.keratina, self.carlos, user=self.socio, agreed_price=250000)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['error'], 'El servicio Keratina solo lo hace Franko.')
+        self.assertFalse(Booking.objects.exists())
+
+    def test_la_web_ignora_el_precio_acordado(self, _thread):
+        self.client.logout()
+        r = self.client.post('/api/bookings/', {
+            'client_name': 'Cliente', 'client_phone': '3001234567',
+            'service_id': self.keratina.id, 'barber_id': self.frank.id,
             'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00',
+            'privacy_accepted': True, 'agreed_price': 1000,
         }, content_type='application/json')
         self.assertEqual(r.status_code, 400)
         self.assertTrue(r.json()['requires_consultation'])
+        self.assertFalse(Booking.objects.exists())
 
 
 @mock.patch('threading.Thread')
