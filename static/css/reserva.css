@@ -113,7 +113,7 @@
 .rsv-svc b { font-weight: 500; font-size: 14.5px; line-height: 1.3; }
 .rsv-svc small { font-size: 12px; color: var(--rsv-muted); font-variant-numeric: tabular-nums; }
 .rsv-svc-price { flex: none; font-family: var(--a30-display); font-size: 17px; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; color: var(--a30-gold); }
-.rsv-svc:hover { border-color: var(--a30-gold); background: var(--a30-panel-2); }
+@media (hover: hover) and (pointer: fine) { .rsv-svc:hover { border-color: var(--a30-gold); background: var(--a30-panel-2); } }
 .rsv-svc.is-consult .rsv-svc-price { font-family: var(--a30-body); font-size: 12px; font-weight: 600; color: #6fcf8e; }
 /* Keratina: a consulta pero en crema neutro, como cejas y barba (Juan, 11-dic-2026) */
 .rsv-svc.is-consult.is-plain .rsv-svc-price { color: var(--a30-cream); }
@@ -125,7 +125,7 @@
 .rsv-svc:is(.is-silver, .is-gold, .is-diamond) { border-left: 3px solid var(--svc); }
 .rsv-svc:is(.is-silver, .is-gold, .is-diamond) b,
 .rsv-svc:is(.is-silver, .is-gold, .is-diamond) .rsv-svc-price { color: var(--svc); }
-.rsv-svc:is(.is-silver, .is-gold, .is-diamond):hover { border-color: var(--svc); }
+@media (hover: hover) and (pointer: fine) { .rsv-svc:is(.is-silver, .is-gold, .is-diamond):hover { border-color: var(--svc); } }
 .rsv-svc:not(.is-silver, .is-gold, .is-diamond, .is-consult) .rsv-svc-price { color: var(--a30-cream); }
 .rsv-picked:is(.is-silver, .is-gold, .is-diamond) { border-color: var(--svc); }
 .rsv-picked:is(.is-silver, .is-gold, .is-diamond) b,
@@ -136,7 +136,7 @@
 .rsv-picked small { font-size: 13px; color: var(--a30-gold-soft); font-variant-numeric: tabular-nums; }
 
 /* Fichas de los días: en celular se deslizan de lado */
-.rsv-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; scroll-snap-type: x proximity; }
+.rsv-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; scroll-snap-type: x proximity; scroll-padding-inline: 48px; overscroll-behavior-x: contain; }
 .rsv-scroll::-webkit-scrollbar { display: none; }
 @media (min-width: 1024px) { .rsv-scroll { flex-wrap: wrap; overflow: visible; } }
 /* Filas deslizables (celular): el borde se difumina del lado donde queda contenido
@@ -146,7 +146,7 @@
 .rsv-scroll.can-left.can-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 46px, #000 calc(100% - 46px), transparent); mask-image: linear-gradient(to right, transparent, #000 46px, #000 calc(100% - 46px), transparent); }
 .rsv-chip { flex: none; scroll-snap-align: start; border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 9px 13px; font-size: 13.5px; line-height: 1.3; font-weight: 500; text-align: center; transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
 .rsv-chip small { display: block; font-size: 11px; font-weight: 400; color: var(--rsv-muted); margin-top: 1px; }
-.rsv-chip:hover:not(:disabled):not([aria-pressed="true"]) { border-color: rgba(239, 231, 214, 0.45); }
+@media (hover: hover) and (pointer: fine) { .rsv-chip:hover:not(:disabled):not([aria-pressed="true"]) { border-color: rgba(239, 231, 214, 0.45); } }
 .rsv-chip[aria-pressed="true"] { border-color: var(--a30-gold); background: rgba(201, 162, 74, 0.12); }
 .rsv-chip[aria-pressed="true"] small { color: var(--a30-gold-soft); }
 .rsv-chip:disabled { opacity: 0.35; cursor: not-allowed; }
@@ -174,7 +174,7 @@
 @media (min-width: 640px) { .rsv-bcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .rsv-bcards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .rsv-bcard { position: relative; display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--rsv-edge); background: var(--a30-ink); transition: border-color 0.2s ease, background-color 0.2s ease, opacity 0.2s ease, transform 0.12s ease; }
-.rsv-bcard:hover { border-color: rgba(239, 231, 214, 0.45); }
+@media (hover: hover) and (pointer: fine) { .rsv-bcard:hover { border-color: rgba(239, 231, 214, 0.45); } }
 .rsv-bcard.is-picked { border-color: var(--a30-gold); background: rgba(201, 162, 74, 0.12); }
 /* Sin hora libre en 14 días: al final, apagada, pero se puede elegir */
 .rsv-bcard.is-off:not(.is-picked) { opacity: 0.6; }
@@ -192,7 +192,7 @@
 .rsv-bio { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(239, 231, 214, 0.68); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .rsv-bcard.is-open .rsv-bio { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
 .rsv-more-bio { position: relative; z-index: 1; justify-self: start; min-height: 44px; margin: -12px 0 -10px; padding: 0 2px; border: 0; background: none; font-size: 12.5px; font-weight: 500; color: var(--a30-gold-soft); }
-.rsv-more-bio:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .rsv-more-bio:hover { text-decoration: underline; text-underline-offset: 3px; } }
 /* Computador: tres columnas angostas → foto arriba y nombre debajo */
 @media (min-width: 1024px) {
   .rsv-bcard-pick { grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -202,7 +202,7 @@
 .rsv-bfoot .rsv-link { min-height: 44px; }
 .rsv-any { min-height: 44px; padding: 10px 16px; border: 1px dashed rgba(239, 231, 214, 0.28); background: transparent; font-size: 13px; color: var(--rsv-muted); text-align: left; transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
 .rsv-any b { font-weight: 600; color: var(--a30-cream); }
-.rsv-any:hover { border-color: rgba(239, 231, 214, 0.5); }
+@media (hover: hover) and (pointer: fine) { .rsv-any:hover { border-color: rgba(239, 231, 214, 0.5); } }
 .rsv-any[aria-pressed="true"] { border-style: solid; border-color: var(--a30-gold); background: rgba(201, 162, 74, 0.12); color: var(--a30-cream); }
 /* Barbero elegido: el paso se pliega en un resumen con "Cambiar" */
 .rsv-picked-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -217,7 +217,7 @@
 .rsv-group::after { content: ""; flex: 1; height: 1px; background: var(--rsv-edge); }
 .rsv-group:first-child { margin-top: 0; }
 .rsv-slot { border: 1px solid var(--rsv-edge); background: var(--a30-ink); padding: 12px 0; font-size: 14px; font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease; }
-.rsv-slot:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--a30-gold); }
+@media (hover: hover) and (pointer: fine) { .rsv-slot:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--a30-gold); } }
 .rsv-slot[aria-pressed="true"] { background: var(--a30-gold); border-color: var(--a30-gold); color: var(--a30-ink); font-weight: 600; }
 .rsv-slot:disabled { opacity: 0.3; text-decoration: line-through; cursor: not-allowed; }
 /* Al cambiar de día, servicio o barbero las horas entran en cascada (no al elegir una) */
@@ -238,7 +238,7 @@
 .rsv-field.is-bad { border-color: #ef8a7a; }
 textarea.rsv-field { resize: none; min-height: 72px; }
 .rsv-link { border: 0; background: none; padding: 2px 0; font-family: var(--a30-body); color: var(--a30-gold-soft); font-size: 13px; font-weight: 500; text-align: left; justify-self: start; }
-.rsv-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .rsv-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .rsv-link.is-quiet { color: rgba(239, 231, 214, 0.5); font-weight: 400; font-size: 12px; }
 .rsv-optin { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: rgba(239, 231, 214, 0.7); cursor: pointer; }
 .rsv-optin input { accent-color: var(--a30-gold); width: 17px; height: 17px; margin: 1px 0 0; flex: none; }
@@ -258,9 +258,9 @@ textarea.rsv-field { resize: none; min-height: 72px; }
 .rsv-sum span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rsv-sum span:last-child { color: #fff; font-weight: 600; font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rsv-book { border: 1px solid var(--a30-gold); background: var(--a30-gold); color: var(--a30-ink); padding: 16px; font-weight: 600; font-size: 12.5px; letter-spacing: 0.2em; text-transform: uppercase; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
-.rsv-book:not(.is-pending):hover { background: var(--a30-gold-soft); border-color: var(--a30-gold-soft); }
+@media (hover: hover) and (pointer: fine) { .rsv-book:not(.is-pending):hover { background: var(--a30-gold-soft); border-color: var(--a30-gold-soft); } }
 .rsv-book.is-pending { background: transparent; border-color: rgba(239, 231, 214, 0.25); color: rgba(239, 231, 214, 0.75); letter-spacing: 0.02em; text-transform: none; font-weight: 500; font-size: 14px; }
-.rsv-book.is-pending:hover { border-color: var(--a30-gold); color: #fff; }
+@media (hover: hover) and (pointer: fine) { .rsv-book.is-pending:hover { border-color: var(--a30-gold); color: #fff; } }
 .rsv-book:disabled { cursor: progress; opacity: 0.75; }
 .rsv-legal { margin: 0; font-size: 11px; line-height: 1.45; color: rgba(239, 231, 214, 0.45); text-align: center; }
 .rsv-legal a { color: rgba(239, 231, 214, 0.7); text-decoration: underline; text-underline-offset: 2px; }
@@ -294,9 +294,9 @@ textarea.rsv-field { resize: none; min-height: 72px; }
 .rsv-done dd { margin: 0; font-weight: 500; text-align: right; }
 .rsv-done-btns { display: grid; gap: 10px; justify-items: center; margin-top: 4px; }
 .rsv-solid { border: 1px solid var(--a30-gold); background: var(--a30-gold); color: var(--a30-ink); padding: 13px 22px; font-weight: 600; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; display: inline-block; transition: background-color 0.2s ease; }
-.rsv-solid:hover { background: var(--a30-gold-soft); }
+@media (hover: hover) and (pointer: fine) { .rsv-solid:hover { background: var(--a30-gold-soft); } }
 .rsv-ghost { border: 1px solid rgba(239, 231, 214, 0.28); background: transparent; color: var(--a30-cream); padding: 12px 22px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; display: inline-block; transition: border-color 0.2s ease; }
-.rsv-ghost:hover { border-color: var(--a30-gold); }
+@media (hover: hover) and (pointer: fine) { .rsv-ghost:hover { border-color: var(--a30-gold); } }
 /* Con la confirmación en pantalla ya no hay barra fija abajo */
 body.rsv-is-done.rsv-page-body { padding-bottom: 0; }
 body.rsv-is-done .rsv-prog { visibility: hidden; }
@@ -336,6 +336,49 @@ body.rsv-is-done .rsv-prog { visibility: hidden; }
 .rsv-done dl div:nth-child(1) { animation-delay: 0.3s; } .rsv-done dl div:nth-child(2) { animation-delay: 0.38s; }
 .rsv-done dl div:nth-child(3) { animation-delay: 0.46s; } .rsv-done dl div:nth-child(4) { animation-delay: 0.54s; }
 .rsv-done dl div:nth-child(5) { animation-delay: 0.62s; } .rsv-done dl div:nth-child(6) { animation-delay: 0.7s; }
+
+/* ═══ Celular (dic-2026): que se sienta como una app y no como una página ═══
+   Lo que se ve en un teléfono de verdad (no en el modo celular del navegador). */
+/* Sin el destello gris/azul al tocar, sin agrandar letra al girar, toques sin espera */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+.rsv button, .rsv a, .rsv-prog button, .rsv-page-body > nav a { touch-action: manipulation; }
+/* Mantener presionado un botón no selecciona su texto ni abre el menú de copiar */
+.rsv button, .rsv-prog button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Respuesta al dedo en enlaces y en el indicador de pasos (los botones ya se hunden) */
+:is(.rsv-link, .rsv-more-bio, .rsv-prog button, .rsv-page-body > nav a):active { opacity: 0.6; }
+/* Enlaces de texto ("Cambiar", "+ Agregar correo"…): zona de toque de 44 px sin mover nada */
+.rsv-link { position: relative; }
+.rsv-link::after { content: ""; position: absolute; inset: -12px -8px; }
+.rsv-optin { min-height: 44px; align-items: center; }
+.rsv-optin input { margin-top: 0; }
+.rsv-page-body > nav a:last-child { display: inline-flex; align-items: center; min-height: 44px; }
+/* iPhone con notch o isla: el fondo llega a los bordes y el contenido se aparta
+   (viewport-fit=cover en reservar.html). En vertical estos valores son 0. */
+.rsv-page-body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+
+@media (max-width: 1023px) {
+  /* Barra de arriba más baja y que se va al bajar: deja la pantalla a los pasos */
+  .rsv-page-body > nav { position: relative; padding-top: env(safe-area-inset-top, 0px); }
+  .rsv-page-body > nav > div { padding-top: 8px; padding-bottom: 8px; }
+  .rsv-page-body > nav img { height: 44px; width: auto; }
+  .rsv-step { scroll-margin-top: 12px; }
+  /* Barra de abajo: entra al elegir barbero y se aparta de los bordes redondeados */
+  .rsv-aside { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s; }
+  body.rsv-bar-off .rsv-aside { transform: translateY(calc(100% + 170px)); visibility: hidden; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.35s; }
+  body.rsv-bar-off.rsv-page-body { padding-bottom: 0; }
+  /* El aviso legal aparece cuando ya se puede tocar Reservar (la barra queda más baja mientras tanto) */
+  body:not(.rsv-bar-ready) .rsv-legal { display: none; }
+}
+@media (max-width: 639px) {
+  /* Encabezado compacto: el primer barbero se ve sin bajar, también en teléfonos pequeños */
+  .rsv-hero { padding-top: 16px; gap: 6px; }
+  .rsv-hero h1 { font-size: 30px; line-height: 1.15; }
+  .rsv-hero p { display: none; }
+  .rsv-prog { margin-top: 10px; }
+  .rsv-layout { padding-top: 12px; }
+  /* Presentación en 2 líneas ("Ver más" la abre entera) */
+  .rsv-bio { -webkit-line-clamp: 2; line-clamp: 2; }
+}
 
 .rsv-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 

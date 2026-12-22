@@ -19,6 +19,8 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from apps.barbers.images import avatar_thumb
+
 HORIZON_DAYS = 14
 LOAD_DAYS = 7
 
@@ -110,7 +112,7 @@ def booking_ranking(*, now=None, service=None):
         ranked.append((key, {
             'id': b.id,
             'nombre': b.display_name,
-            'avatar': b.avatar.url if b.avatar else None,
+            'avatar': avatar_thumb(b),   # miniatura: las originales pesan hasta 6 MB
             'bio': b.bio or '',
             'independiente': b.es_independiente,
             'proxima': {'date': nf[0].isoformat(), 'time': nf[1]} if nf else None,

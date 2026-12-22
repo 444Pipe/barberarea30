@@ -1681,3 +1681,25 @@ class ServiciosYPresentacionesMigracionTests(TestCase):
         Barber.objects.all().delete()
         _, lines = self._run()
         self.assertTrue(any('no se encontró' in l for l in lines))
+
+
+class MiniaturaDeFotoTests(TestCase):
+    """La reserva pide la foto chica a Cloudinary (las originales pesan hasta 6 MB)."""
+
+    def _barber(self, url):
+        from apps.barbers.images import avatar_thumb
+        b = mock.Mock()
+        b.avatar = mock.Mock(url=url) if url else None
+        return avatar_thumb(b)
+
+    def test_cloudinary_pide_el_cuadrado_de_168(self):
+        self.assertEqual(
+            self._barber('https://res.cloudinary.com/demo/image/upload/v1/media/barbers/IMG_1786_ebtc4b'),
+            'https://res.cloudinary.com/demo/image/upload/c_fill,g_face,w_168,h_168,f_auto,q_auto/'
+            'v1/media/barbers/IMG_1786_ebtc4b')
+
+    def test_fuera_de_cloudinary_queda_igual(self):
+        self.assertEqual(self._barber('/media/barbers/foto.jpg'), '/media/barbers/foto.jpg')
+
+    def test_sin_foto_da_none(self):
+        self.assertIsNone(self._barber(None))

@@ -356,11 +356,16 @@
     }
     next();
   }
+  // Solo mueve la fila si el día elegido no se ve entero, y lo deja fuera del
+  // difuminado de los bordes (46 px en reserva.css; antes quedaba medio borrado).
+  var DAY_FADE = 48;
   function scrollDayIntoView() {
-    var chip = el.days.querySelector('[aria-pressed="true"]');
-    if (chip && el.days.scrollWidth > el.days.clientWidth) {
-      el.days.scrollLeft = Math.max(0, chip.offsetLeft - el.days.offsetLeft - 12);
-    }
+    var row = el.days, chip = row.querySelector('[aria-pressed="true"]');
+    if (!chip || row.scrollWidth <= row.clientWidth) return;
+    var left = chip.offsetLeft - row.offsetLeft;
+    var view = row.scrollLeft;
+    if (left - DAY_FADE >= view && left + chip.offsetWidth + DAY_FADE <= view + row.clientWidth) return;
+    row.scrollLeft = Math.max(0, left - DAY_FADE);
   }
 
   // ─── Pintar ───────────────────────────────────────────────────
@@ -393,7 +398,8 @@
     return dayShort(p.date) + (i === 0 || i === 1 ? ' ' : ' · ') + hourLabel(p.time).replace(/ /g, '\u00a0');
   }
   function avatarHtml(b) {
-    return b.avatar ? '<img src="' + esc(b.avatar) + '" alt="" loading="lazy">' : esc(String(b.nombre || '?').charAt(0).toUpperCase());
+    // width/height: el espacio queda reservado antes de que llegue la foto (sin saltos)
+    return b.avatar ? '<img src="' + esc(b.avatar) + '" alt="" width="56" height="56" decoding="async">' : esc(String(b.nombre || '?').charAt(0).toUpperCase());
   }
   // Paso 1: todos los barberos, en el orden del servidor. Con un servicio ya
   // elegido (enlace ?servicio=) solo los que lo prestan, y un enlace a todos.
@@ -623,6 +629,11 @@
     setStep('data', doneData, !doneWhen, active);
     setVal(el.vWhen, doneWhen ? dayTxt + ' · ' + hourLabel(S.time) : '');
     el.vData.textContent = doneData ? firstName(el.name.value) : '';
+    // Celular: la barra de abajo aparece al elegir barbero (antes ocupaba un
+    // cuarto de la pantalla sin servir para nada) y el aviso legal solo se
+    // muestra cuando ya se puede reservar.
+    document.body.classList.toggle('rsv-bar-off', !doneBarber && !S.sending);
+    document.body.classList.toggle('rsv-bar-ready', !m);
     // Celular: la línea de la barra de abajo avanza con los pasos resueltos
     if (el.aside) el.aside.style.setProperty('--rsv-prog', Math.round(((doneBarber ? 1 : 0) + (doneSvc ? 1 : 0) + (doneWhen ? 1 : 0) + (doneData ? 1 : 0)) / 4 * 100) + '%');
   }
@@ -642,9 +653,35 @@
       if (key === active) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
     }
   }
+  // Baja hasta el paso que se acaba de abrir. No se usa scrollIntoView suave:
+  // calcula el destino una sola vez, cuando el paso todavía está plegado y la
+  // página no alcanza a bajar tanto, y se quedaba corto (en el celular el paso
+  // nuevo quedaba a media pantalla). Aquí el destino se recalcula en cada
+  // cuadro mientras el paso se abre (0,4 s). Si la persona toca o mueve la
+  // pantalla, se detiene.
+  var stepScroll = 0;
+  function stopStepScroll() { stepScroll++; }
+  ['touchstart', 'wheel', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, stopStepScroll, { passive: true });
+  });
   function goToStep(key) {
     var sec = $('rsv-blk-' + key);
-    if (sec) sec.scrollIntoView({ behavior: smooth(), block: 'start' });
+    if (!sec) return;
+    if (calmo()) { sec.scrollIntoView({ block: 'start' }); return; }
+    var html = document.documentElement;
+    var margin = parseFloat(getComputedStyle(sec).scrollMarginTop) || 0;
+    var from = window.scrollY, t0 = null, DUR = 550, token = ++stepScroll;
+    html.style.scrollBehavior = 'auto';   // styles.css pone smooth en <html>
+    function frame(now) {
+      if (token !== stepScroll) { html.style.scrollBehavior = ''; return; }
+      if (t0 === null) t0 = now;
+      var p = Math.min(1, (now - t0) / DUR), ease = 1 - Math.pow(1 - p, 3);
+      var max = html.scrollHeight - window.innerHeight;
+      var target = Math.min(max, window.scrollY + sec.getBoundingClientRect().top - margin);
+      window.scrollTo(0, from + (target - from) * ease);
+      if (p < 1) requestAnimationFrame(frame); else html.style.scrollBehavior = '';
+    }
+    requestAnimationFrame(frame);
   }
 
   // Tras elegir servicio se consultan en segundo plano los primeros días, uno a

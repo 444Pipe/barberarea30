@@ -7,44 +7,29 @@
   <link rel="apple-touch-icon" href="{% static 'images/favicon30.png' %}">
 
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#06120e">
+  <meta name="color-scheme" content="dark">
   <title>Reserva tu cita - Área 30 Barber Club en Restrepo</title>
   <meta name="description" content="Agenda tu cita en Área 30 Barber Club (Restrepo, Meta): elige barbero, servicio, día y hora en una sola pantalla.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://res.cloudinary.com">
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            gold: { DEFAULT: '#C9A24A', dark: '#A8802F', light: '#ECD48E' },
-            jet: { DEFAULT: '#0C0A07', card: '#14110C', lighter: '#1D1912' },
-            smoke: '#EFE7D6'
-          },
-          fontFamily: {
-            sans: ['Montserrat', 'sans-serif'],
-            serif: ['Playfair Display', 'serif'],
-          }
-        }
-      }
-    }
-  </script>
   <link rel="stylesheet" href="{% static 'css/styles.css' %}">
   <link rel="stylesheet" href="{% static 'css/animations.css' %}">
   <link rel="stylesheet" href="{% static 'css/letrero.css' %}">
   <link rel="stylesheet" href="{% static 'css/reserva.css' %}">
+  <link rel="stylesheet" href="{% static 'css/reserva-base.css' %}">
 </head>
-<body class="rsv-page-body bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet">
+<body class="rsv-page-body rsv-bar-off bg-jet text-smoke font-sans antialiased selection:bg-gold selection:text-jet">
 
   <nav class="sticky top-0 z-50 bg-jet/90 backdrop-blur-md border-b border-gold/20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
       <a href="/" class="flex items-center">
-        <img src="{% static 'images/AREA 30.png' %}" alt="Área 30 Barber Club" class="h-14 w-auto object-contain">
+        <img src="{% static 'images/area30-logo-nav.webp' %}" alt="Área 30 Barber Club" width="90" height="56" class="h-14 w-auto object-contain">
       </a>
       <a href="/" class="text-xs sm:text-sm tracking-widest uppercase text-smoke/70 hover:text-gold transition-colors">← Volver al club</a>
     </div>
@@ -115,18 +100,18 @@
             <div class="rsv-fields">
               <div class="rsv-fg">
                 <label for="rsv-name">Nombre</label>
-                <input class="rsv-field" id="rsv-name" type="text" autocomplete="name" placeholder="Tu nombre" maxlength="150">
+                <input class="rsv-field" id="rsv-name" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Tu nombre" maxlength="150">
               </div>
               <div class="rsv-fg">
                 <label for="rsv-phone">WhatsApp</label>
-                <input class="rsv-field" id="rsv-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="300 123 4567" maxlength="20">
+                <input class="rsv-field" id="rsv-phone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="send" placeholder="300 123 4567" maxlength="20">
               </div>
             </div>
             <button type="button" class="rsv-link" id="rsv-more" aria-expanded="false" aria-controls="rsv-extra">+ Agregar correo o una nota (opcional)</button>
             <div class="rsv-blk" id="rsv-extra" hidden>
               <div class="rsv-fg">
                 <label for="rsv-email">Correo, para recibir la confirmación</label>
-                <input class="rsv-field" id="rsv-email" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com">
+                <input class="rsv-field" id="rsv-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" enterkeyhint="next" placeholder="tucorreo@ejemplo.com">
               </div>
               <div class="rsv-fg">
                 <label for="rsv-notes">Nota para el barbero</label>
