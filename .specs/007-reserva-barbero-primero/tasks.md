@@ -1,6 +1,6 @@
 # 007 · Reserva con el barbero primero — Tareas
 
-- **Estado:** Implementada (21-dic-2026) en la rama `feat/reserva-barbero-primero`, **sin desplegar**. 379 pruebas en verde (`test apps`, con `collectstatic` hecho). Probada en el navegador (Playwright, 320–1280 px): reserva completa, consulta por WhatsApp, enlaces viejos y modal "Servicios que presta". Falta la lista de despliegue de `tasks.md`.
+- **Estado:** **Desplegada** (21-dic-2026), después de que Juan la revisó en local y en su celular. Incluye la optimización móvil (fotos en miniatura, sin Tailwind del CDN: 15,4 MB → 0,3 MB). 387 pruebas en verde (`test apps`). Datos de producción revisados antes de subir: ningún barbero tenía "servicios que presta"; la presentación "Freestyle" de Saban se reemplaza por su texto. Pendiente de Cristian: abrir horarios en su agenda (si no, sale de último con "Sin horarios esta semana") y su presentación (P-5).
 - **Fecha:** 2026-12-21
 - **Origen:** `requirements.md` y `design.md` de esta carpeta.
 
