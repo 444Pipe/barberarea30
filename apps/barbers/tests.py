@@ -1068,3 +1068,616 @@ class CuentasProtegidasYBajaTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(self.client_class().login(username='santiago', password='vuelve-1'))
         self.assertTrue(Barber.objects.get(pk=santi.pk).is_available)
+
+
+# ─── Spec 007 ────────────────────────────────────────────────────────────
+
+from datetime import date as _date, datetime as _datetime
+
+from django.core.cache import cache
+from django.test.utils import CaptureQueriesContext
+from django.db import connection
+
+from apps.bookings.models import BlockedDate
+
+
+def _foto(data):
+    """Respuesta de /availability/ en forma compacta: todo igual, y los slots
+    como 'HH:MM' unidos y un 1/0 por disponibilidad."""
+    out = {k: v for k, v in data.items() if k != 'slots'}
+    out['times'] = ','.join(s['time'] for s in data['slots'])
+    out['bits'] = ''.join('1' if s['available'] else '0' for s in data['slots'])
+    return out
+
+
+class DisponibilidadSinCambiosTests(TestCase):
+    """CA-29: GET /api/barbers/<id>/availability/ responde exactamente lo mismo
+    después de mover el cálculo a `apps/barbers/availability.py`. Las fotos se
+    tomaron con el código de `d0c5380`, antes del refactor."""
+
+    def setUp(self):
+        shop = Barbershop.objects.create(name='Área 30 Test')
+        mk = lambda u, n, **kw: Barber.objects.create(
+            user=User.objects.create_user(u, password='x'), barbershop=shop, display_name=n, **kw)
+        self.santi = mk('santi_foto', 'Santiago')
+        self.frank = mk('frank_foto', 'Franko')
+        self.cris = mk('cris_foto', 'Cristian', only_custom_hours=True)
+        self.corte = Service.objects.create(name='Corte foto', slug='corte-foto',
+                                            price=Decimal('30000'), duration_minutes=60)
+        self.day = _next_working_wednesday()
+        Booking.objects.create(client_name='A', client_phone='3000000001', barber=self.santi,
+                               service=self.corte, date=self.day, time=time(12, 0),
+                               duration_minutes=60, price=Decimal('30000'), status='confirmed')
+        Booking.objects.create(client_name='B', client_phone='3000000002', barber=self.frank,
+                               service=self.corte, date=self.day, time=time(14, 0),
+                               duration_minutes=120, price=Decimal('30000'), status='pending')
+        BarberUnavailability.objects.create(barber=self.santi, date=self.day,
+                                            start_time=time(16, 0), end_time=time(17, 0))
+
+    def _get(self, barber, svc=None):
+        url = f'/api/barbers/{barber.id}/availability/?date={self.day.isoformat()}'
+        if svc is not None:
+            url += f'&service_id={svc.id}'
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        return r.json()
+
+    def _check(self, data, esperado):
+        foto = _foto(data) if data.get('slots') else dict(data)
+        self.assertEqual(foto.pop('date'), self.day.isoformat())
+        foto.pop('barber_id')
+        self.assertEqual(foto, esperado)
+
+    DIA = '10:00,10:30,11:00,11:30,12:00,12:30,13:00,13:30,14:00,14:30,15:00,15:30,16:00,16:30,17:00,17:30,18:00,18:30,19:00,19:30'
+
+    def test_dia_normal(self):
+        self._check(self._get(self.santi, self.corte), {
+            'barber_name': 'Santiago', 'day_off': False, 'availability_status': 'available',
+            'available_count': 13, 'total_slots': 20, 'service_duration': 60, 'slots_needed': 2,
+            'times': self.DIA, 'bits': '11100011111000111110'})
+
+    def test_dia_normal_sin_servicio(self):
+        self._check(self._get(self.santi), {
+            'barber_name': 'Santiago', 'day_off': False, 'availability_status': 'available',
+            'available_count': 16, 'total_slots': 20, 'service_duration': 30, 'slots_needed': 1,
+            'times': self.DIA, 'bits': '11110011111100111111'})
+
+    def test_frank_con_servicio(self):
+        self._check(self._get(self.frank, self.corte), {
+            'barber_name': 'Franko', 'day_off': False, 'availability_status': 'available',
+            'available_count': 10, 'total_slots': 20, 'service_duration': 120, 'slots_needed': 4,
+            'times': self.DIA, 'bits': '11111000000011111000'})
+
+    def test_horario_a_eleccion_sin_franja(self):
+        self._check(self._get(self.cris, self.corte),
+                    {'barber_name': 'Cristian', 'day_off': True, 'slots': []})
+
+    def test_horario_especial_del_local(self):
+        BlockedDate.objects.create(date=self.day, start_time=time(9, 0), end_time=time(14, 0),
+                                   description='Medio día')
+        self._check(self._get(self.santi, self.corte), {
+            'barber_name': 'Santiago', 'day_off': False, 'availability_status': 'available',
+            'available_count': 4, 'total_slots': 8, 'service_duration': 60, 'slots_needed': 2,
+            'times': '10:00,10:30,11:00,11:30,12:00,12:30,13:00,13:30', 'bits': '11100010'})
+
+
+# ── Spec 007: helpers ────────────────────────────────────────────────────
+
+def _aware(d, h=8, m=0):
+    return timezone.make_aware(_datetime.combine(d, time(h, m)))
+
+
+def _shop_y_barbero(username, nombre, shop=None, **kw):
+    shop = shop or Barbershop.objects.create(name='Área 30 Test')
+    user = User.objects.create_user(username, password='x')
+    return Barber.objects.create(user=user, barbershop=shop, display_name=nombre, **kw)
+
+
+HOMBRE_007 = ['diseno-de-cejas', 'diseno-de-barba', 'silver-premium',
+              'silver-premium-barba', 'gold-exclusive', 'diamond-vip']
+
+
+class ServiciosQuePrestaTests(TestCase):
+    """Spec 007 (I-31): la regla única `barber_offers` / `service_barber_problem`."""
+
+    def setUp(self):
+        from apps.services.catalog import sync_canonical_services
+        self.frank = _shop_y_barbero('frank_r', 'Franko')
+        self.carlos = _shop_y_barbero('carlos_r', 'Carlos', shop=self.frank.barbershop)
+        sync_canonical_services()
+        self.silver = Service.objects.get(slug='silver-premium')
+        self.dama = Service.objects.get(slug='servicio-silver-dama')
+        self.keratina = Service.objects.get(slug='keratina')
+
+    def _fresh(self, b):
+        return Barber.objects.prefetch_related('specialties').get(pk=b.pk)
+
+    def test_lista_vacia_presta_todo_lo_no_exclusivo(self):
+        from apps.bookings.validators import barber_offers
+        carlos = self._fresh(self.carlos)
+        self.assertTrue(barber_offers(carlos, self.silver))
+        self.assertTrue(barber_offers(carlos, self.dama))
+        self.assertFalse(barber_offers(carlos, self.keratina))   # exclusivo de Frank
+        self.assertTrue(barber_offers(self._fresh(self.frank), self.keratina))
+
+    def test_con_lista_solo_presta_lo_marcado(self):
+        from apps.bookings.validators import barber_offers, service_barber_problem
+        self.carlos.specialties.set(Service.objects.filter(slug__in=HOMBRE_007))
+        carlos = self._fresh(self.carlos)
+        self.assertTrue(barber_offers(carlos, self.silver))
+        self.assertFalse(barber_offers(carlos, self.dama))
+        self.assertEqual(service_barber_problem(self.dama, carlos),
+                         'El servicio Servicio Silver Dama no lo presta Carlos.')
+        # El exclusivo manda primero, con su mensaje de siempre (spec 002).
+        self.assertEqual(service_barber_problem(self.keratina, carlos),
+                         'El servicio Keratina solo lo hace Franko.')
+        self.assertIsNone(service_barber_problem(self.silver, carlos))
+
+    def test_marcar_un_exclusivo_de_otro_no_lo_habilita(self):
+        from apps.bookings.validators import barber_offers
+        self.carlos.specialties.set([self.keratina])
+        self.assertFalse(barber_offers(self._fresh(self.carlos), self.keratina))
+
+    def test_un_servicio_inactivo_no_lo_limita_la_lista(self):
+        # "Servicio manual" crea servicios inactivos ("10.22 Kuul").
+        from apps.bookings.validators import barber_offers
+        kuul = Service.objects.create(name='10.22 Kuul', slug='kuul-t', price=Decimal('0'),
+                                      is_active=False)
+        self.carlos.specialties.set([self.silver])
+        self.assertTrue(barber_offers(self._fresh(self.carlos), kuul))
+
+    def test_si_solo_quedan_marcados_inactivos_vuelve_a_prestar_todo(self):
+        from apps.bookings.validators import barber_offers, offered_service_ids
+        self.carlos.specialties.set([self.silver])
+        Service.objects.filter(pk=self.silver.pk).update(is_active=False)
+        carlos = self._fresh(self.carlos)
+        self.assertEqual(offered_service_ids(carlos), set())
+        self.assertTrue(barber_offers(carlos, self.dama))
+
+    def test_services_for_incluye_los_de_consulta_que_presta(self):
+        from apps.bookings.validators import services_for
+        slugs = {s.slug for s in services_for(self._fresh(self.frank))}
+        self.assertTrue({'keratina', 'hidratacion', 'peinado-para-eventos', 'silver-premium'} <= slugs)
+        self.carlos.specialties.set(Service.objects.filter(slug__in=HOMBRE_007))
+        self.assertEqual({s.slug for s in services_for(self._fresh(self.carlos))}, set(HOMBRE_007))
+
+
+class GuardarFichaNoBorraServiciosTests(TestCase):
+    """H-1 (spec 007): "Guardar" en el modal (PUT multipart sin `specialty_ids`)
+    dejaba al barbero sin "Servicios que presta"."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+        self.esc.santiago.specialties.set([self.esc.servicio])
+        self.client.force_login(self.esc.camilo)
+
+    def test_el_modal_guarda_la_ficha_sin_tocar_los_servicios(self):
+        r = self.client.put(f'/api/admin/barbers/{self.esc.santiago.pk}/', encode_multipart(BOUNDARY, {
+            'display_name': 'Santiago', 'color_tag': '#D4AF37', 'phone': '', 'bio': 'Ficha nueva',
+            'commission_percentage': '40', 'is_available': 'true', 'new_username': 'santiago',
+        }), content_type=MULTIPART_CONTENT)
+        self.assertEqual(r.status_code, 200, r.content)
+        b = Barber.objects.get(pk=self.esc.santiago.pk)
+        self.assertEqual(b.bio, 'Ficha nueva')
+        self.assertEqual(list(b.specialties.values_list('id', flat=True)), [self.esc.servicio.pk])
+
+    def test_si_viene_specialty_ids_se_sigue_guardando(self):
+        r = self.client.patch(f'/api/admin/barbers/{self.esc.santiago.pk}/',
+                              {'specialty_ids': [self.esc.servicio_frank.pk]},
+                              content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(list(Barber.objects.get(pk=self.esc.santiago.pk)
+                              .specialties.values_list('id', flat=True)),
+                         [self.esc.servicio_frank.pk])
+
+
+class ServiciosQuePrestaEndpointTests(TestCase):
+    """Spec 007 (CA-15, CA-16): GET/PUT /api/admin/barbers/<id>/servicios/."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+
+    def _url(self, barber):
+        return f'/api/admin/barbers/{barber.pk}/servicios/'
+
+    def _put(self, barber, ids):
+        return self.client.put(self._url(barber), {'service_ids': ids}, content_type='application/json')
+
+    def test_get_trae_todos_los_activos_con_su_grupo(self):
+        self.client.force_login(self.esc.camilo)
+        r = self.client.get(self._url(self.esc.santiago))
+        self.assertEqual(r.status_code, 200, r.content)
+        data = r.json()
+        self.assertEqual(data['barber_id'], self.esc.santiago.pk)
+        self.assertEqual(data['service_ids'], [])
+        por_id = {s['id']: s for s in data['servicios']}
+        self.assertEqual(por_id[self.esc.servicio_color.pk]['grupo'], 'consulta')
+        self.assertEqual(por_id[self.esc.servicio.pk]['grupo'], 'hombre')
+        self.assertEqual(por_id[self.esc.servicio_frank.pk]['exclusive_barber_name'], 'Frank')
+        self.assertEqual(set(por_id[self.esc.servicio.pk]), {
+            'id', 'name', 'slug', 'category', 'requires_consultation',
+            'exclusive_barber_id', 'exclusive_barber_name', 'grupo'})
+
+    def test_el_socio_guarda_la_lista_y_queda_en_auditoria(self):
+        from apps.analytics.models import AuditLog
+        self.client.force_login(self.esc.camilo)
+        r = self._put(self.esc.santiago, [self.esc.servicio.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['service_ids'], [self.esc.servicio.pk])
+        self.assertEqual(list(Barber.objects.get(pk=self.esc.santiago.pk)
+                              .specialties.values_list('id', flat=True)), [self.esc.servicio.pk])
+        log = AuditLog.objects.filter(model_name='Barber', object_id=self.esc.santiago.pk).latest('id')
+        self.assertIn('Servicios que presta Santiago', log.extra_data['msg'])
+        # Lista vacía = presta todo.
+        r = self._put(self.esc.santiago, [])
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['service_ids'], [])
+        self.assertFalse(Barber.objects.get(pk=self.esc.santiago.pk).specialties.exists())
+
+    def test_ids_que_no_existen_o_inactivos_dan_400(self):
+        self.client.force_login(self.esc.camilo)
+        inactivo = Service.objects.create(name='Viejo', slug='viejo-t', price=Decimal('1'),
+                                          is_active=False)
+        for ids in ([999999], [inactivo.pk], 'no-es-lista', ['x']):
+            r = self._put(self.esc.santiago, ids)
+            self.assertEqual(r.status_code, 400, ids)
+        self.assertFalse(Barber.objects.get(pk=self.esc.santiago.pk).specialties.exists())
+
+    def test_permisos(self):
+        # Admin escribe; operativo solo lee; barbero ni lee.
+        self.client.force_login(self.esc.admin_user)
+        self.assertEqual(self._put(self.esc.santiago, [self.esc.servicio.pk]).status_code, 200)
+        self.client.force_login(self.esc.frank_user)
+        self.assertEqual(self.client.get(self._url(self.esc.santiago)).status_code, 200)
+        self.assertEqual(self._put(self.esc.santiago, []).status_code, 403)
+        self.client.force_login(self.esc.santiago_user)
+        self.assertEqual(self.client.get(self._url(self.esc.santiago)).status_code, 403)
+        self.assertEqual(self._put(self.esc.santiago, []).status_code, 403)
+
+    def test_el_independiente_no_existe_para_el_local_y_soporte_si_lo_edita(self):
+        from apps.analytics.models import AuditLog
+        from apps.independientes.models import EventoIndependiente
+        self.client.force_login(self.esc.camilo)
+        self.assertEqual(self.client.get(self._url(self.esc.indep)).status_code, 404)
+        self.assertEqual(self._put(self.esc.indep, []).status_code, 404)
+        self.client.force_login(self.esc.soporte)
+        self.assertEqual(self.client.get(self._url(self.esc.indep)).status_code, 200)
+        r = self._put(self.esc.indep, [self.esc.servicio.pk])
+        self.assertEqual(r.status_code, 200, r.content)
+        ev = EventoIndependiente.objects.filter(barber=self.esc.indep,
+                                                accion='servicios_editados').get()
+        self.assertEqual(ev.datos['despues'], [self.esc.servicio.pk])
+        # Lo del independiente no va a la auditoría del local (spec 005).
+        self.assertFalse(AuditLog.objects.filter(model_name='Barber',
+                                                 object_id=self.esc.indep.pk).exists())
+
+
+class ProximaHoraLibreTests(TestCase):
+    """Spec 007 (CA-5…CA-8, design §2.A): `next_free_slot`."""
+
+    def setUp(self):
+        self.wed = _next_working_wednesday()
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.santi = _shop_y_barbero('santi_n', 'Santiago', shop=self.shop)
+        self.frank = _shop_y_barbero('frank_n', 'Franko', shop=self.shop)
+        self.cris = _shop_y_barbero('cris_n', 'Cristian', shop=self.shop, only_custom_hours=True)
+        self.corte = Service.objects.create(name='Corte n', slug='corte-n',
+                                            price=Decimal('30000'), duration_minutes=30)
+
+    def _next(self, barber, now, service=None, **kw):
+        from apps.barbers.availability import next_free_slot
+        return next_free_slot(barber, service, now=now, **kw)
+
+    def _cita(self, barber, day, h, m=0, minutos=60, estado='confirmed'):
+        return Booking.objects.create(client_name='C', client_phone='3000000000', barber=barber,
+                                      service=self.corte, date=day, time=time(h, m),
+                                      duration_minutes=minutos, price=Decimal('30000'), status=estado)
+
+    def test_hoy_ya_pasaron_unas_horas_da_la_siguiente(self):
+        self.assertEqual(self._next(self.santi, _aware(self.wed, 15, 10)), (self.wed, '15:30'))
+
+    def test_horario_a_eleccion_sin_franjas_no_tiene_horas(self):
+        self.assertIsNone(self._next(self.cris, _aware(self.wed)))
+
+    def test_franja_abierta_el_jueves(self):
+        jueves = self.wed + timedelta(days=1)
+        BarberWorkHours.objects.create(barber=self.cris, date_from=jueves, date_to=jueves,
+                                       start_time=time(15, 0), end_time=time(18, 0))
+        self.assertEqual(self._next(self.cris, _aware(self.wed)), (jueves, '15:00'))
+
+    def test_dia_con_el_local_cerrado_se_salta(self):
+        BlockedDate.objects.create(date=self.wed, description='Cerrado')
+        nf = self._next(self.santi, _aware(self.wed))
+        self.assertEqual(nf[0], self.wed + timedelta(days=1))
+
+    def test_cita_del_otro_perfil_ocupa_la_misma_silla(self):
+        local = _shop_y_barbero('cris_local_n', 'Cristian local', shop=self.shop, is_available=False)
+        indep = _shop_y_barbero('cris_indep_n', 'cristian.barber', shop=self.shop,
+                                es_independiente=True, misma_persona=local)
+        self._cita(local, self.wed, 10)
+        self.assertEqual(self._next(Barber.objects.get(pk=indep.pk), _aware(self.wed)),
+                         (self.wed, '11:00'))
+
+    def test_frank_necesita_dos_horas_y_los_demas_media(self):
+        # Cita a las 12:00. Frank necesita un bloque de 2 h antes: de 10:00 a
+        # 12:00 sí cabe. A las 11:00 ya no; Santiago (30 min) sí.
+        for b in (self.frank, self.santi):
+            self._cita(b, self.wed, 12, minutos=30)
+        self.assertEqual(self._next(self.frank, _aware(self.wed, 10, 40)), (self.wed, '14:00'))
+        self.assertEqual(self._next(self.santi, _aware(self.wed, 10, 40)), (self.wed, '11:00'))
+
+    def test_el_servicio_manda_la_duracion(self):
+        largo = Service.objects.create(name='Largo', slug='largo-n', price=Decimal('1'),
+                                       duration_minutes=90)
+        self._cita(self.santi, self.wed, 11, minutos=30)
+        self.assertEqual(self._next(self.santi, _aware(self.wed), largo), (self.wed, '11:30'))
+
+    def test_un_bloqueo_del_barbero_cuenta(self):
+        BarberUnavailability.objects.create(barber=self.santi, date=self.wed,
+                                            start_time=time(10, 0), end_time=time(12, 0))
+        self.assertEqual(self._next(self.santi, _aware(self.wed)), (self.wed, '12:00'))
+
+    def test_las_canceladas_no_ocupan(self):
+        self._cita(self.santi, self.wed, 10, estado='cancelled')
+        self.assertEqual(self._next(self.santi, _aware(self.wed)), (self.wed, '10:00'))
+
+    def test_horizonte_de_14_dias(self):
+        dia_14 = self.wed + timedelta(days=14)
+        BarberWorkHours.objects.create(barber=self.cris, date_from=dia_14, date_to=dia_14,
+                                       start_time=time(15, 0), end_time=time(18, 0))
+        self.assertIsNone(self._next(self.cris, _aware(self.wed)))
+        dia_13 = self.wed + timedelta(days=13)
+        BarberWorkHours.objects.create(barber=self.cris, date_from=dia_13, date_to=dia_13,
+                                       start_time=time(15, 0), end_time=time(18, 0))
+        self.assertEqual(self._next(self.cris, _aware(self.wed)), (dia_13, '15:00'))
+
+    def test_pocas_consultas_aunque_recorra_los_14_dias(self):
+        cris = Barber.objects.get(pk=self.cris.pk)
+        with CaptureQueriesContext(connection) as ctx:
+            self.assertIsNone(self._next(cris, _aware(self.wed)))
+        self.assertLessEqual(len(ctx.captured_queries), 8)
+
+
+class OrdenReservaTests(TestCase):
+    """Spec 007 (CA-1…CA-12, I-32): orden de los barberos en /reservar/."""
+
+    def setUp(self):
+        cache.clear()
+        self.wed = _next_working_wednesday()
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.a = _shop_y_barbero('a_o', 'Ana', shop=self.shop)
+        self.b = _shop_y_barbero('b_o', 'Beto', shop=self.shop)
+        self.corte = Service.objects.create(name='Corte o', slug='corte-o',
+                                            price=Decimal('30000'), duration_minutes=30)
+
+    def _rank(self, now=None, service=None):
+        from apps.barbers.ranking import booking_ranking
+        return booking_ranking(now=now or _aware(self.wed), service=service)
+
+    def _ids(self, **kw):
+        return [r['id'] for r in self._rank(**kw)]
+
+    def _cita(self, barber, day, h):
+        Booking.objects.create(client_name='C', client_phone='3000000000', barber=barber,
+                               service=self.corte, date=day, time=time(h, 0),
+                               duration_minutes=60, price=Decimal('30000'), status='confirmed')
+
+    def test_primero_el_de_la_hora_libre_mas_proxima(self):
+        BarberUnavailability.objects.create(barber=self.a, date=self.wed,
+                                            start_time=time(9, 0), end_time=time(21, 0))
+        rows = self._rank()
+        self.assertEqual([r['id'] for r in rows], [self.b.id, self.a.id])
+        self.assertEqual(rows[0]['proxima'], {'date': self.wed.isoformat(), 'time': '10:00'})
+        self.assertEqual(rows[1]['proxima']['date'], (self.wed + timedelta(days=1)).isoformat())
+
+    def test_mismo_dia_va_primero_el_de_menos_citas(self):
+        for d in (1, 2):
+            self._cita(self.a, self.wed + timedelta(days=d), 12)
+        self._cita(self.b, self.wed + timedelta(days=1), 12)
+        self.assertEqual(self._ids(), [self.b.id, self.a.id])
+
+    def test_la_carga_cuenta_los_dos_perfiles_de_la_misma_persona(self):
+        local = _shop_y_barbero('c_local_o', 'Cristian', shop=self.shop, is_available=False)
+        indep = _shop_y_barbero('c_indep_o', 'cristian.barber', shop=self.shop,
+                                es_independiente=True, misma_persona=local)
+        Barber.objects.filter(pk=self.b.pk).update(is_available=False)
+        self._cita(local, self.wed + timedelta(days=2), 12)
+        self.assertEqual(self._ids(), [self.a.id, indep.id])
+
+    def test_mismo_dia_y_carga_va_primero_la_hora_mas_temprana(self):
+        BarberUnavailability.objects.create(barber=self.a, date=self.wed,
+                                            start_time=time(10, 0), end_time=time(11, 0))
+        self.assertEqual(self._ids(), [self.b.id, self.a.id])
+
+    def test_empate_total_rota_cada_dia_y_es_estable_en_el_dia(self):
+        hoy = self._ids()
+        self.assertEqual(hoy, self._ids())
+        manana = self._ids(now=_aware(self.wed + timedelta(days=1)))
+        self.assertEqual(manana, list(reversed(hoy)))
+
+    def test_sin_horas_sale_de_ultimo_y_no_se_oculta(self):
+        cris = _shop_y_barbero('cris_o', 'Cristian', shop=self.shop, only_custom_hours=True,
+                               display_order=-5)
+        rows = self._rank()
+        self.assertEqual(rows[-1]['id'], cris.id)
+        self.assertIsNone(rows[-1]['proxima'])
+
+    def test_el_independiente_sale_y_el_no_disponible_no(self):
+        local = _shop_y_barbero('c2_local_o', 'Cristian', shop=self.shop, is_available=False)
+        indep = _shop_y_barbero('c2_indep_o', 'cristian.barber', shop=self.shop,
+                                es_independiente=True, misma_persona=local)
+        rows = {r['id']: r for r in self._rank()}
+        self.assertIn(indep.id, rows)
+        self.assertTrue(rows[indep.id]['independiente'])
+        self.assertNotIn(local.id, rows)
+
+    def test_con_servicio_solo_los_que_lo_prestan(self):
+        dama = Service.objects.create(name='Dama o', slug='dama-o', price=Decimal('1'),
+                                      duration_minutes=60)
+        self.a.specialties.set([self.corte])
+        self.assertEqual(self._ids(service=dama), [self.b.id])
+        self.assertEqual(set(self._ids(service=self.corte)), {self.a.id, self.b.id})
+        rows = {r['id']: r for r in self._rank()}
+        self.assertEqual(rows[self.a.id]['servicios'], [self.corte.id])
+        self.assertIn(dama.id, rows[self.b.id]['servicios'])
+
+    def test_endpoint_publico_sin_conteos_de_citas(self):
+        r = self.client.get('/api/reserva/barberos/')
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(set(data), {'fecha', 'horizonte_dias', 'barberos'})
+        self.assertEqual(data['horizonte_dias'], 14)
+        self.assertEqual(len(data['barberos']), 2)
+        for row in data['barberos']:
+            self.assertEqual(set(row), {'id', 'nombre', 'avatar', 'bio', 'independiente',
+                                        'proxima', 'servicios'})
+
+    def test_endpoint_con_servicio(self):
+        dama = Service.objects.create(name='Dama o2', slug='dama-o2', price=Decimal('1'),
+                                      duration_minutes=60)
+        self.a.specialties.set([self.corte])
+        r = self.client.get(f'/api/reserva/barberos/?servicio={dama.id}')
+        self.assertEqual([b['id'] for b in r.json()['barberos']], [self.b.id])
+        self.assertEqual(self.client.get('/api/reserva/barberos/?servicio=99999').status_code, 400)
+
+    def test_endpoint_con_pocas_consultas(self):
+        for i in range(3):
+            _shop_y_barbero(f'x{i}_o', f'Extra {i}', shop=self.shop)
+        with CaptureQueriesContext(connection) as ctx:
+            r = self.client.get('/api/reserva/barberos/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json()['barberos']), 5)
+        self.assertLessEqual(len(ctx.captured_queries), 30)
+
+    def test_proxima_se_mide_con_un_corte_no_con_cejas(self):
+        """La hora de la tarjeta tiene que servir para un corte: un hueco de
+        15 min (cabe cejas) no cuenta si el corte más corto dura 60."""
+        from apps.barbers.ranking import reference_service
+        Service.objects.filter(pk=self.corte.pk).update(duration_minutes=60)
+        self.corte.refresh_from_db()
+        cejas = Service.objects.create(name='Cejas o', slug='cejas-o',
+                                       price=Decimal('5000'), duration_minutes=15)
+        barba = Service.objects.create(name='Barba o', slug='barba-o',
+                                       price=Decimal('15000'), duration_minutes=20)
+        self.a.specialties.set([cejas, barba, self.corte])
+        self.assertEqual(reference_service(self.a), self.corte)
+        # Si solo presta servicios cortos, el más corto de todos.
+        self.a.specialties.set([cejas, barba])
+        self.assertEqual(reference_service(self.a), cejas)
+
+
+class SinHorasEnSieteDiasTests(TestCase):
+    """Spec 007 (CA-26): `sin_horas_7d` en la lista de Barberos y en Mi agenda."""
+
+    def setUp(self):
+        from apps.independientes.escenario_pruebas import EscenarioIndependiente
+        self.esc = EscenarioIndependiente()
+        self.esc.client = self.client
+        self.esc.armar_escenario(con_contabilidad=False)
+        Barber.objects.filter(pk=self.esc.indep.pk).update(only_custom_hours=True)
+
+    def _lista(self, user):
+        self.client.force_login(user)
+        r = self.client.get('/api/admin/barbers/')
+        self.assertEqual(r.status_code, 200, r.content)
+        data = r.json()
+        rows = data['results'] if isinstance(data, dict) else data
+        return {b['id']: b for b in rows}
+
+    def test_lista_de_barberos(self):
+        rows = self._lista(self.esc.soporte)
+        self.assertTrue(rows[self.esc.indep.pk]['sin_horas_7d'])
+        self.assertFalse(rows[self.esc.santiago.pk]['sin_horas_7d'])
+        self.assertEqual(rows[self.esc.santiago.pk]['servicios_count'], 0)
+        self.esc.santiago.specialties.set([self.esc.servicio])
+        self.assertEqual(self._lista(self.esc.camilo)[self.esc.santiago.pk]['servicios_count'], 1)
+
+    def test_mi_agenda_del_independiente(self):
+        self.client.force_login(self.esc.indep_user)
+        r = self.client.get('/api/admin/my-agenda/')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()['sin_horas_7d'])
+        manana = timezone.localdate() + timedelta(days=1)
+        BarberWorkHours.objects.create(barber=self.esc.indep, date_from=manana, date_to=manana,
+                                       start_time=time(10, 0), end_time=time(18, 0))
+        self.assertFalse(self.client.get('/api/admin/my-agenda/').json()['sin_horas_7d'])
+
+
+class ServiciosYPresentacionesMigracionTests(TestCase):
+    """Spec 007 (§2.F, CA-18…CA-20): `barbers 0023` deja las listas y las
+    presentaciones, sin romperse si falta algo."""
+
+    def setUp(self):
+        from apps.services.catalog import sync_canonical_services
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        mk = lambda u, n, **kw: _shop_y_barbero(u, n, shop=self.shop, **kw)
+        self.frank = mk('frank', 'Franko')
+        self.saban = mk('saban', 'Saban')
+        self.santi = mk('santiago', 'Santiago')
+        self.sebas = mk('sebastian', 'Sebastián')
+        self.cris_local = mk('cristian.admin', 'Cristian', is_available=False)
+        self.cris_indep = mk('cristian.barber', 'cristian.barber', es_independiente=True,
+                             misma_persona=self.cris_local)
+        sync_canonical_services()
+        self.frank.specialties.set(Service.objects.filter(slug='silver-premium'))
+
+    def _run(self):
+        from importlib import import_module
+        from django.apps import apps as global_apps
+        mig = import_module('apps.barbers.migrations.0023_servicios_y_presentaciones')
+        lines = []
+        mig.forwards(global_apps, None, log=lines.append)
+        return mig, lines
+
+    def _slugs(self, b):
+        return set(Barber.objects.get(pk=b.pk).specialties.values_list('slug', flat=True))
+
+    def test_deja_las_listas_y_las_presentaciones(self):
+        mig, lines = self._run()
+        self.assertEqual(self._slugs(self.frank), set())   # presta todo
+        for b in (self.saban, self.santi, self.sebas, self.cris_local, self.cris_indep):
+            self.assertEqual(self._slugs(b), set(HOMBRE_007), b.display_name)
+        bio = lambda b: Barber.objects.get(pk=b.pk).bio
+        self.assertEqual(bio(self.saban), mig.BIO_SABAN)
+        self.assertEqual(bio(self.frank), mig.BIO_FRANKO)
+        self.assertEqual(bio(self.santi), mig.BIO_BASICOS)
+        self.assertEqual(bio(self.sebas), mig.BIO_BASICOS)
+        self.assertEqual(bio(self.cris_indep), mig.BIO_CRISTIAN_TEMPORAL)
+        self.assertTrue(any('Saban' in l for l in lines))
+
+    def test_no_pisa_la_presentacion_que_ya_tiene_cristian(self):
+        Barber.objects.filter(pk=self.cris_indep.pk).update(bio='La mía')
+        self._run()
+        self.assertEqual(Barber.objects.get(pk=self.cris_indep.pk).bio, 'La mía')
+
+    def test_correrla_dos_veces_deja_lo_mismo(self):
+        self._run()
+        self._run()
+        self.assertEqual(self._slugs(self.santi), set(HOMBRE_007))
+        self.assertEqual(self._slugs(self.frank), set())
+
+    def test_si_falta_un_servicio_de_hombre_no_asigna_listas(self):
+        Service.objects.filter(slug='diamond-vip').update(is_active=False)
+        mig, lines = self._run()
+        self.assertEqual(self._slugs(self.santi), set())
+        self.assertTrue(any('faltan servicios de hombre' in l for l in lines))
+        self.assertEqual(Barber.objects.get(pk=self.santi.pk).bio, mig.BIO_BASICOS)
+
+    def test_nombre_repetido_no_toca_a_ninguno(self):
+        otro = _shop_y_barbero('santiago2', 'Santiago R', shop=self.shop)
+        _, lines = self._run()
+        self.assertEqual(self._slugs(self.santi), set())
+        self.assertEqual(self._slugs(otro), set())
+        self.assertTrue(any('coincide con 2' in l for l in lines))
+
+    def test_sin_barberos_no_falla(self):
+        Barber.objects.filter(es_independiente=True).delete()
+        Barber.objects.all().delete()
+        _, lines = self._run()
+        self.assertTrue(any('no se encontró' in l for l in lines))

@@ -1262,3 +1262,93 @@ class SoloFrankTests(_KeratinaBase):
         }, content_type='application/json')
         self.assertEqual(r.status_code, 400)
         self.assertFalse(Booking.objects.exists())
+
+
+@mock.patch('threading.Thread')
+class ServiciosPorBarberoReservaTests(_KeratinaBase):
+    """Spec 007 (CA-14, CA-17, I-31): un barbero solo recibe los servicios que
+    presta, por cualquier camino. Carlos presta solo lo de hombre; Frank, todo."""
+
+    HOMBRE = ['diseno-de-cejas', 'diseno-de-barba', 'silver-premium',
+              'silver-premium-barba', 'gold-exclusive', 'diamond-vip']
+
+    def setUp(self):
+        super().setUp()
+        self.dama = Service.objects.get(slug='servicio-silver-dama')
+        self.carlos.specialties.set(Service.objects.filter(slug__in=self.HOMBRE))
+
+    def test_reserva_web_con_servicio_que_no_presta_da_400(self, _thread):
+        r = self._public(self.dama, self.carlos)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['error'], 'El servicio Servicio Silver Dama no lo presta Carlos.')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(self._public(self.silver, self.carlos).status_code, 201)
+        # Frank no tiene lista: presta todo.
+        self.assertEqual(self._public(self.dama, self.frank, t='15:00').status_code, 201)
+
+    def test_el_primero_libre_nunca_asigna_a_quien_no_lo_presta(self, _thread):
+        # Frank tiene más citas ese día; igual gana porque Carlos no presta Dama.
+        for h in (8, 9):
+            Booking.objects.create(client_name='Otro', barber=self.frank, service=self.silver,
+                                   date=self.day, time=time(h + 10, 0), duration_minutes=60,
+                                   price=self.silver.price, status='confirmed')
+        r = self._public(self.dama, 'any', t='11:00')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Booking.objects.get(pk=r.json()['id']).barber, self.frank)
+
+    def test_sin_nadie_que_lo_preste_da_400(self, _thread):
+        self.frank.specialties.set(Service.objects.filter(slug__in=self.HOMBRE))
+        r = self._public(self.dama, 'any')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['error'], 'Ningún barbero disponible presta ese servicio.')
+
+    def test_walkin_con_barbero_que_no_lo_presta_da_400(self, _thread):
+        self.client.force_login(self.socio)
+        r = self.client.post('/api/admin/bookings/walk-in/', {
+            'client_name': 'Walk', 'service_id': self.dama.id, 'barber_id': self.carlos.id,
+            'date': self.day.strftime('%Y-%m-%d'), 'time': '11:00',
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('no lo presta Carlos', r.json()['error'])
+        self.assertFalse(Booking.objects.exists())
+
+    def test_editar_la_cita_a_un_servicio_que_no_presta_da_400(self, _thread):
+        corte = Booking.objects.create(
+            client_name='Corte', barber=self.carlos, service=self.silver, date=self.day,
+            time=time(17, 0), duration_minutes=60, price=self.silver.price, status='confirmed')
+        self.client.force_login(self.socio)
+        url = f'/api/admin/bookings/{corte.id}/'
+        r = self.client.patch(url, {'service': self.dama.id}, content_type='application/json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('no lo presta Carlos', r.json()['error'])
+        corte.refresh_from_db()
+        self.assertEqual(corte.service, self.silver)
+
+    def test_una_cita_vieja_se_sigue_editando_si_no_cambia_barbero_ni_servicio(self, _thread):
+        # Agendada antes de la lista: Carlos con Dama. El panel manda barbero y
+        # servicio en cada edición; si no cambian, no se revisa la lista.
+        vieja = Booking.objects.create(
+            client_name='Vieja', barber=self.carlos, service=self.dama, date=self.day,
+            time=time(17, 0), duration_minutes=60, price=self.dama.price, status='confirmed')
+        self.client.force_login(self.socio)
+        r = self.client.patch(f'/api/admin/bookings/{vieja.id}/', {
+            'barber': self.carlos.id, 'service': self.dama.id, 'notes': 'Llega tarde',
+        }, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_servicio_manual_con_servicio_del_catalogo_que_no_presta_da_400(self, _thread):
+        r = self._manual(name='Servicio Silver Dama', barber=self.carlos, user=self.socio)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()['error'], 'El servicio Servicio Silver Dama no lo presta Carlos.')
+        # Un servicio escrito a mano (nace inactivo) no lo limita la lista.
+        r = self._manual(name='Corte especial de prueba', barber=self.carlos, user=self.socio)
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_un_servicio_a_consulta_sigue_dando_400_con_requires_consultation(self, _thread):
+        hidratacion = Service.objects.get(slug='hidratacion')
+        self.assertTrue(hidratacion.is_active and hidratacion.requires_consultation)
+        for barber in (self.frank, 'any'):
+            r = self._public(hidratacion, barber)
+            self.assertEqual(r.status_code, 400)
+            self.assertTrue(r.json()['requires_consultation'])
+        self.assertFalse(Booking.objects.exists())

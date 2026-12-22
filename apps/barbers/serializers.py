@@ -58,6 +58,11 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Spec 005 (P-10): cuenta de un socio o del personal del panel. El modal
     # deshabilita usuario y clave, y el servidor rechaza cambiarlos.
     cuenta_protegida = serializers.SerializerMethodField()
+    # Spec 007: "Presta todos los servicios" (0) o "N servicios" en la tarjeta.
+    servicios_count = serializers.SerializerMethodField()
+    # Spec 007 (CA-26): sin ninguna hora libre en 7 días. Solo en la LISTA de
+    # Barberos (la vista lo pide por contexto); en el detalle va None.
+    sin_horas_7d = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
@@ -67,6 +72,7 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'only_custom_hours',
                   'service_commissions',
                   'cuenta_protegida',
+                  'servicios_count', 'sin_horas_7d',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
@@ -74,6 +80,20 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     def get_cuenta_protegida(self, obj):
         from .accounts import es_cuenta_protegida
         return es_cuenta_protegida(obj.user if obj.user_id else None)
+
+    def get_servicios_count(self, obj):
+        from apps.bookings.validators import offered_service_ids
+        return len(offered_service_ids(obj))
+
+    def get_sin_horas_7d(self, obj):
+        if not self.context.get('con_sin_horas'):
+            return None
+        if not obj.is_available:
+            return False
+        from .ranking import reference_service
+        from .availability import next_free_slot
+        return next_free_slot(obj, reference_service(obj), horizon_days=7,
+                              shop_days=self.context.get('shop_days')) is None
 
     def validate(self, attrs):
         from django.contrib.auth.models import User
@@ -272,10 +292,15 @@ class BarberAdminSerializer(serializers.ModelSerializer):
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
         instance.save()
-        
-        if specialties is not None:
+
+        # H-1 (spec 007): en un PUT multipart sin `specialty_ids`, DRF entrega
+        # una lista vacía y cada "Guardar" del modal dejaba al barbero sin
+        # "Servicios que presta". Solo se cambia si el campo vino de verdad; el
+        # modal la guarda aparte con /api/admin/barbers/<id>/servicios/.
+        initial = getattr(self, 'initial_data', None) or {}
+        if specialties is not None and 'specialty_ids' in initial:
             instance.specialties.set(specialties)
-            
+
         return instance
 
 

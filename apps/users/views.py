@@ -769,8 +769,11 @@ def admin_manual_service_view(request):
 
             # Keratina, Color… solo los hace su barbero exclusivo (spec 002).
             # No se puede forzar: es quién sabe hacer el servicio.
-            from apps.bookings.validators import closing_problem, exclusive_barber_problem
-            not_his = exclusive_barber_problem(service, barber)
+            # Spec 007 (P-8): tampoco un servicio del catálogo que el barbero no
+            # presta ("Servicios que presta"). Un servicio nuevo escrito a mano
+            # nace inactivo y no lo limita la lista.
+            from apps.bookings.validators import closing_problem, service_barber_problem
+            not_his = service_barber_problem(service, barber)
             if not_his:
                 return JsonResponse({'error': not_his}, status=400)
 

@@ -22,6 +22,10 @@ except Exception:
 # (petición del dueño, 26-jul-2026).
 SUNDAY_SCHEDULE = {'start': '14:00', 'end': '19:00', 'last_start': '18:30'}
 
+# `booking_window(shop=...)`: "no me pasaron el horario especial del local,
+# búscalo". None es un valor válido (ese día no hay horario especial).
+_SHOP_NOT_GIVEN = object()
+
 
 def _parse_hhmm(value):
     """'HH:MM' → datetime.time. Devuelve None si viene vacío."""
@@ -224,7 +228,7 @@ class Barber(models.Model):
             'reason': custom.reason,
         }
 
-    def booking_window(self, target_date, work_hours=None):
+    def booking_window(self, target_date, work_hours=None, shop=_SHOP_NOT_GIVEN):
         """Ventana en la que se le puede RESERVAR a este barbero en `target_date`.
 
         Es su `day_window` recortada por el horario especial del local
@@ -234,11 +238,14 @@ class Barber(models.Model):
         disponibilidad y la validación usaban SOLO el horario del local esos
         días y podían ofrecer (o asignar con "El primero libre") a quien no
         trabaja. Local cerrado todo el día → None.
-        """
-        from apps.bookings.models import BlockedDate
 
+        `shop`: el `BlockedDate` de ese día (o None) ya cargado, para no
+        consultarlo día por día al buscar la próxima hora libre (spec 007).
+        """
         window = self.day_window(target_date, work_hours)
-        shop = BlockedDate.objects.filter(date=target_date).first()
+        if shop is _SHOP_NOT_GIVEN:
+            from apps.bookings.models import BlockedDate
+            shop = BlockedDate.objects.filter(date=target_date).first()
         if shop is None:
             return window
         if not (shop.start_time and shop.end_time) or window is None:
@@ -260,7 +267,7 @@ class Barber(models.Model):
             'reason': shop.description,
         }
 
-    def window_for_service(self, target_date, service, work_hours=None):
+    def window_for_service(self, target_date, service, work_hours=None, shop=_SHOP_NOT_GIVEN):
         """`booking_window` para un servicio concreto.
 
         Un servicio con `ends_before_close` (Keratina, 4 h) tiene que TERMINAR
@@ -268,7 +275,7 @@ class Barber(models.Model):
         cita" (`last_start`), así que no puede empezar a las 6:30 p. m. y acabar
         a las 10:30 p. m. Los demás servicios siguen igual (spec 002, P-3).
         """
-        window = self.booking_window(target_date, work_hours)
+        window = self.booking_window(target_date, work_hours, shop=shop)
         if window and window.get('last_start') and getattr(service, 'ends_before_close', False):
             window = {**window, 'last_start': None}
         return window

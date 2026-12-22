@@ -58,8 +58,9 @@ class CatalogoOficialTests(TestCase):
         return Barber.objects.create(user=user, barbershop=self.shop, display_name=name)
 
     def test_la_lista_oficial_trae_keratina_a_consulta_de_4_horas(self):
-        self.assertEqual(len(CANONICAL_SERVICES), 11)
-        self.assertEqual(len(CANONICAL_SLUGS), 11)
+        # 11 + Hidratación y Peinado para eventos (spec 007).
+        self.assertEqual(len(CANONICAL_SERVICES), 13)
+        self.assertEqual(len(CANONICAL_SLUGS), 13)
         keratina = next(s for s in CANONICAL_SERVICES if s['slug'] == 'keratina')
         self.assertEqual(keratina['name'], 'Keratina')
         self.assertEqual(keratina['duration_minutes'], 240)
@@ -112,7 +113,8 @@ class CatalogoOficialTests(TestCase):
         self.assertEqual(Service.objects.get(slug='keratina').exclusive_barber, frank)
         # Ya tenía otro exclusivo: no se cambia.
         self.assertEqual(Service.objects.get(slug='color-cabello').exclusive_barber, carlos)
-        self.assertEqual(result['frank_assigned'], ['keratina'])
+        # Spec 007: Hidratación y Peinado también son solo de Frank.
+        self.assertEqual(result['frank_assigned'], ['keratina', 'hidratacion', 'peinado-para-eventos'])
         # Los demás servicios no reciben exclusivo.
         self.assertIsNone(Service.objects.get(slug='silver-premium').exclusive_barber)
 
@@ -185,3 +187,69 @@ class MigracionKeratinaTests(TestCase):
         self.mig.forwards(global_apps, None)
         self.assertTrue(Service.objects.filter(slug='keratina', is_active=True).exists())
         self.assertFalse(BarberServiceCommission.objects.exists())
+
+
+class HidratacionYPeinadoTests(TestCase):
+    """Spec 007 (CA-21, CA-22): Hidratación y Peinado para eventos son servicios
+    de Frank a consulta, que el catálogo oficial deja activos en cada arranque."""
+
+    def _frank(self):
+        shop = Barbershop.objects.create(name='Área 30 Test')
+        user = User.objects.create_user('frank_hp', password='x')
+        return Barber.objects.create(user=user, barbershop=shop, display_name='Franko')
+
+    def test_estan_en_la_lista_oficial_a_consulta_y_solo_de_frank(self):
+        for slug, minutos in (('hidratacion', 90), ('peinado-para-eventos', 120)):
+            entry = next(s for s in CANONICAL_SERVICES if s['slug'] == slug)
+            self.assertTrue(entry['requires_consultation'])
+            self.assertTrue(entry['exclusive_to_frank'])
+            self.assertEqual(entry['duration_minutes'], minutos)
+            self.assertEqual(entry['price'], 0)
+
+    def test_dos_arranques_los_dejan_activos_a_consulta_y_de_frank(self):
+        frank = self._frank()
+        sync_canonical_services()
+        sync_canonical_services()
+        for slug in ('hidratacion', 'peinado-para-eventos'):
+            s = Service.objects.get(slug=slug)
+            self.assertTrue(s.is_active)
+            self.assertTrue(s.requires_consultation)
+            self.assertEqual(s.exclusive_barber, frank)
+
+    def test_salen_en_servicios_nativos_con_requires_consultation(self):
+        self._frank()
+        sync_canonical_services()
+        r = self.client.get('/api/servicios-nativos/')
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        items = data if isinstance(data, list) else data.get('servicios', data.get('results', []))
+        por_slug = {s.get('slug'): s for s in items if isinstance(s, dict)}
+        self.assertIn('hidratacion', por_slug)
+        self.assertTrue(por_slug['hidratacion']['requires_consultation'])
+        self.assertTrue(por_slug['peinado-para-eventos']['requires_consultation'])
+
+
+class MigracionHidratacionYPeinadoTests(TestCase):
+    """`services 0011` los crea si faltan (migrate corre antes que seed.py) y
+    no toca los que ya existen."""
+
+    def _run(self):
+        from importlib import import_module
+        from django.apps import apps as global_apps
+        mig = import_module('apps.services.migrations.0011_hidratacion_y_peinado')
+        mig.forwards(global_apps, None)
+
+    def test_crea_los_que_faltan_con_frank_y_no_pisa_los_existentes(self):
+        Service.objects.filter(slug__in=['hidratacion', 'peinado-para-eventos']).delete()
+        shop = Barbershop.objects.create(name='Área 30 Test')
+        frank = Barber.objects.create(user=User.objects.create_user('frank_m', password='x'),
+                                      barbershop=shop, display_name='Franko')
+        self._run()
+        h = Service.objects.get(slug='hidratacion')
+        self.assertTrue(h.is_active and h.requires_consultation)
+        self.assertEqual(h.exclusive_barber, frank)
+        self.assertEqual(h.duration_minutes, 90)
+        Service.objects.filter(pk=h.pk).update(description='Editada por un socio')
+        self._run()
+        self.assertEqual(Service.objects.get(slug='hidratacion').description, 'Editada por un socio')
+        self.assertEqual(Service.objects.filter(slug='hidratacion').count(), 1)

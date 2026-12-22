@@ -167,3 +167,14 @@ Rutas de prueba: `apps/<app>/tests.py`. Correr con `python manage.py test apps`.
 ### I-30 · El teléfono del cliente lo ve todo el personal
 
 - `BookingAdminSerializer` no lo oculta (`apps/bookings/serializers.py:43-45`). Prueba: `BookingBlockTests.test_barbero_ve_el_telefono_de_sus_clientes` (`apps/bookings/tests.py:235`).
+
+### I-31 · Un barbero solo recibe los servicios que presta, por cualquier camino (spec 007)
+
+- Lista "Servicios que presta" = `Barber.specialties`; vacía = presta todos; solo cuentan los servicios activos (los de "Servicio manual" nacen inactivos y no los limita). El exclusivo (spec 002) manda primero.
+- Una sola función: `service_barber_problem()` (`apps/bookings/validators.py`). La usan `_create_booking` (reserva web y walk-in), "El primero libre" (filtra candidatos con `barber_offers`), `admin_manual_service_view` (`apps/users/views.py`) y el `PATCH` de la cita (solo si cambia barbero o servicio).
+- Pruebas: `ServiciosPorBarberoReservaTests` (`apps/bookings/tests.py`), `ServiciosQuePrestaTests` (`apps/barbers/tests.py`).
+
+### I-32 · `/reservar/` muestra a todos los barberos disponibles; el orden nunca oculta a nadie (spec 007)
+
+- `booking_ranking()` (`apps/barbers/ranking.py`) lista todo `Barber` con `is_available=True` (incluido el independiente) y solo filtra por servicio cuando el cliente ya eligió uno. Sin horas en 14 días → al final con `proxima: null`. La respuesta pública no trae conteos de citas.
+- Pruebas: `OrdenReservaTests` (`apps/barbers/tests.py`).

@@ -130,6 +130,7 @@ class EventoIndependiente(models.Model):
         ('cita_reagendada', 'Cita reagendada'),
         ('cita_editada', 'Cita editada'),
         ('exportacion', 'Exportación'),
+        ('servicios_editados', 'Servicios que presta editados'),
         ('consulta_soporte', 'Consulta de soporte'),
     )
 

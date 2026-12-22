@@ -107,7 +107,7 @@ def upcoming_load(barber, *, days=7, today=None):
 
 - `barber_availability_view` queda como una envoltura: parsea parámetros, llama a `day_slots` y arma la misma respuesta (CA-29). Se escribe una prueba de **igualdad de salida** antes de mover el código.
 - `booking_window` consulta `BlockedDate` por día (`models.py:241`). Para no hacer 14 consultas, `day_slots` acepta la ventana ya calculada: `prefetched['window_by_date']`, calculado en `next_free_slot` con un solo `BlockedDate.objects.filter(date__range=…)` y `work_hours` precargados (`day_window(target_date, work_hours=lista)` ya acepta la lista, `models.py:189`).
-- **Duración de referencia para "próxima hora libre"** (sin servicio elegido todavía): la del servicio **más corto que ese barbero presta y se puede reservar** (sin los a consulta), con `effective_duration_minutes`. Si no presta ninguno, 30 min. Frank siempre 120 (I-6).
+- **Duración de referencia para "próxima hora libre"** (sin servicio elegido todavía): la del servicio **más corto que ese barbero presta y se puede reservar de al menos 30 min** (sin los a consulta), con `effective_duration_minutes`; así la hora de la tarjeta sirve para un corte (Silver, 60) y no solo para Diseño de cejas (15) o de barba (20). Si solo presta servicios cortos, el más corto. Si no presta ninguno, 30 min. Frank siempre 120 (I-6). *(Ajuste del 21-dic-2026 al implementar.)*
 
 ### B. Orden de los barberos: `apps/barbers/ranking.py` (nuevo) y `GET /api/reserva/barberos/`
 

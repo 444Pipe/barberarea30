@@ -60,6 +60,71 @@ def exclusive_barber_problem(service, barber):
     return f'El servicio {service.name} solo lo hace {name}.'
 
 
+# ── Servicios que presta cada barbero (spec 007, design §2.C) ─────────────
+
+def offered_service_ids(barber):
+    """Ids de los servicios ACTIVOS marcados en "Servicios que presta".
+
+    Vacío = el barbero presta todos los servicios. Usa el `prefetch_related
+    ('specialties')` si lo hay. Un servicio marcado que después se desactivó
+    no cuenta: si solo quedan inactivos, vuelve a prestar todo.
+    """
+    if barber is None:
+        return set()
+    return {s.id for s in barber.specialties.all() if s.is_active}
+
+
+def barber_offers(barber, service, offered_ids=None):
+    """True si `barber` presta `service`:
+
+    - si el servicio es exclusivo de otro barbero → False (spec 002, manda siempre);
+    - si el servicio está inactivo (los que crea "Servicio manual", p. ej.
+      "10.22 Kuul") → True: la lista solo habla del catálogo activo, que es lo
+      que se marca en el modal;
+    - si el barbero no tiene servicios marcados → True (lista vacía = todo);
+    - si no → que esté en su lista.
+
+    `offered_ids` permite pasar `offered_service_ids(barber)` ya calculado.
+    """
+    if service is None or barber is None:
+        return True
+    if service.exclusive_barber_id and service.exclusive_barber_id != barber.id:
+        return False
+    if not service.is_active:
+        return True
+    ids = offered_service_ids(barber) if offered_ids is None else offered_ids
+    return not ids or service.id in ids
+
+
+def service_barber_problem(service, barber):
+    """Regla única de "este barbero hace este servicio" (spec 007, I-31).
+
+    Devuelve None si puede, o el mensaje del 400. Primero la de siempre del
+    exclusivo (mismo mensaje, spec 002); después la lista "Servicios que
+    presta". La usan la reserva web, el walk-in, "El primero libre", el
+    "Servicio manual" y la edición de la cita (PATCH).
+    """
+    not_his = exclusive_barber_problem(service, barber)
+    if not_his:
+        return not_his
+    if not barber_offers(barber, service):
+        return f'El servicio {service.name} no lo presta {barber.display_name}.'
+    return None
+
+
+def services_for(barber, qs=None):
+    """Servicios activos que presta `barber` (lista), en el orden de `qs`.
+
+    Incluye los "a consulta": la web los muestra con "Consulta" y WhatsApp.
+    """
+    from apps.services.models import Service
+
+    if qs is None:
+        qs = Service.objects.filter(is_active=True)
+    ids = offered_service_ids(barber)
+    return [s for s in qs if s.is_active and barber_offers(barber, s, ids)]
+
+
 def closing_problem(barber, service, date, time, duration_minutes):
     """Un servicio con `ends_before_close` (Keratina) tiene que TERMINAR
     antes del cierre de ese día, también domingos y festivos (spec 002, P-3).

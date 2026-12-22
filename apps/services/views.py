@@ -45,6 +45,8 @@ def obtener_servicios_nativos(request):
         servicios = list(Service.objects.filter(is_active=True).order_by('price').values(
             'id', 'name', 'price', 'duration_minutes', 'description',
             'exclusive_barber_id', 'requires_consultation',
+            # Spec 007: la web agrupa hombre / dama / a consulta por servicio.
+            'slug', 'category',
         ))
         return JsonResponse({'servicios': servicios}, safe=False, encoder=DjangoJSONEncoder)
     except Exception:

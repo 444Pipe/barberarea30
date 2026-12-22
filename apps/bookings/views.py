@@ -143,6 +143,16 @@ def _bloquear_silla(barber):
     list(Barber.objects.select_for_update().filter(id__in=sorted(barber.silla_ids())).order_by('id'))
 
 
+def _sin_horas_7d(barber):
+    """Spec 007 (CA-26): True si el barbero recibe citas pero no tiene ninguna
+    hora libre en los próximos 7 días (p. ej. "horario a elección" sin franjas)."""
+    if barber is None or not barber.is_available:
+        return False
+    from apps.barbers.availability import next_free_slot
+    from apps.barbers.ranking import reference_service
+    return next_free_slot(barber, reference_service(barber), horizon_days=7) is None
+
+
 def _create_booking(request, data, *, is_walk_in, force=False):
     """Crea una reserva. Lo comparten el sitio público y el walk-in del panel.
 
@@ -221,6 +231,12 @@ def _create_booking(request, data, *, is_walk_in, force=False):
             candidates = candidates.filter(id=service.exclusive_barber.id)
             if not candidates.exists():
                 return Response({'error': 'El barbero asignado para este servicio exclusivo no está disponible.'}, status=400)
+        # Spec 007: solo entre los que prestan ese servicio ("Servicios que presta").
+        from .validators import barber_offers
+        candidates = [b for b in candidates.prefetch_related('specialties')
+                      if barber_offers(b, service)]
+        if not candidates:
+            return Response({'error': 'Ningún barbero disponible presta ese servicio.'}, status=400)
         # "El primero libre": entre los barberos SIN cruces, dentro de su
         # horario y SIN bloqueo, el que tenga MENOS citas ese día, para repartir
         # las reservas web (decisión del dueño, nov-2026; antes se llevaba todo
@@ -241,8 +257,9 @@ def _create_booking(request, data, *, is_walk_in, force=False):
             barber = Barber.objects.get(pk=barber_id, is_available=True)
         except (Barber.DoesNotExist, ValueError, TypeError):
             return Response({'error': 'Barbero no disponible'}, status=400)
-        from .validators import exclusive_barber_problem
-        not_his = exclusive_barber_problem(service, barber)
+        # Exclusivo (spec 002) y "Servicios que presta" (spec 007): una sola regla.
+        from .validators import service_barber_problem
+        not_his = service_barber_problem(service, barber)
         if not_his:
             return Response({'error': not_his}, status=400)
 
@@ -722,6 +739,9 @@ def admin_my_agenda_view(request):
         # Spec 005: el independiente maneja su propio horario.
         'can_edit_hours': is_admin or _es_dueno_indep(request.user, barber),
         'independiente': barber.es_independiente,
+        # Spec 007 (CA-26): "Los clientes no te pueden reservar en los
+        # próximos 7 días" (sin ninguna hora libre en 7 días).
+        'sin_horas_7d': _sin_horas_7d(barber),
         'show_sold': show_sold,
         'barbers': barbers,
         'start': start.strftime('%Y-%m-%d'),
@@ -882,6 +902,9 @@ def admin_booking_detail_view(request, booking_id):
         # Track status changes
         old_status = booking.status
         new_status = data.get('status', old_status)
+        # Spec 007: "Servicios que presta" solo se revisa si cambia el barbero o
+        # el servicio (el panel manda los dos en cada edición).
+        old_barber_service = (str(booking.barber_id), str(booking.service_id))
 
         if old_status == 'completed':
             if not (profile and profile.is_superadmin):
@@ -955,9 +978,13 @@ def admin_booking_detail_view(request, booking_id):
         # Keratina, Color… solo los hace su barbero exclusivo (spec 002): no se
         # le pueden pasar a otro barbero ni cambiar el servicio por uno de ellos.
         if is_operational_or_super and ('barber' in data or 'service' in data):
-            from .validators import exclusive_barber_problem
+            from .validators import exclusive_barber_problem, service_barber_problem
             try:
                 not_his = exclusive_barber_problem(booking.service, booking.barber)
+                # Spec 007: tampoco se le pasa un servicio que no presta.
+                cambio = (str(booking.barber_id), str(booking.service_id)) != old_barber_service
+                if not not_his and cambio:
+                    not_his = service_barber_problem(booking.service, booking.barber)
             except (Barber.DoesNotExist, Service.DoesNotExist, ValueError, TypeError):
                 return Response({'ok': False, 'error': 'Barbero o servicio no válido.'}, status=400)
             if not_his:

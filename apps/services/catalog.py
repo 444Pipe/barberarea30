@@ -74,6 +74,22 @@ CANONICAL_SERVICES = [
      'requires_consultation': True,
      'ends_before_close': True,
      'exclusive_to_frank': True},
+    # ─── Hidratación y Peinado para eventos a consulta (spec 007) ──────
+    # Cristian, 18-dic-2026: sacarlos de la presentación de Franko y volverlos
+    # servicios. Igual que Color y Keratina: "Consulta" → WhatsApp, y se
+    # agendan desde "Servicio manual" con el precio acordado. Solo Frank.
+    {'name': 'Hidratación', 'slug': 'hidratacion',
+     'category': 'vip', 'price': 0, 'duration_minutes': 90,
+     'description': 'Hidratación profunda para cabello de hombre o mujer, según el diagnóstico capilar. El precio depende del largo y del estado del cabello: lo coordinamos contigo por WhatsApp.',
+     'features': ['Diagnóstico capilar', 'Hidratación profesional', 'Secado y estilismo'],
+     'requires_consultation': True,
+     'exclusive_to_frank': True},
+    {'name': 'Peinado para eventos', 'slug': 'peinado-para-eventos',
+     'category': 'vip', 'price': 0, 'duration_minutes': 120,
+     'description': 'Peinados estructurados para grados, matrimonios y eventos. El precio depende del estilo y del largo del cabello: lo coordinamos contigo por WhatsApp.',
+     'features': ['Asesoría de estilo', 'Peinado estructurado', 'Fijación de larga duración'],
+     'requires_consultation': True,
+     'exclusive_to_frank': True},
     {'name': 'Silver premium + Barba', 'slug': 'silver-premium-barba', 'price': 40000,
      'duration_minutes': 80,
      # Silver Premium (5 ítems) + ritual de barba (4 ítems) = 9 viñetas.

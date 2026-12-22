@@ -102,10 +102,7 @@ def barber_availability_view(request, barber_id):
         return Response({'error': 'Barbero no encontrado'},
                         status=status.HTTP_404_NOT_FOUND)
 
-    # ── Duración del servicio seleccionado (default 30 min) ──────────────────
-    # Frank usa siempre 2h por servicio, sin importar la duración nominal.
-    SLOT_SIZE = 30  # cada bloque horario en el calendario = 30 min
-    service_duration = SLOT_SIZE  # duración a reservar
+    # Servicio elegido (opcional): define la duración a reservar.
     svc = None
     service_id = request.query_params.get('service_id')
     if service_id:
@@ -113,25 +110,13 @@ def barber_availability_view(request, barber_id):
             svc = Service.objects.get(pk=service_id)
         except Service.DoesNotExist:
             svc = None
-    if svc is not None:
-        service_duration = barber.effective_duration_minutes(svc)
-    elif barber.is_frank:
-        # Sin servicio pero es Frank → todavía bloquea 2h por slot
-        service_duration = 120
 
-    # Cuántos bloques de 60 min ocupa este servicio (mínimo 1)
-    slots_needed = max(1, -(-service_duration // SLOT_SIZE))  # ceil division
-
-    # ── Ventana de atención del día ─────────────────────────────────────────
-    # El horario del barbero (festivo → dominical, horario de trabajo, "a
-    # elección") recortado por el horario especial del local si lo hay
-    # (BlockedDate). Local cerrado, o barbero que no atiende ese día → day_off.
-    # `last_start` (si viene) es la hora de la ÚLTIMA cita agendable: el
-    # servicio puede terminar después del cierre.
-    # Un servicio que debe terminar antes del cierre (Keratina) no usa la
-    # "última cita" del domingo/festivo (spec 002, P-3).
-    window = barber.window_for_service(target_date, svc)
-    if not window:
+    # El cálculo vive en apps/barbers/availability.py (spec 007): ventana del
+    # día (horario, festivos, "a elección", horario especial del local), citas
+    # de toda la silla, bloqueos y horas ya pasadas. Respuesta sin cambios.
+    from .availability import day_slots
+    result = day_slots(barber, target_date, svc)
+    if result['day_off']:
         return Response({
             'barber_id': barber.id,
             'barber_name': barber.display_name,
@@ -139,110 +124,18 @@ def barber_availability_view(request, barber_id):
             'day_off': True,
             'slots': [],
         })
-    start_time = window['start']
-    end_time = window['end']
-    last_start = window['last_start']
-
-    # Get existing bookings for this barber on this date
-    # Solo las reservas 'pending'/'confirmed' ocupan el slot, igual que en la
-    # creación de reservas. Una cita 'completed' ya fue atendida y no debe
-    # pintar el horario como ocupado (antes se usaba .exclude(status='cancelled'),
-    # que dejaba 'completed' bloqueando el slot).
-    # Misma silla (spec 005): las citas del otro perfil de la misma persona
-    # también ocupan la hora (Cristian del local ↔ independiente).
-    booked = Booking.objects.filter(
-        barber_id__in=barber.silla_ids(), date=target_date,
-        status__in=['pending', 'confirmed'],
-    ).values_list('barber_id', 'time', 'duration_minutes')
-
-    booked_ranges = []
-    for bk_barber_id, bk_time, bk_duration in booked:
-        bk_start = datetime.combine(target_date, bk_time)
-        bk_end = bk_start + timedelta(minutes=barber.occupied_minutes_in_silla(bk_barber_id, bk_duration))
-        booked_ranges.append((bk_start, bk_end))
-
-    # Get barber-specific unavailability blocks for this date
-    unavail_blocks = BarberUnavailability.objects.filter(
-        barber=barber, date=target_date
-    ).values_list('start_time', 'end_time')
-    unavail_ranges = [
-        (datetime.combine(target_date, s), datetime.combine(target_date, e))
-        for s, e in unavail_blocks
-    ]
-
-    # ── Generar slots de 60 min ──────────────────────────────────────────────
-    # Para cada slot verificamos que TODOS los bloques que necesita el servicio
-    # estén libres. Ejemplo: Diamond VIP (120 min) a las 11:00 necesita
-    # que tanto 11:00–12:00 como 12:00–13:00 estén disponibles.
-    slots = []
-    current = datetime.combine(target_date, start_time)
-    end = datetime.combine(target_date, end_time)
-    now_local = timezone.localtime()
-
-    # Hasta dónde se ofrecen slots. Con `last_start` el último turno es esa
-    # hora exacta (domingos y festivos: 6:30 p.m.); sin él, se ofrecen bloques
-    # hasta el cierre y el servicio debe caber antes de esa hora.
-    if last_start:
-        slot_limit = datetime.combine(target_date, last_start) + timedelta(minutes=SLOT_SIZE)
-    else:
-        slot_limit = end
-
-    while current < slot_limit:
-        slot_end = current + timedelta(minutes=SLOT_SIZE)
-        # El servicio ocuparía desde current hasta current + service_duration
-        service_end = current + timedelta(minutes=service_duration)
-
-        is_available = True
-
-        # 1. Sin `last_start`, el servicio debe caber dentro del horario
-        if not last_start and service_end > end:
-            is_available = False
-
-        # 2. Verificar conflicto con reservas existentes para TODA la ventana del servicio
-        if is_available:
-            for br_start, br_end in booked_ranges:
-                if current < br_end and service_end > br_start:
-                    is_available = False
-                    break
-
-        # 3. Verificar conflicto con bloqueos manuales para TODA la ventana
-        if is_available:
-            for ur_start, ur_end in unavail_ranges:
-                if current < ur_end and service_end > ur_start:
-                    is_available = False
-                    break
-
-        # 4. Si es hoy, marcar horas pasadas como no disponibles
-        if is_available and target_date == now_local.date() and current.time() <= now_local.time():
-            is_available = False
-
-        slots.append({
-            'time': current.strftime('%H:%M'),
-            'available': is_available,
-        })
-        current = slot_end
-
-    total_slots = len(slots)
-    available_count = sum(1 for s in slots if s['available'])
-
-    if available_count == 0:
-        availability_status = 'unavailable'
-    elif available_count < total_slots * 0.3:
-        availability_status = 'partial'
-    else:
-        availability_status = 'available'
 
     return Response({
         'barber_id': barber.id,
         'barber_name': barber.display_name,
         'date': date_str,
         'day_off': False,
-        'availability_status': availability_status,
-        'available_count': available_count,
-        'total_slots': total_slots,
-        'slots': slots,
-        'service_duration': service_duration,
-        'slots_needed': slots_needed,
+        'availability_status': result['availability_status'],
+        'available_count': result['available_count'],
+        'total_slots': result['total_slots'],
+        'slots': result['slots'],
+        'service_duration': result['service_duration'],
+        'slots_needed': result['slots_needed'],
     })
 
 
@@ -275,6 +168,19 @@ class BarberAdminListCreateView(generics.ListCreateAPIView):
         if es_soporte(self.request.user):
             qs = qs.exclude(misma_persona_de__isnull=False, is_available=False)
         return qs
+
+    def get_serializer_context(self):
+        # Spec 007 (CA-26): la lista trae `sin_horas_7d` (insignia "Sin horas
+        # libres en 7 días"). El horario especial del local se carga una vez.
+        context = super().get_serializer_context()
+        if self.request.method == 'GET':
+            from datetime import timedelta as _td
+            from apps.bookings.models import BlockedDate
+            hoy = timezone.localdate()
+            context['con_sin_horas'] = True
+            context['shop_days'] = {b.date: b for b in BlockedDate.objects.filter(
+                date__range=(hoy, hoy + _td(days=6)))}
+        return context
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -460,6 +366,133 @@ def obtener_barberos_nativos(request):
             'independiente': b.es_independiente,   # spec 005: fuera de "El primero libre"
         })
     return JsonResponse({'barberos': barberos}, safe=False)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def reserva_barberos_view(request):
+    """GET /api/reserva/barberos/[?servicio=<id>] — barberos de `/reservar/`
+    en el orden de la web (spec 007, design §2.B).
+
+    `{"fecha", "horizonte_dias", "barberos": [{"id", "nombre", "avatar",
+    "bio", "independiente", "proxima": {"date", "time"} | null, "servicios"}]}`.
+    No expone cuántas citas tiene cada uno (CA-12). Caché de 60 s por minuto
+    (CA-11): la reserva igual se vuelve a validar en el servidor.
+    """
+    from django.core.cache import cache
+    from .ranking import HORIZON_DAYS, booking_ranking
+
+    servicio = None
+    raw = (request.query_params.get('servicio') or '').strip()
+    if raw:
+        servicio = (Service.objects.filter(pk=raw, is_active=True).first() if raw.isdigit()
+                    else Service.objects.filter(slug=raw, is_active=True).first())
+        if servicio is None:
+            return Response({'error': 'Servicio no válido'}, status=status.HTTP_400_BAD_REQUEST)
+
+    now = timezone.localtime()
+    key = f'reserva:barberos:{servicio.id if servicio else "-"}:{now:%Y-%m-%d %H:%M}'
+    data = cache.get(key)
+    if data is None:
+        data = {
+            'fecha': now.date().isoformat(),
+            'horizonte_dias': HORIZON_DAYS,
+            'barberos': booking_ranking(now=now, service=servicio),
+        }
+        cache.set(key, data, 60)
+    return Response(data)
+
+
+def _servicios_payload(barber):
+    """Lo que ven el GET y el PUT de /api/admin/barbers/<id>/servicios/."""
+    from apps.bookings.validators import offered_service_ids
+
+    marcados = offered_service_ids(barber)
+    servicios = []
+    for s in (Service.objects.filter(is_active=True).select_related('exclusive_barber')
+              .order_by('display_order', 'name')):
+        if s.requires_consultation:
+            grupo = 'consulta'
+        elif 'dama' in (s.slug or '').lower():
+            grupo = 'dama'
+        else:
+            grupo = 'hombre'
+        servicios.append({
+            'id': s.id,
+            'name': s.name,
+            'slug': s.slug,
+            'category': s.category,
+            'requires_consultation': s.requires_consultation,
+            'exclusive_barber_id': s.exclusive_barber_id,
+            'exclusive_barber_name': s.exclusive_barber.display_name if s.exclusive_barber_id else None,
+            'grupo': grupo,
+        })
+    return {'barber_id': barber.id, 'service_ids': sorted(marcados), 'servicios': servicios}
+
+
+@api_view(['GET', 'PUT'])
+@permission_classes([IsAdminOrAboveWithWriteBatman])
+def barber_servicios_view(request, barber_id):
+    """GET/PUT /api/admin/barbers/<id>/servicios/ — "Servicios que presta"
+    (spec 007, design §2.C).
+
+    PUT `{"service_ids": [..]}` (JSON). Lista vacía = presta todos los
+    servicios. Mismo permiso y mismo alcance que la ficha (`BarberAdminDetailView`):
+    leen admin, operativo y socios; escriben admin y socios; el independiente
+    solo existe para soporte (404 para el local). Se separa del PUT de la ficha
+    porque en multipart no se puede mandar una lista vacía.
+    """
+    from apps.independientes.acceso import barberos_visibles
+
+    barber = barberos_visibles(request.user, Barber.objects.all()).filter(pk=barber_id).first()
+    if barber is None:
+        return Response({'error': 'Barbero no encontrado'}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response(_servicios_payload(barber))
+
+    ids = request.data.get('service_ids') if hasattr(request.data, 'get') else None
+    if not isinstance(ids, list):
+        return Response({'error': 'Envía service_ids como una lista de ids.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    try:
+        ids = {int(i) for i in ids}
+    except (TypeError, ValueError):
+        return Response({'error': 'service_ids debe tener solo números.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    validos = set(Service.objects.filter(pk__in=ids, is_active=True).values_list('id', flat=True))
+    if ids - validos:
+        return Response({'error': 'Hay servicios que no existen o no están activos: '
+                                  + ', '.join(str(i) for i in sorted(ids - validos))},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+    from apps.bookings.validators import offered_service_ids
+    antes = sorted(offered_service_ids(barber))
+    with transaction.atomic():
+        barber.specialties.set(sorted(ids))
+    barber = Barber.objects.prefetch_related('specialties').get(pk=barber.pk)
+    despues = sorted(offered_service_ids(barber))
+    if antes != despues:
+        nombres = dict(Service.objects.filter(pk__in=set(antes) | set(despues)).values_list('id', 'name'))
+        entran = [nombres[i] for i in despues if i not in antes]
+        salen = [nombres[i] for i in antes if i not in despues]
+        resumen = ', '.join(nombres[i] for i in despues) if despues else 'todos los servicios'
+        if barber.es_independiente:
+            # Spec 005: lo del independiente va a su bitácora privada.
+            from apps.independientes.services import registrar_evento
+            registrar_evento(barber, request.user, 'servicios_editados', barber.pk,
+                             antes=antes, despues=despues, entran=entran, salen=salen)
+        else:
+            from apps.analytics.models import log_audit
+            log_audit(
+                user=request.user, action='update', obj=barber,
+                changes={'specialties': [antes, despues]}, request=request,
+                extra_data={
+                    'msg': f'Servicios que presta {barber.display_name}: {resumen}',
+                    'entran': entran, 'salen': salen,
+                },
+            )
+    return Response(_servicios_payload(barber))
 
 
 # ─── Barber Unavailability ────────────────────────────────
