@@ -1703,3 +1703,126 @@ class MiniaturaDeFotoTests(TestCase):
 
     def test_sin_foto_da_none(self):
         self.assertIsNone(self._barber(None))
+
+
+class FotosLivianasTests(TestCase):
+    """Dic-2026: la web pide a Cloudinary la foto del tamaño en que la muestra
+    (el inicio bajaba 27 MB en el celular) y el panel guarda las fotos nuevas
+    reducidas."""
+
+    URL = 'https://res.cloudinary.com/demo/image/upload/v1/media/gallery/1001055792_v5jodi'
+
+    def test_foto_srcset_y_grande_en_cloudinary(self):
+        from apps.barbers import images
+        base = 'https://res.cloudinary.com/demo/image/upload/'
+        self.assertEqual(images.foto(self.URL),
+                         base + 'c_limit,w_700,f_auto,q_auto/v1/media/gallery/1001055792_v5jodi')
+        self.assertEqual(images.foto(self.URL, 400),
+                         base + 'c_limit,w_400,f_auto,q_auto/v1/media/gallery/1001055792_v5jodi')
+        srcset = images.foto_srcset(self.URL)
+        self.assertEqual([p.rsplit(' ', 1)[1] for p in srcset.split(', ')], ['400w', '700w', '1000w'])
+        self.assertIn('c_limit,w_1600,h_1600,f_auto,q_auto/', images.foto_grande(self.URL))
+
+    def test_fuera_de_cloudinary_queda_igual(self):
+        from apps.barbers import images
+        self.assertEqual(images.foto('/media/gallery/a.jpg'), '/media/gallery/a.jpg')
+        self.assertEqual(images.foto_srcset('/media/gallery/a.jpg'), '')
+        self.assertEqual(images.foto_grande('/media/gallery/a.jpg'), '/media/gallery/a.jpg')
+        self.assertIsNone(images.foto(None))
+        self.assertEqual(images.foto_srcset(None), '')
+
+    def test_api_de_galeria_trae_las_versiones_livianas(self):
+        from apps.barbers.models import GalleryImage
+        GalleryImage.objects.create(image='gallery/a.jpg', title='Fade')
+        item = self.client.get('/api/gallery/').json()[0]
+        for campo in ('image', 'image_src', 'image_srcset', 'image_grande'):
+            self.assertIn(campo, item)
+
+    def test_api_de_barberos_trae_las_versiones_livianas(self):
+        shop = Barbershop.objects.create(name='Área 30')
+        Barber.objects.create(user=User.objects.create_user('saban'), display_name='Saban',
+                              barbershop=shop, avatar='barbers/s.jpg')
+        b = self.client.get('/api/barbers/').json()[0]
+        self.assertTrue(b['avatar'].endswith(b['avatar_src']))   # local: sin Cloudinary, la misma
+        self.assertEqual(b['avatar_srcset'], '')
+
+    def test_inicio_usa_el_filtro_de_fotos(self):
+        shop = Barbershop.objects.create(name='Área 30')
+        Barber.objects.create(user=User.objects.create_user('saban'), display_name='Saban',
+                              barbershop=shop, avatar='barbers/s.jpg')
+        r = self.client.get('/')
+        self.assertContains(r, '/media/barbers/s.jpg')
+        self.assertContains(r, 'images/area30-logo')   # con hash de WhiteNoise
+        self.assertNotContains(r, 'AREA 30.png')
+        self.assertNotContains(r, 'AREA%2030.png')
+
+    def test_filtro_de_plantilla_en_cloudinary(self):
+        from django.template import Context, Template
+        html = Template('{% load fotos %}<img src="{{ u|foto }}" srcset="{{ u|foto_srcset }}">').render(
+            Context({'u': self.URL}))
+        self.assertIn('c_limit,w_700,f_auto,q_auto/', html)
+        self.assertIn('1000w', html)
+
+    # ── Reducir al subir ──
+    def _jpeg(self, size, nombre='foto.jpg', liviana=False, **kw):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        buf = io.BytesIO()
+        im = Image.linear_gradient('L').resize(size) if liviana else Image.effect_noise(size, 80)
+        im.convert('RGB').save(buf, 'JPEG', quality=95, **kw)
+        return SimpleUploadedFile(nombre, buf.getvalue(), content_type='image/jpeg')
+
+    def test_reduce_una_foto_grande_del_celular(self):
+        from PIL import Image
+        from apps.barbers.images import reducir_subida
+        original = self._jpeg((3000, 4000))
+        reducida = reducir_subida(original)
+        im = Image.open(reducida)
+        self.assertEqual(max(im.size), 2000)
+        self.assertEqual(im.size, (1500, 2000))
+        self.assertLess(reducida.size, original.size)
+        self.assertEqual(reducida.name, 'foto.jpg')
+
+    def test_respeta_la_rotacion_del_celular(self):
+        from PIL import Image
+        from apps.barbers.images import reducir_subida
+        exif = Image.Exif()
+        exif[0x0112] = 6   # girada 90°: se guarda de lado y el celular la endereza
+        reducida = reducir_subida(self._jpeg((4000, 3000), exif=exif.tobytes()))
+        self.assertEqual(Image.open(reducida).size, (1500, 2000))
+
+    def test_foto_chica_queda_igual(self):
+        from apps.barbers.images import reducir_subida
+        chica = self._jpeg((800, 600))
+        self.assertIs(reducir_subida(chica), chica)
+
+    def test_png_con_transparencia_sigue_siendo_png(self):
+        import io
+        from PIL import Image
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.barbers.images import reducir_subida
+        buf = io.BytesIO()
+        Image.effect_noise((3000, 3000), 80).convert('RGBA').save(buf, 'PNG')
+        reducida = reducir_subida(SimpleUploadedFile('logo.png', buf.getvalue(), content_type='image/png'))
+        im = Image.open(reducida)
+        self.assertEqual((im.format, im.mode, im.size), ('PNG', 'RGBA', (2000, 2000)))
+
+    def test_archivo_que_no_es_imagen_queda_igual(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.barbers.images import reducir_subida
+        raro = SimpleUploadedFile('foto.jpg', b'esto no es una imagen', content_type='image/jpeg')
+        self.assertIs(reducir_subida(raro), raro)
+
+    def test_subir_a_la_galeria_guarda_la_foto_reducida(self):
+        from PIL import Image
+        from apps.barbers.models import GalleryImage
+        admin = User.objects.create_superuser('socio', password='x')
+        UserProfile.objects.create(user=admin, role='superadmin')
+        self.client.force_login(admin)
+        with self.settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.InMemoryStorage'},
+                                     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}}):
+            r = self.client.post('/api/admin/gallery/', {'image': self._jpeg((3000, 4000), liviana=True), 'title': 'Fade'})
+            self.assertEqual(r.status_code, 201, r.content[:300])
+            g = GalleryImage.objects.get()
+            self.assertEqual(max(Image.open(g.image).size), 2000)

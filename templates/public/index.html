@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-{% load static %}
+{% load static fotos %}
 <html lang="es">
 
 <head>
@@ -14,7 +14,7 @@
   <!-- Pantalla de carga -->
   <div id="splash-screen" role="status" aria-label="Cargando Área 30 Barber Club">
     <div class="splash-stage">
-      <img src="{% static 'images/AREA 30.png' %}" alt="Área 30 Barber Club"
+      <img src="{% static 'images/area30-logo.webp' %}" alt="Área 30 Barber Club" width="634" height="394"
            class="splash-logo"
            onerror="document.getElementById('splash-screen').classList.add('no-logo');this.remove();">
       <div class="splash-fallback" aria-hidden="true">ÁREA 30<span>Barber Club</span></div>
@@ -84,7 +84,10 @@
 
         <!-- Foto real del local (sin imágenes renderizadas en el inicio) -->
         <figure class="in-hero-photo">
-          <img src="{% static 'images/hero.jpeg' %}" alt="Interior de Área 30 Barber Club: sala de espera y sillas de barbería"
+          <img src="{% static 'images/hero-1320.webp' %}"
+            srcset="{% static 'images/hero-720.webp' %} 720w, {% static 'images/hero-1320.webp' %} 1320w"
+            sizes="(min-width: 900px) 50vw, 100vw"
+            alt="Interior de Área 30 Barber Club: sala de espera y sillas de barbería"
             fetchpriority="high" width="1320" height="988">
           <figcaption>C.C. Sunrise · Restrepo</figcaption>
         </figure>
@@ -218,7 +221,7 @@
           <a class="in-barber" href="/reservar/?barbero={{ b.id }}">
             <span class="in-barber-photo">
               {% if b.avatar %}
-              <img src="{{ b.avatar.url }}" alt="" loading="lazy">
+              {% with url=b.avatar.url %}<img src="{{ url|foto }}"{% with s=url|foto_srcset %}{% if s %} srcset="{{ s }}" sizes="(min-width: 900px) 280px, 60vw"{% endif %}{% endwith %} alt="" loading="lazy" decoding="async">{% endwith %}
               {% else %}
               <span class="in-barber-mono" aria-hidden="true">{{ b.display_name|slice:":1"|upper }}</span>
               {% endif %}

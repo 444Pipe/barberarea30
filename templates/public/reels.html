@@ -122,7 +122,7 @@
 
   <!-- Barra superior -->
   <nav class="rl-nav" aria-label="Principal">
-    <a href="/" aria-label="Área 30 Barber Club, inicio"><img src="{% static 'images/AREA 30.png' %}" alt="Área 30 Barber Club"></a>
+    <a href="/" aria-label="Área 30 Barber Club, inicio"><img src="{% static 'images/area30-logo-sm.webp' %}" alt="Área 30 Barber Club" width="300" height="186"></a>
     <div class="rl-nav-links">
       <a href="/gallery/" class="in-nav-link">Galería</a>
       <a href="/profesionales/" class="in-nav-link">Profesionales</a>
@@ -198,7 +198,7 @@
         <div class="reel-slide" data-index="${i}" id="slide-${i}">
           <!-- Video -->
           ${r.thumbnail
-            ? `<img src="${esc(r.thumbnail)}" class="reel-video" alt="${esc(r.title || 'Reel')}">
+            ? `<img src="${esc(r.thumbnail_src || r.thumbnail)}" class="reel-video" alt="${esc(r.title || 'Reel')}">
                <video class="reel-video absolute inset-0" src="${esc(r.video)}" loop playsinline muted preload="none" id="vid-${i}"></video>`
             : `<video class="reel-video" src="${esc(r.video)}" loop playsinline muted preload="metadata" id="vid-${i}"></video>`
           }

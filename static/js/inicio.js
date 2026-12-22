@@ -193,7 +193,10 @@
     var film = $('in-film');
     if (!film || !Array.isArray(items) || !items.length) return;
     film.innerHTML = items.slice(0, 10).map(function (g) {
-      return '<a href="/gallery/"><img src="' + esc(g.image) + '" alt="' + esc(g.title || 'Trabajo de Área 30') + '" loading="lazy"></a>';
+      // Fotos livianas (dic-2026): versión del tamaño de la tarjeta, no el original.
+      return '<a href="/gallery/"><img src="' + esc(g.image_src || g.image) + '"' +
+        (g.image_srcset ? ' srcset="' + esc(g.image_srcset) + '" sizes="(min-width: 523px) 230px, 44vw"' : '') +
+        ' alt="' + esc(g.title || 'Trabajo de Área 30') + '" loading="lazy" decoding="async"></a>';
     }).join('');
     film.hidden = false;
   }).catch(function () { /* sin galería: solo quedan los botones */ });

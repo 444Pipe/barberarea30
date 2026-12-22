@@ -112,7 +112,7 @@ function renderGallery(images) {
     const etiqueta = img.title ? `Eliminar la foto ${img.title}` : 'Eliminar esta foto';
     return `
       <figure class="flex flex-col rounded-lg overflow-hidden bg-jet border border-white/5">
-        <img src="${esc(img.image)}" alt="${esc(img.title || 'Foto de la galería')}" loading="lazy" class="w-full aspect-square object-cover bg-jet-lighter">
+        <img src="${esc(img.image_src || img.image)}" alt="${esc(img.title || 'Foto de la galería')}" loading="lazy" class="w-full aspect-square object-cover bg-jet-lighter">
         <figcaption class="flex-1 flex flex-wrap content-between items-center gap-2 p-2">
           <div class="min-w-0 flex-[999_1_6rem]">${titulo}${barbero}</div>
           <button type="button" data-act="eliminar-foto" data-id="${Number(img.id)}" aria-label="${esc(etiqueta)}"

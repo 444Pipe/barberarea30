@@ -138,7 +138,7 @@ function renderReels(reels) {
     <div class="flex flex-col bg-jet border border-white/5 rounded-xl overflow-hidden hover:border-gold/20 transition-colors">
       <div class="relative aspect-[9/16] bg-jet-lighter">
         ${r.thumbnail
-          ? `<img src="${esc(r.thumbnail)}" class="w-full h-full object-cover" alt="${esc(titulo)}" loading="lazy">`
+          ? `<img src="${esc(r.thumbnail_src || r.thumbnail)}" class="w-full h-full object-cover" alt="${esc(titulo)}" loading="lazy">`
           : `<video src="${esc(r.video)}" class="w-full h-full object-cover" preload="metadata" muted playsinline
                onmouseenter="this.play()" onmouseleave="this.pause();this.currentTime=0"></video>`
         }
@@ -225,7 +225,7 @@ function editReel(id) {
       document.getElementById('video-placeholder').classList.add('hidden');
       if (reel.thumbnail) {
         const img = document.getElementById('thumb-preview');
-        img.src = reel.thumbnail;
+        img.src = reel.thumbnail_src || reel.thumbnail;
         img.classList.remove('hidden');
       }
       document.getElementById('upload-modal').classList.remove('hidden');

@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Barber, BarberServiceCommission, GalleryImage, Reel
+from . import images
 from apps.services.serializers import ServiceSerializer
 
 
@@ -25,11 +26,20 @@ class BarberListSerializer(serializers.ModelSerializer):
     specialties = ServiceSerializer(many=True, read_only=True)
     # Spec 005: la web lo usa para no contar al independiente en "El primero libre".
     independiente = serializers.BooleanField(source='es_independiente', read_only=True)
+    # Fotos livianas (dic-2026): `avatar` sigue siendo el original.
+    avatar_src = serializers.SerializerMethodField()
+    avatar_srcset = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
-        fields = ['id', 'display_name', 'avatar', 'bio', 'specialties',
+        fields = ['id', 'display_name', 'avatar', 'avatar_src', 'avatar_srcset', 'bio', 'specialties',
                   'is_available', 'color_tag', 'total_cuts', 'rating', 'independiente']
+
+    def get_avatar_src(self, obj):
+        return images.foto(images.url_de(obj.avatar))
+
+    def get_avatar_srcset(self, obj):
+        return images.foto_srcset(images.url_de(obj.avatar))
 
 
 def es_huerfano_reemplazable(user):
@@ -63,10 +73,12 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Spec 007 (CA-26): sin ninguna hora libre en 7 días. Solo en la LISTA de
     # Barberos (la vista lo pide por contexto); en el detalle va None.
     sin_horas_7d = serializers.SerializerMethodField()
+    # Fotos livianas (dic-2026): miniatura para la lista y el modal.
+    avatar_mini = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
-        fields = ['id', 'display_name', 'username', 'email', 'avatar', 'phone',
+        fields = ['id', 'display_name', 'username', 'email', 'avatar', 'avatar_mini', 'phone',
                   'bio', 'specialties', 'specialty_ids', 'is_available',
                   'schedule', 'color_tag', 'total_cuts', 'rating', 'commission_percentage', 'created_at',
                   'only_custom_hours',
@@ -76,6 +88,12 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
+
+    def get_avatar_mini(self, obj):
+        return images.avatar_thumb(obj, px=240)
+
+    def validate_avatar(self, value):
+        return images.reducir_subida(value)
 
     def get_cuenta_protegida(self, obj):
         from .accounts import es_cuenta_protegida
@@ -309,7 +327,25 @@ class GalleryImageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = GalleryImage
-        fields = ['id', 'image', 'title', 'barber', 'barber_name', 'display_order', 'created_at']
+        fields = ['id', 'image', 'image_src', 'image_srcset', 'image_grande',
+                  'title', 'barber', 'barber_name', 'display_order', 'created_at']
+
+    # Fotos livianas (dic-2026): `image` sigue siendo el original.
+    image_src = serializers.SerializerMethodField()
+    image_srcset = serializers.SerializerMethodField()
+    image_grande = serializers.SerializerMethodField()
+
+    def get_image_src(self, obj):
+        return images.foto(images.url_de(obj.image))
+
+    def get_image_srcset(self, obj):
+        return images.foto_srcset(images.url_de(obj.image))
+
+    def get_image_grande(self, obj):
+        return images.foto_grande(images.url_de(obj.image))
+
+    def validate_image(self, value):
+        return images.reducir_subida(value)
 
 
 class AvailabilitySlotSerializer(serializers.Serializer):
@@ -325,6 +361,15 @@ class ReelSerializer(serializers.ModelSerializer):
     class Meta:
         model = Reel
         fields = [
-            'id', 'video', 'thumbnail', 'title', 'description',
+            'id', 'video', 'thumbnail', 'thumbnail_src', 'title', 'description',
             'barber', 'barber_name', 'display_order', 'is_active', 'created_at'
         ]
+
+    # Portada liviana (dic-2026): `thumbnail` sigue siendo el original.
+    thumbnail_src = serializers.SerializerMethodField()
+
+    def get_thumbnail_src(self, obj):
+        return images.foto(images.url_de(obj.thumbnail))
+
+    def validate_thumbnail(self, value):
+        return images.reducir_subida(value)

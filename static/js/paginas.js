@@ -167,7 +167,9 @@
     var rating = Number(b.rating);
     return '<article class="pg-pro" data-reveal>' +
       '<div class="pg-pro-photo">' + (b.avatar
-        ? '<img src="' + esc(b.avatar) + '" alt="' + esc(name) + '" loading="lazy">'
+        ? '<img src="' + esc(b.avatar_src || b.avatar) + '"' +
+          (b.avatar_srcset ? ' srcset="' + esc(b.avatar_srcset) + '" sizes="(min-width: 1024px) 400px, (min-width: 640px) 45vw, 90vw"' : '') +
+          ' alt="' + esc(name) + '" loading="lazy" decoding="async">'
         : '<span class="pg-pro-mono" aria-hidden="true">' + esc(name.charAt(0).toUpperCase()) + '</span>') + '</div>' +
       '<div class="pg-pro-txt">' +
         '<span class="pg-pro-role">' + esc(role) + '</span>' +
@@ -216,7 +218,9 @@
       grid.innerHTML = shown.map(function (g, i) {
         var alt = g.title || (g.barber_name ? 'Trabajo de ' + g.barber_name : 'Trabajo de Área 30');
         return '<button type="button" class="pg-shot" data-i="' + i + '" data-reveal aria-label="Ampliar: ' + esc(alt) + '">' +
-          '<img src="' + esc(g.image) + '" alt="' + esc(alt) + '" loading="lazy">' +
+          '<img src="' + esc(g.image_src || g.image) + '"' +
+            (g.image_srcset ? ' srcset="' + esc(g.image_srcset) + '" sizes="(min-width: 1200px) 25vw, (min-width: 768px) 33vw, 50vw"' : '') +
+            ' alt="' + esc(alt) + '" loading="lazy" decoding="async">' +
           (g.title || g.barber_name ? '<span>' + esc(g.title || '') +
             (g.barber_name ? '<small>' + esc(g.barber_name) + '</small>' : '') + '</span>' : '') + '</button>';
       }).join('');
@@ -225,7 +229,7 @@
     function show(i) {
       index = (i + shown.length) % shown.length;
       var g = shown[index];
-      el.img.src = g.image;
+      el.img.src = g.image_grande || g.image;   // hasta 1600 px, no el original
       el.img.alt = g.title || (g.barber_name ? 'Trabajo de ' + g.barber_name : 'Trabajo de Área 30');
       el.pos.textContent = (index + 1) + ' / ' + shown.length;
       el.title.textContent = g.title || '';
@@ -233,7 +237,7 @@
       var one = shown.length < 2;
       el.prev.disabled = one; el.next.disabled = one;
       // La siguiente se precarga para que pasar de foto sea inmediato.
-      if (!one) { var pre = new Image(); pre.src = shown[(index + 1) % shown.length].image; }
+      if (!one) { var pre = new Image(); var sig = shown[(index + 1) % shown.length]; pre.src = sig.image_grande || sig.image; }
     }
     function open(i, from) {
       opener = from || null;
