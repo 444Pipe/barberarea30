@@ -332,13 +332,19 @@
       <div>
         <label class="block text-[0.65rem] text-smoke/60 uppercase tracking-widest mb-0.5">¿Quién asume el
           descuento?</label>
-        <select id="checkout-assumed-by"
-          class="w-full bg-jet border border-white/10 rounded px-2 py-1.5 text-sm text-white focus:border-gold outline-none">
-          <option value="none">No aplica</option>
+        <!-- Sin descuento queda en "No aplica" y bloqueado; con descuento hay
+             que escoger quién lo asume (la API también lo exige). -->
+        <select id="checkout-assumed-by" disabled
+          class="w-full bg-jet border border-white/10 rounded px-2 py-1.5 text-sm text-white focus:border-gold outline-none disabled:opacity-60">
+          <option value="none">No aplica (sin descuento)</option>
+          <option value="">— Escoge quién asume el descuento —</option>
           <option value="company">Empresa (Afecta caja general)</option>
           <option value="barber">Barbero (Afecta su comisión)</option>
           <option value="shared">Mitad y Mitad (50% Empresa / 50% Barbero)</option>
         </select>
+        <p id="checkout-assumed-by-hint" class="hidden text-[0.65rem] text-amber-400 mt-1">
+          Hay descuento: escoge quién lo asume. Si es el barbero, baja su comisión.
+        </p>
       </div>
 
       <div>
@@ -429,7 +435,34 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
       }
     });
     loadBookings();
+    document.getElementById('checkout-discount')
+      .addEventListener('input', syncDiscountAssumedBy);
+    document.getElementById('checkout-assumed-by')
+      .addEventListener('change', syncDiscountAssumedBy);
   });
+
+  // "¿Quién asume el descuento?": sin descuento queda en "No aplica" y
+  // bloqueado; con descuento se quita "No aplica" y hay que escoger.
+  function syncDiscountAssumedBy() {
+    const discount = parseFloat(document.getElementById('checkout-discount').value) || 0;
+    const sel = document.getElementById('checkout-assumed-by');
+    const noneOpt = sel.querySelector('option[value="none"]');
+    const pickOpt = sel.querySelector('option[value=""]');
+    const hint = document.getElementById('checkout-assumed-by-hint');
+    if (discount > 0) {
+      noneOpt.hidden = true; noneOpt.disabled = true;
+      pickOpt.hidden = false;
+      sel.disabled = false;
+      if (sel.value === 'none') sel.value = '';
+      hint.classList.toggle('hidden', sel.value !== '');
+    } else {
+      noneOpt.hidden = false; noneOpt.disabled = false;
+      pickOpt.hidden = true;
+      sel.value = 'none';
+      sel.disabled = true;
+      hint.classList.add('hidden');
+    }
+  }
 
   function debounceSearch() {
     clearTimeout(searchTimeout);
@@ -699,7 +732,7 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     document.getElementById('checkout-reference').value = '';
     document.getElementById('checkout-tip').value = 0;
     document.getElementById('checkout-discount').value = 0;
-    document.getElementById('checkout-assumed-by').value = 'none';
+    syncDiscountAssumedBy();
     document.getElementById('checkout-notes').value = '';
     document.getElementById('checkout-has-added-value').checked = false;
     document.getElementById('checkout-added-value-container').classList.add('hidden');
@@ -886,6 +919,15 @@ const userCanEdit = {% if user_role == 'superadmin' or user_role == 'operational
     if (!paymentMethodEl.value) {
       alert('Debe seleccionar un método de pago.');
       paymentMethodEl.focus();
+      return;
+    }
+
+    const discountVal = parseFloat(document.getElementById('checkout-discount').value) || 0;
+    const assumedByEl = document.getElementById('checkout-assumed-by');
+    if (discountVal > 0 && !['company', 'barber', 'shared'].includes(assumedByEl.value)) {
+      alert('Hay un descuento de $' + discountVal.toLocaleString('es-CO') +
+            '. Escoge quién lo asume: Empresa, Barbero o Mitad y mitad.');
+      assumedByEl.focus();
       return;
     }
 

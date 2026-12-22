@@ -1271,3 +1271,84 @@ class ComisionPorServicioTests(TestCase):
         self.assertEqual(datos['total_commissions'], Decimal('120000'))
         self.assertEqual(datos['total_operational_expenses'], Decimal('60000'))
         self.assertEqual(datos['net_income'], Decimal('20000'))
+
+
+@_mock.patch('apps.bookings.emails.send_post_sale_survey_email')
+class DescuentoQuienAsumeTests(TestCase):
+    """Con descuento hay que decir quién lo asume (21-dic-2026).
+
+    Caso real, Franko 19-dic: dos cortes de $30.000 y un servicio de $70.000
+    con $20.000 de descuento. Quedó en "No aplica" y la comisión salió sobre
+    $70.000 ($35.000); Cristian esperaba $25.000. Los cobros van por la API.
+    """
+
+    def setUp(self):
+        self.shop = Barbershop.objects.create(name='Área 30 Test')
+        self.camilo = User.objects.create_user('camilo_dqa', password='x')
+        UserProfile.objects.create(user=self.camilo, role='superadmin',
+                                   barbershop=self.shop)
+        frank_user = User.objects.create_user('frank_dqa', password='x')
+        UserProfile.objects.create(user=frank_user, role='operational_admin',
+                                   barbershop=self.shop)
+        self.frank = Barber.objects.create(
+            user=frank_user, barbershop=self.shop, display_name='Franko',
+            commission_percentage=Decimal('50.00'),
+        )
+        self.servicio = Service.objects.create(
+            name='Servicio Diamond VIP Dama', slug='diamond-dqa', price=Decimal('70000'))
+        self.efectivo, _ = PaymentMethod.objects.get_or_create(
+            slug='efectivo', defaults={'name': 'Efectivo'})
+        self._hora = 8
+
+    def _cita(self, price=70000):
+        self._hora += 1
+        return Booking.objects.create(
+            client_name='Cliente', client_phone='3001234567',
+            barber=self.frank, service=self.servicio,
+            date=timezone.localdate(), time=_time(self._hora % 24, 0),
+            duration_minutes=60, price=Decimal(price), status='confirmed',
+        )
+
+    def _post(self, booking, **data):
+        data.setdefault('payment_method_id', self.efectivo.id)
+        self.client.force_login(self.camilo)
+        return self.client.post(reverse('admin_checkout_api', args=[booking.id]),
+                                data=data, content_type='application/json')
+
+    def test_descuento_sin_quien_asume_se_rechaza(self, _mail):
+        for quien in ('none', '', None):
+            cita = self._cita()
+            data = {'discount_amount': 20000}
+            if quien is not None:
+                data['discount_assumed_by'] = quien
+            r = self._post(cita, **data)
+            self.assertEqual(r.status_code, 400, quien)
+            self.assertIn('quién lo asume', r.json()['error'])
+            self.assertIn('$20.000', r.json()['error'])
+            cita.refresh_from_db()
+            self.assertNotEqual(cita.status, 'completed')
+            self.assertFalse(Sale.objects.filter(booking=cita).exists())
+
+    def test_caso_19_dic_barbero_asume_da_25000(self, _mail):
+        r = self._post(self._cita(), discount_amount=20000, discount_assumed_by='barber')
+        self.assertEqual(r.status_code, 200, r.content)
+        comm = Commission.objects.get(sale__booking__service=self.servicio)
+        self.assertEqual(comm.basis_amount, Decimal('50000'))
+        self.assertEqual(comm.commission_amount, Decimal('25000'))
+
+    def test_empresa_y_mitad_siguen_igual(self, _mail):
+        esperado = {'company': '35000', 'shared': '30000'}
+        for quien, monto in esperado.items():
+            cita = self._cita()
+            r = self._post(cita, discount_amount=20000, discount_assumed_by=quien)
+            self.assertEqual(r.status_code, 200, r.content)
+            comm = Commission.objects.get(sale__booking=cita)
+            self.assertEqual(comm.commission_amount, Decimal(monto), quien)
+
+    def test_sin_descuento_se_guarda_no_aplica(self, _mail):
+        cita = self._cita()
+        r = self._post(cita, discount_amount=0, discount_assumed_by='barber')
+        self.assertEqual(r.status_code, 200, r.content)
+        sale = Sale.objects.get(booking=cita)
+        self.assertEqual(sale.discount_assumed_by, 'none')
+        self.assertEqual(sale.commission.commission_amount, Decimal('35000'))

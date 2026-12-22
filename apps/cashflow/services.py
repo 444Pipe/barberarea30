@@ -1317,6 +1317,22 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
             'y no puede procesarse de nuevo.'
         )
 
+    # Descuento: siempre hay que decir quién lo asume (21-dic-2026). Con
+    # "No aplica" la comisión salía sobre el precio sin descuento sin que nadie
+    # lo hubiera decidido: Franko, 19-dic, servicio de $70.000 con $20.000 de
+    # descuento → le dio $35.000 y Cristian esperaba $25.000. Sin descuento,
+    # "quién asume" no aplica y se guarda 'none' venga lo que venga.
+    discount_amount = Decimal(str(discount_amount or 0))
+    if discount_amount > 0:
+        if discount_assumed_by not in (Sale.COMPANY_ASSUMES, Sale.BARBER_ASSUMES, 'shared'):
+            monto = f'{discount_amount:,.0f}'.replace(',', '.')
+            raise ValueError(
+                f'Hay un descuento de ${monto}: escoge quién lo asume '
+                '(Empresa, Barbero o Mitad y mitad).'
+            )
+    else:
+        discount_assumed_by = 'none'
+
     with transaction.atomic():
         # ── 1. Método de pago ───────────────────────────────────────────
         payment_method = None
