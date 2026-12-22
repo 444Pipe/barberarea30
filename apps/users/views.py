@@ -3,7 +3,8 @@ from django.shortcuts import render, redirect
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.http import JsonResponse
+from django.http import HttpResponseForbidden, JsonResponse
+from django.views.decorators.http import require_POST
 
 from .decorators import staff_required, admin_required, role_required
 
@@ -36,6 +37,18 @@ def admin_login_view(request):
 def admin_logout_view(request):
     logout(request)
     return redirect('admin_login')
+
+
+@require_POST
+@login_required(login_url='admin_login')
+def cambiar_panel_view(request):
+    """Interruptor "Administrador / Barbero" de Cristian (spec 008): cambia la
+    sesión entre sus dos cuentas enlazadas. Cualquier otra sesión recibe 403."""
+    from apps.independientes.cambio_panel import cambiar_panel
+    destino = cambiar_panel(request)
+    if destino is None:
+        return HttpResponseForbidden('Esta cuenta no puede cambiar de panel.')
+    return redirect(destino)
 
 
 @staff_required

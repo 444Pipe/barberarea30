@@ -46,7 +46,10 @@ def admin_role_badge(request):
         key, label = _ROLE_BADGES.get(profile.role, ('barbero', profile.get_role_display()))
 
     also_barber = key not in ('barbero', 'independiente') and hasattr(user, 'barber_profile')
+    # Spec 008: interruptor "Administrador / Barbero" (solo Cristian).
+    from apps.independientes.cambio_panel import interruptor
     return {
+        'panel_switch': interruptor(request),
         'panel_role': {'key': key, 'label': label, 'also_barber': also_barber},
         'es_independiente': indep is not None,
         'barbero_independiente_id': indep.pk if indep is not None else None,

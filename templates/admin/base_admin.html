@@ -77,7 +77,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/></svg>
           <span>Dashboard Diario</span>
         </a>
-        {% if user.barber_profile %}
+        {% if user.barber_profile and not panel_switch %}{# Spec 008: Cristian los tiene en su panel de Barbero #}
         <a href="/admin-panel/barbers/my-agenda/" class="sidebar-link {% if active_section == 'my_agenda' %}active{% endif %}" data-section="my_agenda">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
           <span>Mi Agenda</span>
@@ -214,14 +214,29 @@
           <div class="role-avatar" aria-hidden="true">{{ user_name|first|upper }}</div>
           <div class="min-w-0 flex-1">
             <div class="text-sm font-medium text-white truncate" title="{{ user_name }}">{{ user_name }}</div>
+            {% if not panel_switch %}
             <div class="flex flex-wrap items-center gap-1 mt-1.5">
               {% if panel_role %}
                 {% include 'admin/_role_chip.html' with key=panel_role.key label=panel_role.label %}
                 {% if panel_role.also_barber %}{% include 'admin/_role_chip.html' with key='barbero' label='Barbero' %}{% endif %}
               {% endif %}
             </div>
+            {% endif %}
           </div>
         </div>
+        {% if panel_switch %}{# Spec 008: Cristian cambia de panel con un toque (la sesión pasa a su otra cuenta) #}
+        <form method="post" action="{% url 'admin_cambiar_panel' %}" class="panel-switch" aria-label="Cambiar de panel">
+          {% csrf_token %}
+          <button type="submit" class="panel-switch-btn role-socio" aria-pressed="{% if panel_switch.actual == 'administrador' %}true{% else %}false{% endif %}"{% if panel_switch.actual == 'administrador' %} disabled{% endif %}>
+            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 3.5L12 5l4.5 6.5L21 8l-2 11H5L3 8z"/></svg>
+            <span>Administrador</span>
+          </button>
+          <button type="submit" class="panel-switch-btn role-independiente" aria-pressed="{% if panel_switch.actual == 'barbero' %}true{% else %}false{% endif %}"{% if panel_switch.actual == 'barbero' %} disabled{% endif %}>
+            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12"/></svg>
+            <span>Barbero</span>
+          </button>
+        </form>
+        {% endif %}
         <div class="admin-user-links">
           <a href="/admin-panel/logout/" class="admin-user-link text-red-400/75 hover:text-red-400">
             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>

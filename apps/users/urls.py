@@ -7,6 +7,7 @@ urlpatterns = [
     # Auth pages
     path('login/', views.admin_login_view, name='admin_login'),
     path('logout/', views.admin_logout_view, name='admin_logout'),
+    path('cambiar-panel/', views.cambiar_panel_view, name='admin_cambiar_panel'),   # spec 008
 
     # JWT API tokens
     path('api/token/', TokenObtainPairView.as_view(), name='token_obtain'),

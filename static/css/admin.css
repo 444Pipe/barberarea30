@@ -474,3 +474,55 @@ input[type="time"].admin-input:not([value=""]) {
   color: #f5f5f5;
 }
 
+
+/* ─── Spec 008: interruptor "Administrador / Barbero" de Cristian ──────
+   Dos botones pegados en la tarjeta del usuario. El panel actual queda
+   marcado con su color (oro = administrador, amatista = barbero); el otro,
+   apagado, cambia de panel al tocarlo. 44 px de alto para el dedo. */
+.panel-switch {
+  display: flex;   /* cada botón toma el ancho de su texto; "Administrador" es el largo */
+  gap: 0.25rem;
+  margin: 0 0.75rem 0.5rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.panel-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 0.3rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.3rem;
+  border-radius: 0.55rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(239, 231, 214, 0.55);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, transform 0.12s;
+}
+.panel-switch-btn svg { width: 0.85rem; height: 0.85rem; flex-shrink: 0; }
+.panel-switch-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.panel-switch-btn[aria-pressed="true"] {
+  color: var(--role);
+  background: rgba(var(--role-rgb), 0.12);
+  border-color: rgba(var(--role-rgb), 0.45);
+  cursor: default;
+}
+.panel-switch-btn:disabled { opacity: 1; }
+.panel-switch-btn:not([aria-pressed="true"]):active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .panel-switch-btn:not([aria-pressed="true"]):hover { color: var(--role); }
+}
+.panel-switch-btn:focus-visible { outline: 2px solid rgba(212, 175, 55, 0.6); outline-offset: 2px; }

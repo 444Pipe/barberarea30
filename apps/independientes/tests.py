@@ -773,3 +773,85 @@ class CrearPerfilIndependienteTests(TestCase):
 
 
 from apps.independientes.escenario_pruebas import HiloEnLinea as _HiloEnLinea  # noqa: E402
+
+
+class CambioDePanelTests(EscenarioIndependiente, TestCase):
+    """Spec 008: interruptor "Administrador / Barbero" de Cristian."""
+
+    URL = '/admin-panel/cambiar-panel/'
+
+    def setUp(self):
+        self.armar_escenario(con_contabilidad=False)
+
+    def _sesion(self):
+        from django.contrib.auth import get_user
+        return get_user(self.client)
+
+    def _eventos(self):
+        from apps.independientes.models import EventoIndependiente
+        return list(EventoIndependiente.objects.filter(accion='cambio_de_panel')
+                    .values_list('datos__a', flat=True).order_by('id'))
+
+    def test_de_administrador_a_barbero_y_de_vuelta(self):
+        self.login(self.cristian_admin)
+        r = self.client.post(self.URL)
+        self.assertRedirects(r, '/admin-panel/barbers/my-agenda/', fetch_redirect_response=False)
+        self.assertEqual(self._sesion(), self.indep_user)
+        r = self.client.get('/admin-panel/barbers/my-agenda/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context['panel_switch'], {'actual': 'barbero'})
+
+        r = self.client.post(self.URL)
+        self.assertRedirects(r, '/admin-panel/', fetch_redirect_response=False)
+        self.assertEqual(self._sesion(), self.cristian_admin)
+        self.assertEqual(self._eventos(), ['barbero', 'administrador'])
+
+    def test_entrando_directo_como_barbero_no_pasa_al_administrador(self):
+        self.login(self.indep_user)
+        r = self.client.get('/admin-panel/barbers/my-agenda/')
+        self.assertIsNone(r.context['panel_switch'])
+        self.assertNotContains(r, 'panel-switch')
+        r = self.client.post(self.URL)
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self._sesion(), self.indep_user)
+
+    def test_otras_cuentas_no_tienen_interruptor(self):
+        for user in (self.camilo, self.frank_user, self.admin_user, self.santiago_user, self.soporte):
+            with self.subTest(user=user.username):
+                self.login(user)
+                r = self.client.post(self.URL)
+                self.assertEqual(r.status_code, 403)
+                self.assertEqual(self._sesion(), user)
+        self.assertEqual(self._eventos(), [])
+
+    def test_solo_con_post(self):
+        self.login(self.cristian_admin)
+        self.assertEqual(self.client.get(self.URL).status_code, 405)
+        self.assertEqual(self._sesion(), self.cristian_admin)
+
+    def test_con_el_independiente_inactivo_no_hay_cambio(self):
+        self.indep_user.is_active = False
+        self.indep_user.save()
+        self.login(self.cristian_admin)
+        r = self.client.get('/admin-panel/')
+        self.assertIsNone(r.context['panel_switch'])
+        self.assertEqual(self.client.post(self.URL).status_code, 403)
+
+    def test_panel_de_administrador_sin_cosas_de_barbero(self):
+        self.login(self.cristian_admin)
+        r = self.client.get('/admin-panel/')
+        self.assertEqual(r.context['panel_switch'], {'actual': 'administrador'})
+        self.assertContains(r, 'class="panel-switch"')
+        self.assertNotContains(r, 'data-section="my_agenda"')
+        self.assertNotContains(r, 'data-section="my_stats"')
+        # Franko (admin operativo y barbero) sigue como hoy
+        self.login(self.frank_user)
+        r = self.client.get('/admin-panel/')
+        self.assertNotContains(r, 'panel-switch')
+        self.assertContains(r, 'data-section="my_agenda"')
+
+    def test_en_modo_administrador_sigue_sin_ver_lo_privado(self):
+        self.login(self.cristian_admin)
+        # La página la protege @independiente_required (redirige fuera); la API, con 403.
+        self.assertNotEqual(self.client.get('/admin-panel/independiente/caja/').status_code, 200)
+        self.assertEqual(self.client.get('/api/admin/independiente/cobros/').status_code, 403)
