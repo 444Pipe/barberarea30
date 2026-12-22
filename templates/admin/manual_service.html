@@ -61,11 +61,14 @@
           <label class="block text-[0.65rem] font-bold text-gold uppercase tracking-widest mb-2">Asignar a Barbero</label>
           <select id="ms-barber" class="w-full bg-jet border border-white/10 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-gold transition-colors">
             {% for barber in barbers %}
-              <option value="{{ barber.id }}" {% if 'frank' in barber.display_name|lower %}selected data-frank="1"{% endif %}>{{ barber.display_name }}</option>
+              <option value="{{ barber.id }}" {% if 'frank' in barber.display_name|lower %}selected data-frank="1"{% endif %}{% if barber.manual_service_percentage is not None %} data-manual-pct="{{ barber.manual_service_percentage|floatformat:'-2' }}"{% endif %}>{{ barber.display_name }}</option>
             {% endfor %}
           </select>
         </div>
       </div>
+
+      {# Spec 009: a Franko, todo Servicio manual al 60 % sobre el total. Los cortes de la carta van por Walk-in. #}
+      <div id="ms-manual-notice" role="note" class="hidden rounded-lg border border-gold/30 bg-gold/5 px-4 py-3 text-xs leading-relaxed text-smoke/80"></div>
 
       {# Aviso en vivo (spec 002): servicio exclusivo con otro barbero, o Keratina que debe terminar antes del cierre. El servidor lo exige igual. #}
       <div id="ms-service-alert" role="status" aria-live="polite" class="hidden rounded-lg border px-4 py-3 text-xs leading-relaxed"></div>
@@ -184,10 +187,29 @@ const MS_HINTS = {
 };
 function refreshCommissionHints() {
   const name = (document.getElementById('ms-service-name').value || '').trim().toLowerCase();
-  const barberId = String(document.getElementById('ms-barber').value || '');
-  const rule = MS_COMMISSION_RULES.find(r => String(r.barber_id) === barberId && r.service_name.trim().toLowerCase() === name);
+  const sel = document.getElementById('ms-barber');
+  const barberId = String(sel.value || '');
+  const opt = sel.options[sel.selectedIndex];
   const labor = document.getElementById('ms-labor-hint');
   const mats = document.getElementById('ms-materials-hint');
+  const notice = document.getElementById('ms-manual-notice');
+  // Spec 009: el barbero tiene % de Servicio manual (Franko 60 %): vale para
+  // cualquier nombre de servicio, sobre el total.
+  const manualPct = opt && opt.dataset.manualPct;
+  notice.classList.toggle('hidden', !manualPct);
+  if (manualPct) {
+    const who = opt.textContent.trim();
+    const pct = Number(manualPct).toLocaleString('es-CO');
+    notice.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.className = 'text-gold';
+    strong.textContent = `A ${who}, todo lo que se registre aquí se le paga al ${pct} % del total.`;
+    notice.append(strong, document.createTextNode(' Para cortes y servicios de la carta usa Walk-in (Reservas).'));
+    labor.textContent = `${who} gana el ${pct}% del total; los materiales no bajan su base.`;
+    mats.textContent = `Costo de los insumos: se registra como egreso, pero no baja la base: ${who} gana el ${pct}% del total. Al confirmar la venta se indica de qué caja salió (o si no salió de caja).`;
+    return;
+  }
+  const rule = MS_COMMISSION_RULES.find(r => String(r.barber_id) === barberId && r.service_name.trim().toLowerCase() === name);
   if (rule) {
     const pct = Number(rule.percentage).toLocaleString('es-CO');
     labor.textContent = `${rule.barber_name} gana el ${pct}% del total; los materiales no bajan su base.`;

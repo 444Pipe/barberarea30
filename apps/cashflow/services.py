@@ -385,10 +385,13 @@ def commission_rules_for(barber):
     )
 
 
-def resolve_commission_rate(barber, service, rules=None):
+def resolve_commission_rate(barber, service, rules=None, manual=False):
     """Porcentaje de comisión de `barber` en `service` y de dónde sale.
 
     Devuelve `(porcentaje, origen)`, con origen `'service'` o `'profile'`:
+      0. Cita de Servicio manual (`manual=True`) de un barbero con % de
+         Servicio manual (Franko 60 %, spec 009) → 'service': va sobre el
+         total, igual que una excepción.
       1. Excepción por servicio del barbero (BarberServiceCommission) → 'service'.
       2. % del perfil del barbero → 'profile'.
       3. Perfil sin % → el default de siempre (50 Frank / 40 los demás).
@@ -398,6 +401,8 @@ def resolve_commission_rate(barber, service, rules=None):
     pasar `commission_rules_for(barber)` ya cargado para no consultar la base
     cita por cita.
     """
+    if manual and barber is not None and barber.manual_service_percentage is not None:
+        return _to_decimal(barber.manual_service_percentage), Commission.RATE_SERVICE
     service_id = getattr(service, 'pk', service)
     if barber is not None and service_id is not None:
         if rules is None:
@@ -1371,8 +1376,10 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
         # ── 3. Comisión y Gastos Especiales ─────────────────────────────
         rate_note = ''
         if booking.barber:
+            # Spec 009: la cita viene de Servicio manual si guardó mano de obra.
+            es_manual = booking.manual_labor_cost is not None
             commission_percentage, rate_source = resolve_commission_rate(
-                booking.barber, booking.service
+                booking.barber, booking.service, manual=es_manual
             )
             comm = Commission.objects.create(
                 sale=sale,
@@ -1382,9 +1389,13 @@ def process_checkout(*, booking, confirmed_by, payment_method_id=None,
             )
             if rate_source == Commission.RATE_SERVICE:
                 from apps.barbers.models import format_pct
+                motivo = (
+                    'Servicio manual' if es_manual and booking.barber.manual_service_percentage is not None
+                    else 'excepción por servicio'
+                )
                 rate_note = (
                     f' — Comisión {format_pct(commission_percentage)} % sobre el total '
-                    f'(excepción por servicio)'
+                    f'({motivo})'
                 )
 
             # Si hay materiales separados, ajustamos la comisión y creamos el

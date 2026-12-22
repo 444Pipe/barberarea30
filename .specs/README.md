@@ -22,6 +22,7 @@ su encabezado.
 | 006 | [Comisión por servicio: Frank 60 % en Color y Keratina](006-comision-por-servicio/requirements.md) | **Desplegada** (en `main`; incluye `fix/fix-frank-history`) | P-4 y 6.3 respondidas por Juan (11-dic-2026). Tras el despliegue: un socio revisa "Color 60 %" y "Keratina 60 %" en el modal de Frank (la de Keratina la crea `services 0010`) |
 | 007 | [Reserva con el barbero primero, servicios por barbero y "Consulta" por WhatsApp](007-reserva-barbero-primero/requirements.md) | **Desplegada** (21-dic-2026), con la optimización móvil | Cristian: mandar su presentación (P-5); hoy dice "…" |
 | 008 | [Interruptor "Administrador / Barbero" en el panel de Cristian](008-cambio-de-panel-cristian/requirements.md) | **Desplegada** (22-dic-2026) | Avisar a Cristian: entra con `cristian.admin` y cambia abajo con "Administrador" / "Barbero" |
+| 009 | [Servicio manual de Franko al 60 %](009-servicio-manual-franko-60/requirements.md) | **Desplegada** (22-dic-2026) | Cristian: qué pasa con lo ya pagado al 50 % ($150.800 o $569.450) |
 
 ## Por dónde empezar (próxima sesión)
 

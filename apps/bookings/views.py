@@ -663,7 +663,8 @@ def admin_my_agenda_view(request):
                 estimate = int((bk.service.price if bk.service else bk.price) or 0)
                 totals['to_earn'] += estimate
             elif active:
-                pct = resolve_commission_rate(barber, bk.service_id, rules)[0] / Decimal('100')
+                pct = resolve_commission_rate(barber, bk.service_id, rules,
+                                              manual=bk.manual_labor_cost is not None)[0] / Decimal('100')
                 estimate = int((Decimal(bk.price or 0) * pct).quantize(Decimal('1')))
                 totals['to_earn'] += estimate
             items.append({

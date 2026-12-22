@@ -1352,3 +1352,90 @@ class DescuentoQuienAsumeTests(TestCase):
         sale = Sale.objects.get(booking=cita)
         self.assertEqual(sale.discount_assumed_by, 'none')
         self.assertEqual(sale.commission.commission_amount, Decimal('35000'))
+
+
+@_mock.patch('apps.bookings.emails.send_post_sale_survey_email')
+class ServicioManualFrankoTests(TestCase):
+    """Spec 009 (Juan, 22-dic-2026): "si lo hace Frank, solo Frank, que sea el
+    60 %". Todo Servicio manual de Franko va al 60 % sobre el total, con
+    cualquier nombre. Los demás barberos, su % normal. Usa la preparación
+    de ComisionPorServicioTests (Franko 50 %, Carlos 40 %) sin repetir sus pruebas."""
+
+    _preparar = ComisionPorServicioTests.setUp
+    _cita = ComisionPorServicioTests._cita
+    _cobrar = ComisionPorServicioTests._cobrar
+
+    def setUp(self):
+        self._preparar()
+        self.frank.manual_service_percentage = Decimal('60')
+        self.frank.save(update_fields=['manual_service_percentage'])
+        self.balayage = Service.objects.create(
+            name='Balayage caramelo', slug='balayage-caramelo-t', price=0, is_active=False)
+
+    def _manual(self, service=None, barber=None, labor=140000, materials=60000):
+        bk = self._cita(service or self.balayage, price=labor + materials, barber=barber)
+        bk.manual_labor_cost = labor
+        bk.manual_materials_cost = materials
+        bk.save(update_fields=['manual_labor_cost', 'manual_materials_cost'])
+        return bk
+
+    def _cobrar_manual(self, bk, labor=140000, materials=60000, **extra):
+        data = {'frank_materials_cost': materials, 'frank_labor_cost': labor,
+                'frank_materials_source': 'cash'}
+        data.update(extra)
+        return self._cobrar(bk, **data)
+
+    def test_servicio_manual_de_franko_va_al_60_sobre_el_total(self, _mail):
+        comm = self._cobrar_manual(self._manual())
+        self.assertEqual(comm.percentage, Decimal('60.00'))
+        self.assertEqual(comm.rate_source, Commission.RATE_SERVICE)
+        self.assertEqual(comm.basis_amount, Decimal('200000'))       # los materiales no bajan la base
+        self.assertEqual(comm.commission_amount, Decimal('120000'))  # antes: 70.000 (50 % de la mano de obra)
+        from apps.analytics.models import AuditLog
+        self.assertTrue(any('60 % sobre el total (Servicio manual)' in str(a.extra_data)
+                            for a in AuditLog.objects.all()))
+
+    def test_sin_materiales_tambien_va_al_60(self, _mail):
+        comm = self._cobrar_manual(self._manual(labor=150000, materials=0), labor=150000, materials=0)
+        self.assertEqual(comm.commission_amount, Decimal('90000'))
+
+    def test_con_descuento_que_asume_el_barbero(self, _mail):
+        comm = self._cobrar_manual(self._manual(), discount_amount=20000, discount_assumed_by='barber')
+        self.assertEqual(comm.basis_amount, Decimal('180000'))
+        self.assertEqual(comm.commission_amount, Decimal('108000'))
+
+    def test_otro_barbero_en_servicio_manual_sigue_con_su_porcentaje(self, _mail):
+        comm = self._cobrar_manual(self._manual(barber=self.carlos))
+        self.assertEqual(comm.percentage, Decimal('40.00'))
+        self.assertEqual(comm.rate_source, Commission.RATE_PROFILE)
+
+    def test_corte_de_la_carta_de_franko_sigue_al_50(self, _mail):
+        comm = self._cobrar(self._cita(self.corte, price=30000))
+        self.assertEqual(comm.percentage, Decimal('50.00'))
+        self.assertEqual(comm.rate_source, Commission.RATE_PROFILE)
+
+    def test_regla_unica_del_porcentaje(self, _mail):
+        from apps.cashflow.services import resolve_commission_rate
+        self.assertEqual(resolve_commission_rate(self.frank, self.balayage, manual=True),
+                         (Decimal('60'), Commission.RATE_SERVICE))
+        self.assertEqual(resolve_commission_rate(self.frank, self.balayage),
+                         (Decimal('50.00'), Commission.RATE_PROFILE))
+        self.assertEqual(resolve_commission_rate(self.carlos, self.balayage, manual=True),
+                         (Decimal('40.00'), Commission.RATE_PROFILE))
+
+    def test_la_pagina_avisa_el_60_para_franko(self, _mail):
+        self.client.force_login(self.camilo)
+        r = self.client.get('/admin-panel/manual-service/')
+        self.assertContains(r, f'value="{self.frank.id}"')
+        self.assertContains(r, 'data-manual-pct="60"')
+        self.assertContains(r, 'id="ms-manual-notice"')
+
+    def test_migracion_pone_a_franko_al_60(self, _mail):
+        from importlib import import_module
+        from django.apps import apps as global_apps
+        self.frank.manual_service_percentage = None
+        self.frank.save(update_fields=['manual_service_percentage'])
+        import_module('apps.barbers.migrations.0024_porcentaje_servicio_manual').franko_al_60(global_apps, None)
+        self.frank.refresh_from_db(); self.carlos.refresh_from_db()
+        self.assertEqual(self.frank.manual_service_percentage, Decimal('60'))
+        self.assertIsNone(self.carlos.manual_service_percentage)

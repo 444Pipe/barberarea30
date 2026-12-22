@@ -73,6 +73,14 @@ class Barber(models.Model):
         max_digits=5, decimal_places=2, default=40.0,
         help_text='Porcentaje de comisión estándar (0-100)'
     )
+    # Spec 009 (Juan, 22-dic-2026): "si lo hace Frank, solo Frank, que sea el
+    # 60 %". Todo lo que se registra por Servicio manual (trabajos especiales
+    # con nombre libre: balayage, alisados, hidratación…) va con este % sobre
+    # el TOTAL, como la excepción de Color. Vacío = el % del perfil.
+    manual_service_percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text='Porcentaje en Servicio manual (0-100). Vacío: el de su perfil.'
+    )
     # Punto de partida del saldo/ledger: si está fijado, solo se cuentan las
     # comisiones, vales y pagos POSTERIORES a esta fecha. Sirve para "reiniciar"
     # el acumulado de un barbero (ej. Frank) dejando su historial intacto en BD.
