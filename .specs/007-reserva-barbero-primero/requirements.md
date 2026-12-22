@@ -1,6 +1,6 @@
 # 007 · Reserva con el barbero primero, servicios por barbero y "Consulta" por WhatsApp — Requisitos
 
-- **Estado:** Propuesta (21-dic-2026). Sin implementar. Las preguntas abiertas tienen recomendación por defecto: ninguna bloquea empezar.
+- **Estado:** Implementada (21-dic-2026) en la rama `feat/reserva-barbero-primero`, **sin desplegar**. 379 pruebas en verde (`test apps`, con `collectstatic` hecho). Probada en el navegador (Playwright, 320–1280 px): reserva completa, consulta por WhatsApp, enlaces viejos y modal "Servicios que presta". Falta la lista de despliegue de `tasks.md`.
 - **Fecha:** 2026-12-21
 - **Origen:** audios y mensajes de Cristian (socio) del 18-dic-2026, resumidos por Gemini y revisados por Juan el 20-dic-2026. Decisiones de Juan del 21-dic-2026: el problema de Cristian "pasa por el algoritmo a la hora de mostrar"; barberos primero, luego servicios; todos los barberos visibles, ordenados por agenda libre más próxima y menos citas; **cejas y barba para todos**; Hidratación y Peinado de Franko como servicios con **"Consulta" que lleva a WhatsApp**.
 - **Código de referencia:** `HEAD` `d0c5380` (= `origin/main`, lo que corre en producción el 21-dic-2026).

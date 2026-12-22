@@ -1,6 +1,6 @@
 # 007 · Reserva con el barbero primero — Diseño
 
-- **Estado:** Propuesta (21-dic-2026). Sin implementar.
+- **Estado:** Implementada (21-dic-2026) en la rama `feat/reserva-barbero-primero`, **sin desplegar**. 379 pruebas en verde (`test apps`, con `collectstatic` hecho). Probada en el navegador (Playwright, 320–1280 px): reserva completa, consulta por WhatsApp, enlaces viejos y modal "Servicios que presta". Falta la lista de despliegue de `tasks.md`.
 - **Fecha:** 2026-12-21
 - **Origen:** `requirements.md` de esta carpeta (Cristian, 18-dic-2026; decisiones de Juan del 21-dic-2026).
 
