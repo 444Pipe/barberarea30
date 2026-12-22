@@ -52,6 +52,9 @@
     </div>
   </div>
 
+  <!-- Sin horas libres en 7 días (spec 007, CA-26): la web no lo muestra disponible -->
+  <div id="ag-no-slots" role="status" class="hidden mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs leading-relaxed text-amber-300"></div>
+
   <!-- Selector de barbero (solo admins) -->
   <div id="ag-barber-picker" class="ag-scroll-x flex gap-2 mb-4 hidden"></div>
 
@@ -270,6 +273,19 @@
     const sub = document.getElementById('ag-subtitle');
     const w = state.week;
     sub.textContent = w ? w.barber.name : 'Cargando…';
+    // Spec 007 (CA-26): nadie lo puede reservar en los próximos 7 días
+    const noSlots = document.getElementById('ag-no-slots');
+    if (noSlots) {
+      if (w && w.sin_horas_7d) {
+        const who = w.barber.is_me ? 'Los clientes no te pueden reservar' : `Los clientes no pueden reservar con ${esc(w.barber.name)}`;
+        const fix = w.barber.is_me ? 'Abre franjas en Mi horario.' : 'Hay que abrir franjas en su horario.';
+        noSlots.innerHTML = `<span>${who} en los próximos 7 días: no hay horas libres. ${fix}</span>` +
+          (w.can_edit_hours ? `<a href="/admin-panel/barbers/?horario=${Number(w.barber.id)}" class="inline-flex items-center min-h-[44px] font-semibold underline underline-offset-4 hover:text-amber-200">${w.barber.is_me ? 'Abrir mi horario' : 'Abrir su horario'}</a>` : '');
+        noSlots.classList.remove('hidden');
+      } else {
+        noSlots.classList.add('hidden');
+      }
+    }
     const hoursLink = document.getElementById('ag-hours-link');
     if (w && w.can_edit_hours) {
       hoursLink.href = `/admin-panel/barbers/?horario=${w.barber.id}`;

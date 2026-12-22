@@ -99,9 +99,22 @@
         </div>
         <p id="svc-commission-readonly" class="hidden text-[0.6rem] text-smoke/35">Solo los socios cambian estas excepciones.</p>
       </div>
+
+      <!-- Servicios que presta (spec 007): solo al editar. La web, "El primero
+           libre", el walk-in y el servicio manual solo le dejan los marcados.
+           Ninguno marcado = presta todos. Se guarda con "Guardar", después de la ficha. -->
+      <div id="svc-offer-section" class="hidden border-t border-white/5 pt-4 space-y-3">
+        <div>
+          <p class="text-[0.65rem] text-gold/70 uppercase tracking-widest font-semibold">Servicios que presta</p>
+          <p class="text-[0.65rem] text-smoke/45 mt-1 leading-relaxed">En la web los clientes solo ven y reservan los marcados. Si no marcas ninguno, presta todos los servicios.</p>
+        </div>
+        <div id="svc-offer-list" class="space-y-3"></div>
+        <p id="svc-offer-status" class="text-[0.65rem] text-smoke/60" aria-live="polite"></p>
+      </div>
+
       <div>
-        <label class="admin-label">Bio / Especialidades</label>
-        <textarea name="bio" rows="2" class="admin-input" placeholder="Especialista en fades, degradados..."></textarea>
+        <label class="admin-label" for="barber-bio">Presentación</label>
+        <textarea name="bio" id="barber-bio" rows="3" class="admin-input" placeholder="Lo que haces, en una o dos frases. Sale en la web al reservar."></textarea>
       </div>
       <label for="barber-available" class="flex items-center gap-3 min-h-[44px] cursor-pointer">
         <input type="checkbox" name="is_available" checked id="barber-available" class="accent-gold w-4 h-4">
@@ -216,11 +229,12 @@ function renderBarberCards(barbers) {
         </div>
         <div class="flex-1 min-w-0">
           <h3 class="text-white font-semibold text-sm truncate">${b.display_name}</h3>
-          <p class="text-[0.6rem] text-smoke/40 mt-0.5">${b.specialties.map(s => s.name).join(', ') || 'Sin especialidades'}</p>
-          <div class="flex items-center gap-2 mt-1">
+          <p class="text-[0.6rem] text-smoke/40 mt-0.5">${_offerCountTxt(b)}</p>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
             <span class="w-1.5 h-1.5 rounded-full ${b.is_available ? 'bg-emerald-400' : 'bg-red-400'}"></span>
             <span class="text-[0.6rem] ${b.is_available ? 'text-emerald-400' : 'text-red-400'}">${b.is_available ? 'Activo' : 'Inactivo'}</span>
             ${b.only_custom_hours ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 uppercase tracking-wider">Horario a elección</span>' : ''}
+            ${b.is_available && b.sin_horas_7d ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 uppercase tracking-wider" title="Los clientes no lo pueden reservar en los próximos 7 días: abre franjas en su horario.">Sin horas libres en 7 días</span>' : ''}
           </div>
           ${_svcCommissionBadge(b)}
         </div>
@@ -298,6 +312,8 @@ function openAddBarber() {
   document.getElementById('cred-password-hint').textContent = 'Vacío usa: area30barber';
   _svcCommissionBarberId = null;
   document.getElementById('svc-commission-section').classList.add('hidden');
+  _offerBarberId = null;
+  document.getElementById('svc-offer-section').classList.add('hidden');
   resetAvatarPreview();
   document.getElementById('barber-modal').classList.remove('hidden');
 }
@@ -341,6 +357,7 @@ function editBarber(id) {
         resetAvatarPreview();
       }
       loadServiceCommissions(id);
+      loadServiceOffers(id);
       document.getElementById('barber-modal').classList.remove('hidden');
     });
 }
@@ -394,6 +411,20 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
       alert('Error: ' + msg);
       return;
     }
+    // "Servicios que presta" va por su propio endpoint, después de la ficha.
+    const offers = isEdit
+      ? saveServiceOffers().catch(err => alert('La ficha se guardó, pero no los servicios que presta: ' + err.message))
+      : Promise.resolve();
+    return offers.then(() => afterBarberSaved(isEdit, data));
+  })
+  .catch(err => alert('Error de conexión: ' + err))
+  .finally(() => {
+    btn.disabled = false;
+    btn.textContent = 'Guardar';
+  });
+});
+
+function afterBarberSaved(isEdit, data) {
     closeBarberModal();
     loadBarbers();
     // Mostrar credenciales solo al crear
@@ -402,13 +433,94 @@ document.getElementById('barber-form').addEventListener('submit', function(e) {
       document.getElementById('cred-display-password').textContent = data.created_password || 'area30barber';
       document.getElementById('credentials-modal').classList.remove('hidden');
     }
-  })
-  .catch(err => alert('Error de conexión: ' + err))
-  .finally(() => {
-    btn.disabled = false;
-    btn.textContent = 'Guardar';
-  });
+}
+
+// ─── Servicios que presta (spec 007) ──────────────────────────────
+// Ninguno marcado = presta todos. Los exclusivos de otro barbero (Color,
+// Keratina, Hidratación… de Franko) salen deshabilitados. El servidor manda:
+// la misma regla se aplica en la web, "El primero libre", walk-in y manual.
+let _offerBarberId = null;
+let _offerInitial = null;   // ids marcados al abrir, para no guardar si no cambió
+const OFFER_GROUPS = [['hombre', 'Hombre'], ['dama', 'Dama'], ['consulta', 'A consulta']];
+
+function _offerCountTxt(b) {
+  const n = typeof b.servicios_count === 'number' ? b.servicios_count : (b.specialties || []).length;
+  return n ? `${n} ${n === 1 ? 'servicio' : 'servicios'}` : 'Presta todos los servicios';
+}
+
+function loadServiceOffers(barberId) {
+  _offerBarberId = barberId;
+  _offerInitial = null;
+  const box = document.getElementById('svc-offer-list');
+  document.getElementById('svc-offer-section').classList.remove('hidden');
+  box.innerHTML = '<p class="text-xs text-smoke/30">Cargando…</p>';
+  document.getElementById('svc-offer-status').textContent = '';
+  fetch(`/api/admin/barbers/${barberId}/servicios/`, { headers: { 'Accept': 'application/json' } })
+    .then(r => r.ok ? r.json() : Promise.reject(r))
+    .then(data => { if (_offerBarberId === barberId) renderServiceOffers(data); })
+    .catch(() => {
+      if (_offerBarberId !== barberId) return;
+      box.innerHTML = '<p class="text-xs text-red-400">No se pudo cargar la lista de servicios. Lo demás de la ficha se guarda igual.</p>';
+    });
+}
+
+function renderServiceOffers(data) {
+  const box = document.getElementById('svc-offer-list');
+  const marked = new Set((data.service_ids || []).map(Number));
+  const mine = Number(data.barber_id);
+  box.innerHTML = OFFER_GROUPS.map(([key, label]) => {
+    const items = (data.servicios || []).filter(s => (s.grupo || 'hombre') === key);
+    if (!items.length) return '';
+    return `<fieldset class="min-w-0">
+      <legend class="text-[0.6rem] text-smoke/50 uppercase tracking-widest font-semibold mb-1">${label}</legend>
+      <div class="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-3">${items.map(s => {
+        const other = !!s.exclusive_barber_id && Number(s.exclusive_barber_id) !== mine;
+        return `<label class="flex items-center gap-3 min-h-[44px] min-w-0 ${other ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}">
+          <input type="checkbox" class="svc-offer-cb accent-gold w-4 h-4 shrink-0" value="${Number(s.id)}"${marked.has(Number(s.id)) && !other ? ' checked' : ''}${other ? ' disabled' : ''}>
+          <span class="min-w-0">
+            <span class="block text-sm text-white truncate" title="${window.esc(s.name)}">${window.esc(s.name)}</span>
+            ${other ? `<span class="block text-[0.6rem] text-smoke/45">Solo lo hace ${window.esc(s.exclusive_barber_name || 'otro barbero')}</span>` : ''}
+          </span>
+        </label>`;
+      }).join('')}</div>
+    </fieldset>`;
+  }).join('') || '<p class="text-xs text-smoke/40">No hay servicios activos.</p>';
+  _offerInitial = _offerIds().join(',');
+  _offerSyncStatus();
+}
+
+function _offerIds() {
+  return Array.from(document.querySelectorAll('#svc-offer-list .svc-offer-cb:checked:not(:disabled)'))
+    .map(cb => Number(cb.value)).sort((a, b) => a - b);
+}
+
+function _offerSyncStatus() {
+  const n = _offerIds().length;
+  document.getElementById('svc-offer-status').textContent = n
+    ? `Presta ${n} ${n === 1 ? 'servicio' : 'servicios'}: en la web solo salen esos.`
+    : 'Ninguno marcado: presta todos los servicios.';
+}
+document.getElementById('svc-offer-list').addEventListener('change', e => {
+  if (e.target.classList.contains('svc-offer-cb')) _offerSyncStatus();
 });
+
+// Promesa: null si no hay nada que guardar (no cargó o no cambió).
+function saveServiceOffers() {
+  if (_offerBarberId === null || _offerInitial === null) return Promise.resolve(null);
+  const ids = _offerIds();
+  if (ids.join(',') === _offerInitial) return Promise.resolve(null);
+  return fetch(`/api/admin/barbers/${_offerBarberId}/servicios/`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRFToken': getCSRF() },
+    body: JSON.stringify({ service_ids: ids }),
+  }).then(r => r.json().catch(() => ({})).then(data => {
+    if (!r.ok) {
+      const msg = data.detail || data.error || (Array.isArray(data.service_ids) ? data.service_ids.join(' ') : data.service_ids) || `Error ${r.status}`;
+      throw new Error(msg);
+    }
+    return data;
+  }));
+}
 
 // ─── Comisión por servicio (spec 006) ─────────────────────────────
 // "En ESTE servicio gana X %" (Frank: 60 % en Color y Keratina). Solo los

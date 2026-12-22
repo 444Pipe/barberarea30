@@ -158,8 +158,12 @@
   function proCard(b) {
     var name = b.display_name || 'Barbero';
     var first = name.trim().split(/\s+/)[0];
-    var role = Array.isArray(b.specialties) && b.specialties.length
-      ? b.specialties.slice(0, 3).map(function (s) { return s.name; }).join(' · ') : 'Barbero del club';
+    // "specialties" ahora son los servicios que presta (spec 007): ya no se
+    // listan. "Estilista" si presta algo de dama; si no, "Barbero del club".
+    var dama = (Array.isArray(b.specialties) ? b.specialties : []).some(function (s) {
+      return /dama/i.test(String(s.slug || '') + ' ' + String(s.name || ''));
+    });
+    var role = dama ? 'Estilista' : 'Barbero del club';
     var rating = Number(b.rating);
     return '<article class="pg-pro" data-reveal>' +
       '<div class="pg-pro-photo">' + (b.avatar

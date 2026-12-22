@@ -1,16 +1,21 @@
 /* ═══════════════════════════════════════════════════════════════════
-   Página de reserva de Área 30 — /reservar/ (nov-2026)
+   Página de reserva de Área 30 — /reservar/ (nov-2026; spec 007, dic-2026)
 
-   Reemplaza el asistente de 4 pasos de /booking/. Todo en una pantalla,
-   guiada en tres pasos que se abren solos:
-     1 Servicio → 2 Día y hora (con quién —opcional, "El primero libre"—,
-     día —ya viene el primero con cupo— y hora) → 3 Nombre y WhatsApp.
+   Todo en una pantalla, guiada en cuatro pasos que se abren solos:
+     1 Barbero (tarjetas con foto, presentación y próxima hora libre; abajo,
+       pequeño, "El primero libre") → 2 Servicio (solo los que presta ese
+       barbero) → 3 Día y hora (ya viene el primer día con cupo) → 4 Nombre
+       y WhatsApp.
    El paso que aún no toca queda plegado; al resolver uno la página baja al
    siguiente. Los días sin cupo se marcan "Lleno" (consulta en segundo plano).
 
+   - El orden de los barberos lo decide el servidor (GET /api/reserva/barberos/:
+     hora libre más pronto, menos citas, rotación diaria). Aquí no se reordena.
    - ?servicio=<id|slug> y ?barbero=<id|nombre> llegan ya elegidos (enlace
      directo de Google / Instagram). El #ancla de los enlaces viejos
      (/booking/#gold-exclusive) también elige el servicio.
+   - Los servicios a consulta (Color, Keratina, Hidratación…) no se agendan:
+     abren WhatsApp con el servicio y el barbero ya escritos.
    - Recuerda al cliente SOLO en su propio navegador (localStorage) para
      ofrecerle "¿Lo de siempre?".
    - Reserva por el mismo POST /api/bookings/ de siempre: el servidor
@@ -33,8 +38,9 @@
   var el = {
     layout: $('rsv-layout'),
     again: $('rsv-again'), againName: $('rsv-again-name'), againWhat: $('rsv-again-what'),
+    barberBox: $('rsv-barber-box'),
     svcBox: $('rsv-svc-box'), days: $('rsv-days'), slots: $('rsv-slots'), timeNote: $('rsv-time-note'),
-    barbers: $('rsv-barbers'), barbersHint: $('rsv-barbers-hint'), data: $('rsv-blk-data'),
+    data: $('rsv-blk-data'),
     name: $('rsv-name'), phone: $('rsv-phone'), more: $('rsv-more'), extra: $('rsv-extra'),
     email: $('rsv-email'), notes: $('rsv-notes'), optin: $('rsv-optin'), forget: $('rsv-forget'),
     err: $('rsv-err'), sumWhat: $('rsv-sum-what'), sumPrice: $('rsv-sum-price'), book: $('rsv-book'),
@@ -44,11 +50,15 @@
   };
 
   var S = {
-    services: [], barbers: [], closedDays: {},
+    services: [], barbers: [], closedDays: {}, loaded: false,
+    offers: {},           // id del barbero → { idServicio: true } (los que presta). Sin entrada = no se sabe: todos
+    rankSvc: null,        // los barberos vinieron filtrados por este servicio (?servicio=)
+    barber: null,         // null = sin elegir · 'any' = el primero libre · número = ese barbero
+    barberOpen: true, bioOpen: {},
     svc: null, svcOpen: true,
     day: null, dayByUser: false, seeking: false,
-    time: null, barber: 'any',
-    avail: {},            // "svcId|fecha" → { status, times: {hora: [ids libres]}, listed: [horas] }
+    time: null,
+    avail: {},            // "svcId|fecha|barbero" → { status, times: {hora: [ids libres]}, listed: [horas] }
     sending: false, againDismissed: false
   };
 
@@ -178,33 +188,97 @@
       return r.json();
     });
   }
+  // Barberos en el orden de la web (spec 007). Con `svcId`, solo los que prestan
+  // ese servicio. Si el endpoint nuevo falla, cae a la lista de siempre: sin
+  // próxima hora ni lista de servicios (se asume que prestan todo).
+  function fetchBarbers(svcId) {
+    return getJSON('/api/reserva/barberos/' + (svcId ? '?servicio=' + svcId : '')).then(function (res) {
+      return { list: res.barberos || [], svcId: svcId || null };
+    }).catch(function () {
+      return getJSON('/api/barberos-nativos/').then(function (res) {
+        return { list: res.barberos || [], svcId: null };
+      }).catch(function () { return { list: [], svcId: null }; });
+    });
+  }
+  function setBarbers(r) {
+    S.barbers = r.list;
+    S.rankSvc = r.svcId;
+    // Vino del endpoint del orden (trae "proxima"), no de la lista de respaldo
+    S.ranked = S.barbers.some(function (b) { return 'proxima' in b; });
+    S.offers = {};
+    S.barbers.forEach(function (b) {
+      if (!Array.isArray(b.servicios)) return;
+      var set = {};
+      b.servicios.forEach(function (id) { set[id] = true; });
+      S.offers[b.id] = set;
+    });
+    // El barbero elegido ya no viene en la lista (dado de baja, o el enlace era de otro servicio)
+    if (isBarberId(S.barber) && !barberById(S.barber)) { S.barber = null; S.barberOpen = true; }
+  }
+  function loadBarbers(svcId) {
+    return fetchBarbers(svcId).then(setBarbers);
+  }
+  // ?servicio= o el #slug viejo, tal como vienen en el enlace
+  function urlServiceRaw() {
+    var params = new URLSearchParams(location.search);
+    return params.get('servicio') || (location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : '');
+  }
   function loadData() {
-    return Promise.all([
+    var common = Promise.all([
       getJSON('/api/servicios-nativos/'),
-      getJSON('/api/barberos-nativos/').catch(function () { return { barberos: [] }; }),
       getJSON('/api/blocked-dates/').catch(function () { return []; })
     ]).then(function (res) {
       S.services = (res[0].servicios || []).map(function (s) { s.price = Number(s.price); return s; });
-      S.barbers = res[1].barberos || [];
       S.closedDays = {};
-      (Array.isArray(res[2]) ? res[2] : []).forEach(function (b) {
+      (Array.isArray(res[1]) ? res[1] : []).forEach(function (b) {
         if (!b.start_time) S.closedDays[b.date] = true;   // con horario = día recortado, no cerrado
       });
     });
+    // Con un servicio en el enlace, los barberos se piden ya filtrados por él
+    // (CA-7): hay que esperar a saber cuál es. Si no, todo va en paralelo.
+    if (urlServiceRaw()) {
+      return common.then(function () {
+        var svc = findService(urlServiceRaw());
+        return loadBarbers(svc && !svc.requires_consultation ? svc.id : null);
+      });
+    }
+    return Promise.all([common, fetchBarbers(null)]).then(function (res) { setBarbers(res[1]); });
   }
 
-  function barbersFor(svc) {
-    if (svc && svc.exclusive_barber_id) {
-      return S.barbers.filter(function (b) { return b.id === svc.exclusive_barber_id; });
-    }
-    return S.barbers;
-  }
   function barberById(id) {
     for (var i = 0; i < S.barbers.length; i++) if (S.barbers[i].id === id) return S.barbers[i];
     return null;
   }
+  function isBarberId(v) { return typeof v === 'number'; }
+  // ¿Este barbero presta este servicio? La regla de verdad la tiene el servidor
+  // (lista "servicios" de cada barbero); sin lista, solo manda el exclusivo.
+  function barberOffers(id, svc) {
+    if (!svc) return true;
+    var set = S.offers[id];
+    if (set) return !!set[svc.id];
+    return !svc.exclusive_barber_id || svc.exclusive_barber_id === id;
+  }
+  // "El primero libre" nunca asigna al perfil independiente (spec 005, P-D4c).
+  function poolForAny() { return S.barbers.filter(function (b) { return !b.independiente; }); }
+  function offers(v, svc) {
+    if (v === 'any') return poolForAny().some(function (b) { return barberOffers(b.id, svc); });
+    if (isBarberId(v)) return barberOffers(v, svc);
+    return true;
+  }
+  // A quién se le pregunta la disponibilidad: al barbero elegido (una sola
+  // consulta por día) o, con "El primero libre", a los del local que lo prestan.
+  function barbersFor(svc) {
+    if (isBarberId(S.barber)) { var b = barberById(S.barber); return b ? [b] : []; }
+    if (S.barber === 'any') return poolForAny().filter(function (b) { return barberOffers(b.id, svc); });
+    return [];
+  }
+  function barberName(v) {
+    if (v === 'any') return 'El primero libre';
+    var b = isBarberId(v) ? barberById(v) : null;
+    return b ? b.nombre : '';
+  }
 
-  function availKey(svc, date) { return svc.id + '|' + date; }
+  function availKey(svc, date) { return svc.id + '|' + date + '|' + S.barber; }
   function loadDay(svc, date) {
     var key = availKey(svc, date);
     if (S.avail[key]) return S.avail[key].promise;
@@ -291,11 +365,11 @@
 
   // ─── Pintar ───────────────────────────────────────────────────
   function render() {
-    renderAgain(); renderServices(); renderDays(); renderSlots(); renderBarbers(); renderSummary();
+    renderAgain(); renderBarberCards(); renderServices(); renderDays(); renderSlots(); renderSummary();
   }
 
   function againService(r) {
-    if (!r || !r.svcId || S.againDismissed || S.svc) return null;
+    if (!r || !r.svcId || S.againDismissed || S.svc || S.barber !== null) return null;
     for (var i = 0; i < S.services.length; i++) {
       var s = S.services[i];
       if (s.id === r.svcId && !s.requires_consultation) return s;
@@ -306,11 +380,87 @@
     var r = recall(), svc = againService(r);
     el.again.hidden = !svc;
     if (!svc) return;
-    var b = r.barberId !== 'any' ? barberById(r.barberId) : null;
+    var b = isBarberId(r.barberId) ? barberById(r.barberId) : null;
     el.againName.textContent = firstName(r.name);
     el.againWhat.textContent = svc.name + (b ? ' con ' + b.nombre : '');
   }
 
+  // "Hoy 3:00 p. m.", "Mañana 10:00 a. m." o "Mié 24 dic · 10:00 a. m." (CA-4)
+  function nextLabel(p) {
+    if (!p || !p.date || !p.time) return '';
+    var i = dayIndex(p.date);
+    // La hora no se parte en dos renglones ("3:00 p." / "m.")
+    return dayShort(p.date) + (i === 0 || i === 1 ? ' ' : ' · ') + hourLabel(p.time).replace(/ /g, '\u00a0');
+  }
+  function avatarHtml(b) {
+    return b.avatar ? '<img src="' + esc(b.avatar) + '" alt="" loading="lazy">' : esc(String(b.nombre || '?').charAt(0).toUpperCase());
+  }
+  // Paso 1: todos los barberos, en el orden del servidor. Con un servicio ya
+  // elegido (enlace ?servicio=) solo los que lo prestan, y un enlace a todos.
+  function renderBarberCards() {
+    if (!S.loaded) return;
+    if (S.barber !== null && !S.barberOpen) {
+      var pb = isBarberId(S.barber) ? barberById(S.barber) : null;
+      var who = pb ? pb.nombre : 'El primero libre';
+      var sub = pb ? (pb.proxima ? 'Próxima hora libre: ' + nextLabel(pb.proxima)
+        : (pb.proxima === null ? 'Sin horarios esta semana' : 'Tu barbero'))
+        : 'Te asignamos el barbero libre a esa hora';
+      el.barberBox.innerHTML =
+        '<div class="rsv-picked rsv-picked-barber"><div class="rsv-picked-who"><span class="rsv-ava" aria-hidden="true">' +
+        (pb ? avatarHtml(pb) : '★') + '</span><div><b>' + esc(who) + '</b><small>' + esc(sub) + '</small></div></div>' +
+        '<button type="button" class="rsv-link" data-act="barber-change">Cambiar</button></div>';
+      return;
+    }
+    var list = S.svc ? S.barbers.filter(function (b) { return barberOffers(b.id, S.svc); }) : S.barbers;
+    if (!list.length) {
+      el.barberBox.innerHTML = '<p class="rsv-empty">' + (S.svc
+        ? 'Ningún barbero presta ' + esc(S.svc.name) + ' en línea. <button type="button" class="rsv-link" data-act="barber-all">Ver todos los barberos</button>'
+        : 'No pudimos cargar los barberos. <button type="button" class="rsv-link" data-act="retry">Intentar de nuevo</button>') + '</p>';
+      return;
+    }
+    var cards = list.map(function (b) {
+      var off = b.proxima === null;
+      var when = off ? 'Sin horarios esta semana' : (b.proxima ? 'Próxima: ' + nextLabel(b.proxima) : '');
+      var open = !!S.bioOpen[b.id];
+      var bio = String(b.bio || '').trim();
+      return '<div class="rsv-bcard' + (off ? ' is-off' : '') + (open ? ' is-open' : '') + (S.barber === b.id ? ' is-picked' : '') + '">' +
+        '<button type="button" class="rsv-bcard-pick" data-barber="' + b.id + '" aria-pressed="' + (S.barber === b.id) + '"' +
+        (bio ? ' aria-describedby="rsv-bio-' + b.id + '"' : '') + '>' +
+        '<span class="rsv-ava" aria-hidden="true">' + avatarHtml(b) + '</span>' +
+        '<span class="rsv-bcard-txt"><b>' + esc(b.nombre) + '</b>' +
+        (when ? '<small class="rsv-next">' + esc(when) + '</small>' : '') + '</span></button>' +
+        (bio ? '<p class="rsv-bio" id="rsv-bio-' + b.id + '">' + esc(bio) + '</p>' +
+          '<button type="button" class="rsv-more-bio" data-act="bio" data-id="' + b.id + '" aria-expanded="' + open +
+          '" aria-controls="rsv-bio-' + b.id + '" hidden>' + (open ? 'Ver menos' : 'Ver más') + '</button>' : '') +
+        '</div>';
+    }).join('');
+    var anyOk = !S.svc || offers('any', S.svc);
+    el.barberBox.innerHTML =
+      (S.ranked ? '<p class="rsv-hint">Primero va quien tiene hora libre más pronto.</p>' : '') +
+      '<div class="rsv-bcards" role="group" aria-label="Barberos">' + cards + '</div>' +
+      '<div class="rsv-bfoot">' +
+      (anyOk ? '<button type="button" class="rsv-any" data-barber="any" aria-pressed="' + (S.barber === 'any') +
+        '">¿Te da igual? <b>El primero libre</b></button>' : '') +
+      (S.svc ? '<button type="button" class="rsv-link" data-act="barber-all">Ver todos los barberos</button>' : '') +
+      '</div>';
+    syncBios();
+  }
+  // "Ver más" solo aparece si la presentación no cabe en las 3 líneas.
+  function syncBios() {
+    var cards = el.barberBox.querySelectorAll('.rsv-bcard');
+    Array.prototype.forEach.call(cards, function (card) {
+      var bio = card.querySelector('.rsv-bio'), btn = card.querySelector('.rsv-more-bio');
+      if (!bio || !btn) return;
+      var open = card.classList.contains('is-open');
+      btn.hidden = !open && bio.scrollHeight <= bio.clientHeight + 1;
+    });
+  }
+  window.addEventListener('resize', function () { if (S.barberOpen) syncBios(); });
+
+  function servicesForBarber() {
+    if (S.barber === null) return S.services;
+    return S.services.filter(function (s) { return offers(S.barber, s); });
+  }
   function renderServices() {
     if (!S.services.length) return;
     if (S.svc && !S.svcOpen) {
@@ -320,16 +470,24 @@
         '<button type="button" class="rsv-link" data-act="svc-change">Cambiar</button></div>';
       return;
     }
+    var list = servicesForBarber();
+    if (!list.length) {
+      el.svcBox.innerHTML = '<p class="rsv-empty">' + esc(barberName(S.barber)) + ' no tiene servicios para reservar en línea. ' +
+        '<button type="button" class="rsv-link" data-act="barber-change">Elegir otro barbero</button></p>';
+      return;
+    }
     var anyConsult = false;
-    var cards = S.services.map(function (s) {
+    var cards = list.map(function (s) {
       var c = !!s.requires_consultation; if (c) anyConsult = true;
       return '<button type="button" class="rsv-svc' + (c ? consultClass(s.name) : tierClass(s.name)) + '" data-svc="' + s.id +
-        '" aria-pressed="' + !!(S.svc && S.svc.id === s.id) + '"><span class="rsv-svc-main"><b>' + esc(s.name) +
-        '</b><small>' + (c ? 'A consulta' : s.duration_minutes + ' min') + '</small></span><span class="rsv-svc-price">' +
-        (c ? 'WhatsApp' : money(s.price)) + '</span></button>';
+        '" aria-pressed="' + !!(S.svc && S.svc.id === s.id) + '"' +
+        (c ? ' aria-label="' + esc(s.name) + ', a consulta por WhatsApp"' : '') +
+        '><span class="rsv-svc-main"><b>' + esc(s.name) +
+        '</b><small>' + (c ? 'Por WhatsApp' : s.duration_minutes + ' min') + '</small></span><span class="rsv-svc-price">' +
+        (c ? 'Consulta' : money(s.price)) + '</span></button>';
     }).join('');
     el.svcBox.innerHTML = '<div class="rsv-svcs" role="group" aria-label="Servicios">' + cards + '</div>' +
-      (anyConsult ? '<p class="rsv-hint">Los servicios a consulta se agendan por WhatsApp.</p>' : '');
+      (anyConsult ? '<p class="rsv-hint">Los de "Consulta" se cuadran por WhatsApp: precio y día según lo que quieras.</p>' : '');
   }
 
   function renderDays() {
@@ -357,8 +515,9 @@
   }
   function renderSlots() {
     el.timeNote.textContent = '';
-    if (!S.svc) {
-      el.slots.innerHTML = '<p class="rsv-empty">Elige un servicio para ver las horas libres.</p>';
+    if (S.barber === null || !S.svc) {
+      el.slots.innerHTML = '<p class="rsv-empty">' + (S.barber === null ? 'Elige un barbero' : 'Elige un servicio') +
+        ' para ver las horas libres.</p>';
       return;
     }
     if (S.seeking || !S.day) { el.slots.innerHTML = loadingHtml('Buscando el primer día con horas libres…'); return; }
@@ -367,7 +526,7 @@
     var times = entry.listed.filter(function (t) { return !isPast(S.day, t); });
     var free = times.filter(function (t) { return slotFree(entry, S.day, t); });
     if (!free.length) {
-      var b = S.barber !== 'any' ? barberById(S.barber) : null;
+      var b = isBarberId(S.barber) ? barberById(S.barber) : null;
       var who = b ? ' con ' + esc(b.nombre) : '';
       el.slots.innerHTML = '<p class="rsv-empty">' +
         (S.closedDays[S.day] ? 'Este día el club está cerrado.' : 'No quedan horas libres' + who + ' este día.') +
@@ -400,75 +559,19 @@
     if (free.length < times.length) el.timeNote.textContent = 'Tachadas: ya ocupadas';
   }
 
-  function renderBarbers() {
-    var list = barbersFor(S.svc), entry = currentEntry();
-    var freeAt = (S.time && entry && entry.times[S.time]) || null;
-    // Quién tiene al menos una hora libre este día (descanso, bloqueo u
-    // "horario a elección" sin franja → no aparece en ninguna hora).
-    var dayFree = null;
-    if (entry && entry.status === 'ok' && !S.seeking) {
-      dayFree = {};
-      Object.keys(entry.times).forEach(function (t) {
-        if (isPast(S.day, t)) return;
-        entry.times[t].forEach(function (id) { dayFree[id] = true; });
-      });
-    }
-    var html = '<button type="button" class="rsv-chip rsv-barber" data-barber="any" aria-pressed="' +
-      (S.barber === 'any') + '"><span class="rsv-ava" aria-hidden="true">★</span><span>El primero libre' +
-      '<small>Te asignamos uno</small></span></button>';
-    list.forEach(function (b) {
-      var busy = !!(freeAt && freeAt.indexOf(b.id) === -1);
-      var off = !busy && !!(dayFree && !dayFree[b.id]);
-      // Textos cortos: en celular cada barbero es una tarjeta angosta.
-      var note = busy ? 'Ocupado a esa hora' : (off ? 'Sin cupo este día' : '');
-      var ava = b.avatar ? '<img src="' + esc(b.avatar) + '" alt="" loading="lazy">' : esc(String(b.nombre || '?').charAt(0));
-      html += '<button type="button" class="rsv-chip rsv-barber' + (off ? ' is-off' : '') + '" data-barber="' + b.id +
-        '" aria-pressed="' + (S.barber === b.id) + '"' + (busy ? ' disabled' : '') + '><span class="rsv-ava" aria-hidden="true">' + ava +
-        '</span><span>' + esc(b.nombre) + (note ? '<small>' + note + '</small>' : '') + '</span></button>';
-    });
-    el.barbers.innerHTML = html;
-    // Si cambió el barbero elegido (enlace directo, "lo de siempre"), su tarjeta queda a la vista.
-    if (S.barber !== shownBarber) { shownBarber = S.barber; showPicked(el.barbers); }
-    syncRow(el.barbers);
-    // Aviso de celular: cuántos hay y que la fila se desliza. Se va al primer deslizamiento.
-    if (el.barbersHint) {
-      var more = el.barbers.scrollWidth > el.barbers.clientWidth + 8;
-      el.barbersHint.hidden = !more || swiped;
-      if (more) el.barbersHint.textContent = 'Desliza para ver los ' + list.length + ' barberos';
-    }
-  }
-
-  // ─── Filas deslizables (barberos y días en celular) ───────────
+  // ─── Fila deslizable de días (celular) ────────────────────────
   // Marca de qué lado queda contenido por ver (el CSS difumina ese borde).
-  var swiped = false, shownBarber = 'any';
   function syncRow(row) {
     if (!row) return;
     var max = row.scrollWidth - row.clientWidth;
     row.classList.toggle('can-left', row.scrollLeft > 6);
     row.classList.toggle('can-right', max > 6 && row.scrollLeft < max - 6);
   }
-  // Deja a la vista la opción elegida sin mover la página (solo la fila).
-  function showPicked(row) {
-    var chip = row && row.querySelector('[aria-pressed="true"]');
-    if (!chip || row.scrollWidth <= row.clientWidth) return;
-    var left = chip.offsetLeft - row.offsetLeft, right = left + chip.offsetWidth;
-    if (left < row.scrollLeft + 24 || right > row.scrollLeft + row.clientWidth - 24) {
-      row.scrollTo({ left: Math.max(0, left - (row.clientWidth - chip.offsetWidth) / 2), behavior: smooth() });
-    }
-  }
-  [el.barbers, el.days].forEach(function (row) {
-    if (!row) return;
-    row.addEventListener('scroll', function () {
-      syncRow(row);
-      if (row === el.barbers && row.scrollLeft > 12 && !swiped) {
-        swiped = true;
-        if (el.barbersHint) el.barbersHint.hidden = true;
-      }
-    }, { passive: true });
-  });
-  window.addEventListener('resize', function () { syncRow(el.barbers); syncRow(el.days); });
+  if (el.days) el.days.addEventListener('scroll', function () { syncRow(el.days); }, { passive: true });
+  window.addEventListener('resize', function () { syncRow(el.days); });
 
   function missing() {
+    if (S.barber === null) return ['barber', 'Elige un barbero'];
     if (!S.svc) return ['svc', 'Elige un servicio'];
     if (S.seeking || !S.day) return ['day', 'Buscando horas…'];
     if (!S.time) return ['time', 'Elige la hora'];
@@ -479,20 +582,20 @@
     return null;
   }
   function renderSummary() {
-    var dayTxt = S.svc && S.day && !S.seeking ? dayShort(S.day) : '';
-    var b = S.barber !== 'any' ? barberById(S.barber) : null;
+    var dayTxt = S.svc && S.barber !== null && S.day && !S.seeking ? dayShort(S.day) : '';
     // Barra del celular: una línea
     var parts = [];
     if (S.svc) parts.push(S.svc.name);
+    else if (isBarberId(S.barber)) parts.push('Con ' + barberName(S.barber));
     if (dayTxt) parts.push(dayTxt);
     if (S.time) parts.push(hourLabel(S.time));
-    setVal(el.sumWhat, parts.length ? parts.join(' · ') : 'Elige servicio y hora');
+    setVal(el.sumWhat, parts.length ? parts.join(' · ') : 'Elige barbero, servicio y hora');
     setPrice(el.sumPrice, S.svc ? S.svc.price : null, '');
     // Tarjeta del computador: el detalle
+    setVal(el.sBarber, S.barber === null ? '—' : barberName(S.barber));
     setVal(el.sSvc, S.svc ? S.svc.name : '—');
     setVal(el.sDay, dayTxt || '—');
     setVal(el.sTime, S.time ? hourLabel(S.time) : '—');
-    setVal(el.sBarber, b ? b.nombre : 'El primero libre');
     setPrice(el.sPrice, S.svc ? S.svc.price : null, '—');
     var m = missing();
     el.book.textContent = S.sending ? 'Reservando…' : (m ? m[1] : 'Reservar');
@@ -505,23 +608,29 @@
     // Visto junto a nombre y WhatsApp cuando ya sirven
     el.name.parentNode.classList.toggle('is-ok', el.name.value.trim().length >= 2);
     el.phone.parentNode.classList.toggle('is-ok', phoneDigits().length >= 7);
-    // Los tres pasos: el que toca se abre, el resuelto muestra su resumen y el
+    // Los cuatro pasos: el que toca se abre, el resuelto muestra su resumen y el
     // que aún no toca queda plegado. El indicador de arriba refleja lo mismo.
+    // Con un servicio que llegó en el enlace, "Servicio" ya está resuelto aunque
+    // falte el barbero.
+    var doneBarber = S.barber !== null;
     var doneSvc = !!S.svc;
-    var doneWhen = !!(S.svc && S.day && !S.seeking && S.time);
+    var doneWhen = !!(doneBarber && S.svc && S.day && !S.seeking && S.time);
     var doneData = doneWhen && !!el.name.value.trim() && phoneDigits().length >= 7;
-    var active = !doneSvc ? 'svc' : !doneWhen ? 'when' : !doneData ? 'data' : '';
-    setStep('svc', doneSvc, false, active);
-    setStep('when', doneWhen, !doneSvc, active);
+    var active = !doneBarber || S.barberOpen ? 'barber' : !doneSvc ? 'svc' : !doneWhen ? 'when' : !doneData ? 'data' : '';
+    setStep('barber', doneBarber && !S.barberOpen, false, active);
+    setStep('svc', doneSvc, !doneBarber && !doneSvc, active);
+    setStep('when', doneWhen, !(doneBarber && doneSvc), active);
     setStep('data', doneData, !doneWhen, active);
-    setVal(el.vWhen, doneWhen ? dayTxt + ' · ' + hourLabel(S.time) + (b ? ' · ' + b.nombre : '') : '');
+    setVal(el.vWhen, doneWhen ? dayTxt + ' · ' + hourLabel(S.time) : '');
     el.vData.textContent = doneData ? firstName(el.name.value) : '';
     // Celular: la línea de la barra de abajo avanza con los pasos resueltos
-    if (el.aside) el.aside.style.setProperty('--rsv-prog', Math.round(((doneSvc ? 1 : 0) + (doneWhen ? 1 : 0) + (doneData ? 1 : 0)) / 3 * 100) + '%');
+    if (el.aside) el.aside.style.setProperty('--rsv-prog', Math.round(((doneBarber ? 1 : 0) + (doneSvc ? 1 : 0) + (doneWhen ? 1 : 0) + (doneData ? 1 : 0)) / 4 * 100) + '%');
   }
   var wasReady = false;
   function setStep(key, done, locked, active) {
-    var sec = $('rsv-blk-' + key), body = sec.querySelector('.rsv-body');
+    var sec = $('rsv-blk-' + key);
+    if (!sec) return;
+    var body = sec.querySelector('.rsv-body');
     sec.classList.toggle('is-done', done);
     sec.classList.toggle('is-locked', locked);
     sec.classList.toggle('is-active', key === active);
@@ -563,18 +672,18 @@
     window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
   }
 
-  function selectService(svc, fromUser) {
-    if (svc.requires_consultation) {
-      openWhatsApp('Hola Área 30 👋\n\nQuiero agendar el servicio *' + svc.name +
-        '* (a consulta). ¿Me podrían indicar disponibilidad, precio y condiciones?\n\n¡Gracias!');
-      return;
-    }
-    var changed = !S.svc || S.svc.id !== svc.id;
-    S.svc = svc; S.svcOpen = false; S.againDismissed = true;
-    if (S.barber !== 'any' && !barbersFor(svc).some(function (b) { return b.id === S.barber; })) S.barber = 'any';
-    if (changed) S.time = null;
+  // Servicio a consulta: WhatsApp con el servicio y el barbero elegido (CA-23).
+  function consultWhatsApp(svc) {
+    var b = isBarberId(S.barber) ? barberById(S.barber) : null;
+    openWhatsApp('Hola Área 30 👋\n\nQuiero consultar por *' + svc.name + '*' + (b ? ' con ' + b.nombre : '') +
+      '. ¿Me cuentan precio y disponibilidad?');
+  }
+
+  // Con barbero y servicio elegidos: buscar el primer día con cupo (o refrescar el elegido).
+  function refreshWhen(changed) {
+    if (S.barber === null || !S.svc) { render(); return; }
     if (S.day && S.dayByUser) {
-      loadDay(svc, S.day).then(render);
+      loadDay(S.svc, S.day).then(render);
       render();
     } else if (changed || !S.day) {
       seekFirstFreeDay(0);
@@ -582,8 +691,18 @@
       render();
     }
     prefetchDays();
+  }
+
+  function selectService(svc, fromUser) {
+    if (svc.requires_consultation) { consultWhatsApp(svc); return; }
+    var changed = !S.svc || S.svc.id !== svc.id;
+    S.svc = svc; S.svcOpen = false; S.againDismissed = true;
+    // El barbero ya elegido no lo presta (enlace o "lo de siempre"): se vuelve a elegir.
+    if (S.barber !== null && !offers(S.barber, svc)) { S.barber = null; S.barberOpen = true; }
+    if (changed) S.time = null;
+    refreshWhen(changed);
     // Elegido a mano: la página baja sola al paso que se acaba de abrir.
-    if (fromUser) goToStep('when');
+    if (fromUser) goToStep(S.barber === null ? 'barber' : 'when');
   }
 
   function selectDay(date) {
@@ -593,16 +712,15 @@
     render();
   }
 
-  function selectBarber(v) {
-    S.barber = v === 'any' ? 'any' : Number(v);
-    var entry = currentEntry();
-    if (S.time && entry && !slotFree(entry, S.day, S.time)) S.time = null;
-    // Si ese barbero no tiene cupo este día, saltar al siguiente día en que sí.
-    if (S.svc && S.day && !S.seeking && entry && entry.status === 'ok' && !hasFree(entry, S.day) && !S.dayByUser) {
-      seekFirstFreeDay(Math.max(0, dayIndex(S.day)));
-      return;
-    }
-    render();
+  function selectBarber(v, fromUser) {
+    var next = v === 'any' ? 'any' : Number(v);
+    var changed = next !== S.barber;
+    S.barber = next; S.barberOpen = false; S.againDismissed = true;
+    // Si el servicio ya elegido no lo presta este barbero, se vuelve a elegir.
+    if (S.svc && !offers(S.barber, S.svc)) { S.svc = null; S.svcOpen = true; S.day = null; S.dayByUser = false; }
+    if (changed) { S.time = null; if (!S.dayByUser) S.day = null; }
+    refreshWhen(changed);
+    if (fromUser) goToStep(S.svc ? 'when' : 'svc');
   }
 
   function selectTime(t) {
@@ -614,7 +732,7 @@
   }
 
   function focusMissing(key) {
-    var map = { svc: el.svcBox, day: el.days, time: el.slots, name: el.name, phone: el.phone, email: el.email };
+    var map = { barber: el.barberBox, svc: el.svcBox, day: el.days, time: el.slots, name: el.name, phone: el.phone, email: el.email };
     var target = map[key];
     if (!target) return;
     if (key === 'email') { el.extra.hidden = false; el.more.setAttribute('aria-expanded', 'true'); }
@@ -733,9 +851,11 @@
     el.layout.hidden = false;
     document.body.classList.remove('rsv-is-done');
     S.svc = null; S.svcOpen = true; S.day = null; S.dayByUser = false; S.time = null;
-    S.barber = 'any'; S.againDismissed = false; S.avail = {};
+    S.barber = null; S.barberOpen = true; S.againDismissed = false; S.avail = {};
     el.notes.value = ''; el.optin.checked = false;
     hideErr(); prefill(); render();
+    // La cita recién creada cambia la próxima hora libre y el orden.
+    loadBarbers(null).then(render);
     window.scrollTo({ top: 0, behavior: smooth() });
   }
 
@@ -762,16 +882,17 @@
   }
   function applyUrl() {
     var params = new URLSearchParams(location.search);
-    var hash = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : '';
     var barbero = params.get('barbero');
     if (barbero) {
       var v = barbero.toLowerCase();
       var b = S.barbers.filter(function (x) { return String(x.id) === v || niceSlug(x.nombre) === v; })[0];
-      if (b) S.barber = b.id;
+      // Un barbero dado de baja (o que no presta el servicio del enlace) no viene en la lista: se ignora (R-9).
+      if (b) { S.barber = b.id; S.barberOpen = false; }
     }
-    var svc = findService(params.get('servicio') || hash);
+    var svc = findService(urlServiceRaw());
     // Los servicios a consulta no se abren solos en WhatsApp: el cliente los elige.
-    if (svc && !svc.requires_consultation) selectService(svc);
+    if (svc && !svc.requires_consultation && offers(S.barber, svc)) selectService(svc);
+    else if (S.barber !== null) refreshWhen(false);
   }
 
   // ─── Eventos ──────────────────────────────────────────────────
@@ -786,8 +907,21 @@
     }
     if (t.dataset.day) { selectDay(t.dataset.day); picked('[data-day="' + t.dataset.day + '"]', e); return; }
     if (t.dataset.time) { selectTime(t.dataset.time); picked('[data-time="' + t.dataset.time + '"]', e); return; }
-    if (t.dataset.barber) { selectBarber(t.dataset.barber); picked('[data-barber="' + t.dataset.barber + '"]', e); return; }
+    if (t.dataset.barber) { selectBarber(t.dataset.barber, true); picked('[data-act="barber-change"]', e); return; }
     switch (t.dataset.act) {
+      case 'barber-change': S.barberOpen = true; render(); goToStep('barber'); break;
+      case 'barber-all':
+        // Volver a ver a todos: se suelta el servicio del enlace.
+        S.svc = null; S.svcOpen = true; S.day = null; S.dayByUser = false; S.time = null;
+        if (S.rankSvc) loadBarbers(null).then(render);
+        render();
+        break;
+      case 'bio':
+        S.bioOpen[t.dataset.id] = !S.bioOpen[t.dataset.id];
+        renderBarberCards();
+        var again = el.barberBox.querySelector('[data-act="bio"][data-id="' + t.dataset.id + '"]');
+        if (again) again.focus({ preventScroll: true });
+        break;
       case 'svc-change': S.svcOpen = true; render(); break;
       case 'next-day': seekFirstFreeDay(Math.max(0, dayIndex(S.day)) + 1); break;
       case 'retry': start(); break;
@@ -799,10 +933,12 @@
   root.addEventListener('keydown', function (e) {
     var step = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' }[e.key];
     if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
-    var t = e.target.closest ? e.target.closest('.rsv-slot,.rsv-day,.rsv-barber,.rsv-svc') : null;
+    var t = e.target.closest ? e.target.closest('.rsv-slot,.rsv-day,.rsv-bcard-pick,.rsv-svc') : null;
     if (!t) return;
-    var cls = ['rsv-slot', 'rsv-day', 'rsv-barber', 'rsv-svc'].filter(function (c) { return t.classList.contains(c); })[0];
-    var list = Array.prototype.slice.call(t.parentNode.querySelectorAll('button.' + cls + ':not(:disabled)'));
+    var cls = ['rsv-slot', 'rsv-day', 'rsv-bcard-pick', 'rsv-svc'].filter(function (c) { return t.classList.contains(c); })[0];
+    // Cada tarjeta de barbero va en su propio contenedor: se recorre la rejilla entera.
+    var scope = cls === 'rsv-bcard-pick' ? el.barberBox : t.parentNode;
+    var list = Array.prototype.slice.call(scope.querySelectorAll('button.' + cls + ':not(:disabled)'));
     var i = list.indexOf(t);
     var next = step === 'first' ? list[0] : step === 'last' ? list[list.length - 1] : list[i + step];
     if (!next) return;
@@ -813,12 +949,18 @@
   el.name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el.phone.focus(); } });
   el.phone.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); el.book.click(); } });
 
+  // "¿Lo de siempre?" (CA-8): barbero y servicio si ese barbero todavía lo
+  // presta; si no, solo el barbero. Si el barbero ya no está, solo el servicio.
   $('rsv-again-yes').addEventListener('click', function () {
     var r = recall(), svc = againService(r);
     if (!svc) return;
-    var b = r.barberId !== 'any' ? barberById(r.barberId) : null;
-    S.barber = b && barbersFor(svc).indexOf(b) !== -1 ? b.id : 'any';
-    selectService(svc, true);
+    var b = isBarberId(r.barberId) ? barberById(r.barberId) : null;
+    if (b) { S.barber = b.id; S.barberOpen = false; }
+    else if (r.barberId === 'any') { S.barber = 'any'; S.barberOpen = false; }
+    S.againDismissed = true;
+    if (offers(S.barber, svc)) { selectService(svc, true); return; }
+    refreshWhen(true);
+    goToStep('svc');
   });
 
   // Indicador de avance: tocar un paso baja hasta él
@@ -859,9 +1001,10 @@
   // ─── Arranque ─────────────────────────────────────────────────
   function start() {
     prefill();
+    if (!S.loaded) el.barberBox.innerHTML = loadingHtml('Cargando barberos…');
     render();
-    loadData().then(function () { applyUrl(); render(); }).catch(function () {
-      el.svcBox.innerHTML = '<p class="rsv-empty">No pudimos cargar los servicios. ' +
+    loadData().then(function () { S.loaded = true; applyUrl(); render(); }).catch(function () {
+      el.barberBox.innerHTML = '<p class="rsv-empty">No pudimos cargar la reserva. ' +
         '<button type="button" class="rsv-link" data-act="retry">Intentar de nuevo</button></p>';
     });
   }

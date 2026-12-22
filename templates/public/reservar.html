@@ -10,7 +10,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#06120e">
   <title>Reserva tu cita - Área 30 Barber Club en Restrepo</title>
-  <meta name="description" content="Agenda tu cita en Área 30 Barber Club (Restrepo, Meta): elige servicio, día y hora en una sola pantalla.">
+  <meta name="description" content="Agenda tu cita en Área 30 Barber Club (Restrepo, Meta): elige barbero, servicio, día y hora en una sola pantalla.">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,10 +52,11 @@
 
   <header class="rsv-hero">
     <h1 class="font-serif text-4xl md:text-5xl font-bold text-white">Reserva tu <span class="text-gold italic font-light">cita</span></h1>
-    <p>Tres pasos y listo. Todo en esta pantalla.</p>
+    <p>Cuatro pasos y listo. Todo en esta pantalla.</p>
     <!-- Indicador de avance: reserva.js marca cada paso (.is-active / .is-done) y al tocarlo baja a ese paso -->
     <ol class="rsv-prog" id="rsv-prog" aria-label="Pasos de la reserva">
-      <li data-step="svc" class="is-active"><button type="button">Servicio</button></li>
+      <li data-step="barber" class="is-active"><button type="button">Barbero</button></li>
+      <li data-step="svc"><button type="button">Servicio</button></li>
       <li data-step="when"><button type="button">Día y hora</button></li>
       <li data-step="data"><button type="button">Tus datos</button></li>
     </ol>
@@ -73,25 +74,29 @@
           </div>
         </div>
 
-        <!-- Tres pasos. reserva.js pone .is-active al que toca, .is-done al resuelto (número → visto,
-             resumen en el título) y .is-locked al que aún no toca (plegado, con su aviso). -->
-        <section class="rsv-step is-active" id="rsv-blk-svc" aria-labelledby="rsv-t-svc">
-          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">1</span><span id="rsv-t-svc">Servicio</span></h2>
+        <!-- Cuatro pasos (spec 007: primero el barbero). reserva.js pone .is-active al que toca,
+             .is-done al resuelto (número → visto) y .is-locked al que aún no toca (plegado, con su aviso). -->
+        <section class="rsv-step is-active" id="rsv-blk-barber" aria-labelledby="rsv-t-barber">
+          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">1</span><span id="rsv-t-barber">Barbero</span></h2>
+          <div class="rsv-body"><div class="rsv-body-in">
+            <!-- Tarjetas de todos los barberos, en el orden que manda el servidor
+                 (hora libre más pronto, menos citas, rotación diaria). Una debajo de otra en celular. -->
+            <div id="rsv-barber-box"><p class="rsv-loading"><span class="rsv-spin" aria-hidden="true"></span>Cargando barberos…</p></div>
+          </div></div>
+        </section>
+
+        <section class="rsv-step is-locked" id="rsv-blk-svc" aria-labelledby="rsv-t-svc">
+          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">2</span><span id="rsv-t-svc">Servicio</span></h2>
+          <p class="rsv-lock">Primero elige un barbero.</p>
           <div class="rsv-body"><div class="rsv-body-in">
             <div id="rsv-svc-box"><p class="rsv-empty">Cargando servicios…</p></div>
           </div></div>
         </section>
 
         <section class="rsv-step is-locked" id="rsv-blk-when" aria-labelledby="rsv-t-when">
-          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">2</span><span id="rsv-t-when">Día y hora</span><span class="rsv-t-val" id="rsv-v-when"></span></h2>
+          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">3</span><span id="rsv-t-when">Día y hora</span><span class="rsv-t-val" id="rsv-v-when"></span></h2>
           <p class="rsv-lock">Primero elige un servicio.</p>
           <div class="rsv-body" id="rsv-body-when"><div class="rsv-body-in">
-            <div class="rsv-sub">
-              <h3 class="rsv-sub-t">¿Con quién? <small>Opcional</small></h3>
-              <div class="rsv-scroll" id="rsv-barbers"></div>
-              <!-- Aviso de celular: aparece si hay más barberos de los que caben y se va al deslizar -->
-              <p class="rsv-swipe" id="rsv-barbers-hint" hidden></p>
-            </div>
             <div class="rsv-sub">
               <h3 class="rsv-sub-t">Día</h3>
               <div class="rsv-scroll" id="rsv-days"></div>
@@ -104,7 +109,7 @@
         </section>
 
         <section class="rsv-step is-locked" id="rsv-blk-data" aria-labelledby="rsv-t-data">
-          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">3</span><span id="rsv-t-data">Tus datos</span><span class="rsv-t-val" id="rsv-v-data"></span></h2>
+          <h2 class="rsv-t"><span class="rsv-num" aria-hidden="true">4</span><span id="rsv-t-data">Tus datos</span><span class="rsv-t-val" id="rsv-v-data"></span></h2>
           <p class="rsv-lock">Elige la hora y te pedimos solo nombre y WhatsApp.</p>
           <div class="rsv-body" id="rsv-body-data"><div class="rsv-body-in">
             <div class="rsv-fields">
@@ -141,14 +146,14 @@
         <div class="rsv-card">
           <h2 class="rsv-card-t">Tu reserva</h2>
           <dl class="rsv-sumlist">
+            <div><dt>Barbero</dt><dd id="rsv-s-barber">—</dd></div>
             <div><dt>Servicio</dt><dd id="rsv-s-svc">—</dd></div>
             <div><dt>Día</dt><dd id="rsv-s-day">—</dd></div>
             <div><dt>Hora</dt><dd id="rsv-s-time">—</dd></div>
-            <div><dt>Barbero</dt><dd id="rsv-s-barber">El primero libre</dd></div>
             <div class="rsv-total"><dt>Total</dt><dd id="rsv-s-price">—</dd></div>
           </dl>
-          <div class="rsv-sum"><span id="rsv-sum-what">Elige servicio y hora</span><span id="rsv-sum-price"></span></div>
-          <button type="button" class="rsv-book is-pending" id="rsv-book">Elige un servicio</button>
+          <div class="rsv-sum"><span id="rsv-sum-what">Elige barbero, servicio y hora</span><span id="rsv-sum-price"></span></div>
+          <button type="button" class="rsv-book is-pending" id="rsv-book">Elige un barbero</button>
           <p class="rsv-legal">Al tocar Reservar aceptas la <a href="/politica-datos/" target="_blank" rel="noopener">Política de Tratamiento de Datos</a> (Ley 1581 de 2012).</p>
         </div>
       </aside>
