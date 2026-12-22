@@ -21,7 +21,7 @@ su encabezado.
 | 005 | [Perfil de Cristian como barbero independiente](005-perfil-cristian/requirements.md) | **Desplegada** (en `main`; incluye 002, 006, 003 y P-10) | P-9: se deja como está y el perfil tiene "Mis cortes" (Juan, 13-dic). P-10 confirmada por Juan (los dos candados) en `feat/p10-cuentas-y-borrado`. Tras el despliegue, soporte corre `crear_perfil_independiente` (checklist en `tasks.md`) |
 | 006 | [Comisión por servicio: Frank 60 % en Color y Keratina](006-comision-por-servicio/requirements.md) | **Desplegada** (en `main`; incluye `fix/fix-frank-history`) | P-4 y 6.3 respondidas por Juan (11-dic-2026). Tras el despliegue: un socio revisa "Color 60 %" y "Keratina 60 %" en el modal de Frank (la de Keratina la crea `services 0010`) |
 | 007 | [Reserva con el barbero primero, servicios por barbero y "Consulta" por WhatsApp](007-reserva-barbero-primero/requirements.md) | **Desplegada** (21-dic-2026), con la optimización móvil | Cristian: mandar su presentación (P-5); hoy dice "…" |
-| 008 | [Interruptor "Administrador / Barbero" en el panel de Cristian](008-cambio-de-panel-cristian/requirements.md) | **Implementada** en `feat/cambio-de-panel` (22-dic-2026, falta merge) | Que Juan lo revise en local y dé el visto bueno para desplegar |
+| 008 | [Interruptor "Administrador / Barbero" en el panel de Cristian](008-cambio-de-panel-cristian/requirements.md) | **Desplegada** (22-dic-2026) | Avisar a Cristian: entra con `cristian.admin` y cambia abajo con "Administrador" / "Barbero" |
 
 ## Por dónde empezar (próxima sesión)
 

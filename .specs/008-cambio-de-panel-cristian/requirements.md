@@ -1,6 +1,6 @@
 # 008 · Interruptor "Administrador / Barbero" en el panel de Cristian — Requisitos
 
-- **Estado:** **Implementada** (22-dic-2026) en `feat/cambio-de-panel`; falta el visto bueno de Juan para desplegar. 7 pruebas nuevas (`CambioDePanelTests`) y revisión en navegador (computador y celular).
+- **Estado:** **Desplegada** (22-dic-2026), después de que Juan la probó en local desde su celular. 7 pruebas nuevas (`CambioDePanelTests`) y revisión en navegador (computador y celular).
 - **Fecha:** 2026-12-22
 - **Origen:** Juan, 22-dic-2026: *"abajo dice administrador y barbero, que cuando le dé ahí cambie como de panel, dentro del mismo perfil, y que no quede el panel lleno"*. Decisiones de Juan en la misma conversación (ver §Decisiones).
 - **Relación:** cambia la experiencia de la spec **005** (perfil independiente). No cambia quién puede ver la plata del independiente (invariante I-5 de 005): sigue siendo solo la cuenta `cristian.barber` y soporte.

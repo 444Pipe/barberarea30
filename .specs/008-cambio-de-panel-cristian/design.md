@@ -1,6 +1,6 @@
 # 008 · Interruptor "Administrador / Barbero" — Diseño
 
-- **Estado:** **Implementada** (22-dic-2026) en `feat/cambio-de-panel`; falta el visto bueno de Juan para desplegar. 7 pruebas nuevas (`CambioDePanelTests`) y revisión en navegador (computador y celular).
+- **Estado:** **Desplegada** (22-dic-2026), después de que Juan la probó en local desde su celular. 7 pruebas nuevas (`CambioDePanelTests`) y revisión en navegador (computador y celular).
 - **Código de referencia:** `origin/main` `c0ec833` (producción el 22-dic-2026).
 
 ## 1. Estado actual [VERIFICADO]

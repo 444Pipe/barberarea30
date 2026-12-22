@@ -1,6 +1,6 @@
 # 008 · Interruptor "Administrador / Barbero" — Tareas
 
-- **Estado:** **Implementada** (22-dic-2026) en `feat/cambio-de-panel`; falta el visto bueno de Juan para desplegar.
+- **Estado:** **Desplegada** (22-dic-2026), después de que Juan la probó en local desde su celular.
 
 ## Fase 1 · Servidor
 
@@ -22,6 +22,6 @@
 
 ## Despliegue
 
-- [ ] Juan lo revisa en local.
-- [ ] Merge a `main` (Railway despliega solo; la migración solo cambia opciones).
+- [x] Juan lo revisa en local.
+- [x] Merge a `main` (Railway despliega solo; la migración solo cambia opciones).
 - [ ] Avisar a Cristian: entra con `cristian.admin` y cambia abajo con "Barbero" / "Administrador".
