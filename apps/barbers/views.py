@@ -145,7 +145,7 @@ class BarberAdminListCreateView(generics.ListCreateAPIView):
     """GET/POST /api/admin/barbers/ — lista con stats y crear barbero."""
     queryset = Barber.objects.all().select_related(
         # `cuenta_protegida` (spec 005, P-10) mira perfil y socio de cada cuenta.
-        'user__profile', 'user__partner_profile',
+        'user__profile', 'user__partner_profile', 'misma_persona_de',
     ).prefetch_related(
         'specialties', 'service_commissions__service',
         'service_commissions__updated_by', 'service_commissions__created_by',

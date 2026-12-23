@@ -75,6 +75,9 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     sin_horas_7d = serializers.SerializerMethodField()
     # Fotos livianas (dic-2026): miniatura para la lista y el modal.
     avatar_mini = serializers.SerializerMethodField()
+    # Ficha vieja del local de quien hoy atiende con su perfil independiente
+    # (Cristian): la tarjeta no debe decir "Inactivo" (22-dic-2026).
+    atiende_independiente = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
@@ -84,7 +87,7 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'only_custom_hours',
                   'service_commissions',
                   'cuenta_protegida',
-                  'servicios_count', 'sin_horas_7d',
+                  'servicios_count', 'sin_horas_7d', 'atiende_independiente',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
@@ -94,6 +97,13 @@ class BarberAdminSerializer(serializers.ModelSerializer):
 
     def validate_avatar(self, value):
         return images.reducir_subida(value)
+
+    def get_atiende_independiente(self, obj):
+        if obj.is_available:
+            return False
+        # OneToOne inverso: sin enlace, getattr devuelve None.
+        perfil = getattr(obj, 'misma_persona_de', None)
+        return bool(perfil and perfil.is_available)
 
     def get_cuenta_protegida(self, obj):
         from .accounts import es_cuenta_protegida

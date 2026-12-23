@@ -215,6 +215,16 @@ function loadBarbers() {
     });
 }
 
+// La ficha del local de quien ahora atiende con su perfil independiente está
+// oculta a propósito: "Inactivo" hacía creer que no recibía reservas.
+function _estadoBarbero(b) {
+  const [punto, texto, estado] = b.is_available ? ['bg-emerald-400', 'text-emerald-400', 'Activo']
+    : b.atiende_independiente ? ['bg-sky-400', 'text-sky-300', 'Atiende como independiente']
+    : ['bg-red-400', 'text-red-400', 'Inactivo'];
+  return `<span class="w-1.5 h-1.5 rounded-full ${punto}"></span>
+            <span class="text-[0.6rem] ${texto}">${estado}</span>`;
+}
+
 function renderBarberCards(barbers) {
   const container = document.getElementById('barber-cards');
   if (!barbers.length) {
@@ -231,8 +241,7 @@ function renderBarberCards(barbers) {
           <h3 class="text-white font-semibold text-sm truncate">${b.display_name}</h3>
           <p class="text-[0.6rem] text-smoke/40 mt-0.5">${_offerCountTxt(b)}</p>
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
-            <span class="w-1.5 h-1.5 rounded-full ${b.is_available ? 'bg-emerald-400' : 'bg-red-400'}"></span>
-            <span class="text-[0.6rem] ${b.is_available ? 'text-emerald-400' : 'text-red-400'}">${b.is_available ? 'Activo' : 'Inactivo'}</span>
+            ${_estadoBarbero(b)}
             ${b.only_custom_hours ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 uppercase tracking-wider">Horario a elección</span>' : ''}
             ${b.is_available && b.sin_horas_7d ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 uppercase tracking-wider" title="Los clientes no lo pueden reservar en los próximos 7 días: abre franjas en su horario.">Sin horas libres en 7 días</span>' : ''}
           </div>

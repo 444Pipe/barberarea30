@@ -103,6 +103,26 @@ class AccesoIndependienteTests(EscenarioIndependiente, TestCase):
         Barber.objects.filter(pk=self.cristian_local.pk).update(is_available=True)
         self.assertIn(self.cristian_local.id, ids(self.soporte))
 
+    def test_ficha_del_local_dice_que_atiende_como_independiente(self):
+        # Cristian, 22-dic-2026: como socio veía su ficha vieja "Inactivo" y
+        # creía que no recibía reservas.
+        def fichas():
+            return {b['id']: b['atiende_independiente']
+                    for b in self.client.get('/api/admin/barbers/').json()}
+
+        self.assertFalse(Barber.objects.get(pk=self.cristian_local.pk).is_available)
+        for user in (self.camilo, self.cristian_admin):
+            self.client.force_login(user)
+            datos = fichas()
+            self.assertTrue(datos[self.cristian_local.id], user.username)
+            self.assertFalse(datos[self.frank.id])
+        # Un barbero inactivo sin perfil independiente sigue "Inactivo".
+        Barber.objects.filter(pk=self.frank.pk).update(is_available=False)
+        self.assertFalse(fichas()[self.frank.id])
+        # Y si el perfil independiente se oculta, la ficha vuelve a "Inactivo".
+        Barber.objects.filter(pk=self.indep.pk).update(is_available=False)
+        self.assertFalse(fichas()[self.cristian_local.id])
+
     # ── API /api/admin/independiente/ (T4.3) ──────────────────────
     URLS_GET = ('servicios/', 'citas-por-cobrar/', 'cobros/', 'gastos/', 'resumen/',
                 'exportar.csv', 'bitacora/')
