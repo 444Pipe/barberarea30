@@ -180,6 +180,32 @@
       load();
     } catch (err) { window.A30Indep.toastError(err); btn.disabled = false; }
   }
+  // Spec 010: pausar pide dos toques; reactivar, uno.
+  async function cambiarReservas(btn) {
+    const activas = btn.dataset.reservas === 'on';
+    if (!activas && btn.dataset.armed !== '1') {
+      btn.dataset.armed = '1';
+      btn.textContent = '¿Seguro? Toca otra vez';
+      setTimeout(() => { if (btn.isConnected && !btn.disabled) { btn.dataset.armed = ''; btn.textContent = 'Pausar reservas'; } }, 5000);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const r = await window.A30Indep.api('reservas/', { method: 'POST', body: { activas } });
+      const n = r.citas_pendientes;
+      window.showToast(activas ? 'Reservas reactivadas.'
+        : `Reservas en pausa.${n ? ` Sigues con ${n} cita${n === 1 ? '' : 's'} pendiente${n === 1 ? '' : 's'}.` : ''}`, 'success');
+      const menu = document.getElementById('panel-agenda');   // el del menú es del servidor
+      if (menu) {
+        const a = r.agenda;
+        menu.className = `panel-agenda is-${a.estado}`;
+        menu.lastElementChild.innerHTML = a.estado === 'activo' ? `<strong>Activo</strong> · ${esc(a.proxima)}`
+          : a.estado === 'sin_agenda' ? '<strong>Sin agenda disponible</strong>' : '<strong>Inactivo</strong> · reservas en pausa';
+      }
+      await load({ silent: true });
+    } catch (err) { window.A30Indep.toastError(err); }
+    if (btn.isConnected) btn.disabled = false;
+  }
   async function indepCancel(btn) {
     if (btn.dataset.armed !== '1') {   // dos toques: sin ventanas del navegador
       btn.dataset.armed = '1';
@@ -278,14 +304,15 @@
     const a = w && w.agenda_independiente;
     if (!a) { box.className = 'panel-agenda is-letrero hidden'; return; }
     const mio = w.barber.is_me;
+    const pausar = mio ? '<button type="button" data-reservas="off" class="panel-agenda-btn">Pausar reservas</button>' : '';
     let html;
     if (a.estado === 'activo') {
-      html = `<span><strong>Activo</strong> · Próxima hora libre: ${esc(a.proxima)}</span>`;
+      html = `<span><strong>Activo</strong> · Próxima hora libre: ${esc(a.proxima)}${pausar}</span>`;
     } else if (a.estado === 'sin_agenda') {
       html = `<span><strong>Sin agenda disponible</strong> · No hay horas libres en los próximos 7 días${a.proxima ? `. La próxima es ${esc(a.proxima)}` : ''}` +
-        (w.can_edit_hours ? `<a href="/admin-panel/barbers/?horario=${Number(w.barber.id)}">${mio ? 'Abrir mi horario' : 'Abrir su horario'}</a>` : '') + '</span>';
+        (w.can_edit_hours ? `<a href="/admin-panel/barbers/?horario=${Number(w.barber.id)}">${mio ? 'Abrir mi horario' : 'Abrir su horario'}</a>` : '') + pausar + '</span>';
     } else {
-      html = `<span><strong>Inactivo</strong> · Los clientes no ${mio ? 'te' : 'lo'} ven en la página de reservas${mio ? '. Pide a soporte que te active' : ''}</span>`;
+      html = `<span><strong>Inactivo</strong> · Los clientes no ${mio ? 'te' : 'lo'} ven en la página de reservas${mio ? '. Las citas que ya tienes siguen en pie<button type="button" data-reservas="on" class="panel-agenda-btn is-fuerte">Reactivar reservas</button>' : ''}</span>`;
     }
     html = '<span class="panel-agenda-dot" aria-hidden="true"></span>' + html;
     box.className = `panel-agenda is-letrero is-${a.estado}`;
@@ -662,6 +689,11 @@
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
     goToDate(addDays(state.date, dx < 0 ? 1 : -1));
   }, { passive: true });
+
+  document.getElementById('ag-estado').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-reservas]');
+    if (btn) cambiarReservas(btn);
+  });
 
   // Refresco: cada 90 s y al volver a la pestaña (citas nuevas sin recargar).
   setInterval(() => { if (!document.hidden) load({ silent: true }); }, 90000);

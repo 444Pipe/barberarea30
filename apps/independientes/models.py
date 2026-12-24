@@ -133,6 +133,8 @@ class EventoIndependiente(models.Model):
         ('servicios_editados', 'Servicios que presta editados'),
         ('consulta_soporte', 'Consulta de soporte'),
         ('cambio_de_panel', 'Cambio de panel (Administrador / Barbero)'),   # spec 008
+        ('reservas_pausadas', 'Reservas en pausa'),   # spec 010
+        ('reservas_reactivadas', 'Reservas reactivadas'),
     )
 
     barber = models.ForeignKey(

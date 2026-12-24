@@ -221,6 +221,7 @@ function _estadoBarbero(b) {
   const a = b.agenda_independiente;
   const [punto, texto, estado] = a && a.estado === 'activo' ? ['bg-emerald-400', 'text-emerald-400', `Activo · Independiente · ${a.proxima}`]
     : a && a.estado === 'sin_agenda' ? ['bg-amber-400', 'text-amber-300', 'Sin agenda disponible · Independiente']
+    : a ? ['bg-red-400', 'text-red-400', 'Inactivo · Reservas en pausa']
     : b.is_available ? ['bg-emerald-400', 'text-emerald-400', 'Activo']
     : ['bg-red-400', 'text-red-400', 'Inactivo'];
   return `<span class="inline-flex items-center gap-2 min-w-0">

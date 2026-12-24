@@ -239,7 +239,7 @@
         {% with agenda=panel_agenda %}{% if agenda %}{# Spec 010: ¿lo pueden reservar? Sale de su agenda real #}
         <p class="panel-agenda is-{{ agenda.estado }}" id="panel-agenda">
           <span class="panel-agenda-dot" aria-hidden="true"></span>
-          <span>{% if agenda.estado == 'activo' %}<strong>Activo</strong> · {{ agenda.proxima }}{% elif agenda.estado == 'sin_agenda' %}<strong>Sin agenda disponible</strong>{% else %}<strong>Inactivo</strong>{% endif %}</span>
+          <span>{% if agenda.estado == 'activo' %}<strong>Activo</strong> · {{ agenda.proxima }}{% elif agenda.estado == 'sin_agenda' %}<strong>Sin agenda disponible</strong>{% else %}<strong>Inactivo</strong> · reservas en pausa{% endif %}</span>
         </p>
         {% endif %}{% endwith %}
         {% endif %}

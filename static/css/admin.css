@@ -536,4 +536,10 @@ input[type="time"].admin-input:not([value=""]) {
 .panel-agenda.is-letrero { align-items: flex-start; margin: 0 0 1rem; padding: 0.65rem 1rem; min-height: 2.75rem; border-radius: 0.6rem; font-size: 0.85rem; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--estado); }
 .panel-agenda.is-letrero .panel-agenda-dot { margin-top: 0.35rem; }
 .panel-agenda.is-letrero.hidden { display: none; }
+.panel-agenda.is-letrero > span:last-child { flex: 1 1 auto; min-width: 0; }
+.panel-agenda-btn { display: block; min-height: 2.75rem; margin-top: 0.5rem; padding: 0 1rem; border-radius: 0.5rem; border: 1px solid rgba(255, 255, 255, 0.2); font-weight: 600; color: rgba(245, 245, 245, 0.85); touch-action: manipulation; }
+.panel-agenda-btn.is-fuerte { background: #34d399; border-color: #34d399; color: #0a0a0a; }
+.panel-agenda-btn[data-armed="1"] { border-color: #f87171; color: #f87171; }
+.panel-agenda-btn:disabled { opacity: 0.5; }
+.panel-agenda-btn:focus-visible { outline: 2px solid rgba(212, 175, 55, 0.6); outline-offset: 2px; }
 .panel-agenda.is-letrero a { display: flex; width: fit-content; align-items: center; min-height: 2.75rem; font-weight: 600; color: var(--estado); text-decoration: underline; text-underline-offset: 4px; }

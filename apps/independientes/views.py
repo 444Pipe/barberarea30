@@ -109,6 +109,39 @@ def servicios_view(request):
     ]})
 
 
+@api_view(['POST'])
+@permission_classes([EsDuenoIndependienteOSoporte])
+def reservas_view(request):
+    """POST `reservas/` {activas: bool} — "Pausar / Reactivar reservas" (spec 010).
+
+    Usa el mismo interruptor de siempre (`is_available`): en pausa sale de la
+    web y no recibe citas nuevas; las que ya tiene, su caja y su horario no
+    cambian. Solo el dueño: soporte lo maneja desde la ficha.
+    """
+    barber = perfil_independiente(request.user)
+    if barber is None:
+        raise Http404
+    activas = request.data.get('activas')
+    if not isinstance(activas, bool):
+        return _error('activas debe ser true o false.')
+    # Si soporte deshizo el perfil (volvió a mostrar la ficha del local),
+    # reactivar aquí dejaría a la misma persona dos veces en la web.
+    if activas and barber.misma_persona_id and barber.misma_persona.is_available:
+        return _error('Tu ficha del local está activa. Escríbele a soporte para cambiarlo.')
+    if barber.is_available != activas:
+        barber.is_available = activas
+        barber.save(update_fields=['is_available'])
+        services.registrar_evento(
+            barber, request.user, 'reservas_reactivadas' if activas else 'reservas_pausadas')
+    from apps.barbers.availability import ACTIVE_STATUSES, estado_agenda
+    return Response({
+        'ok': True,
+        'agenda': estado_agenda(barber),
+        'citas_pendientes': barber.bookings.filter(
+            date__gte=timezone.localdate(), status__in=ACTIVE_STATUSES).count(),
+    })
+
+
 @api_view(['GET'])
 @permission_classes([EsDuenoIndependienteOSoporte])
 def citas_por_cobrar_view(request):

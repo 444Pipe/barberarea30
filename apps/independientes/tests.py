@@ -974,3 +974,60 @@ class EstadoAgendaTests(EscenarioIndependiente, TestCase):
             r = self.client.get('/admin-panel/gallery/')
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, 'id="panel-agenda"')
+
+    def _reservas(self, user, activas):
+        self.client.force_login(user)
+        return self.client.post('/api/admin/independiente/reservas/', {'activas': activas},
+                                content_type='application/json')
+
+    def _en_la_web(self):
+        from django.core.cache import cache
+        cache.clear()   # /reservar/ guarda la lista hasta un minuto
+        return self.indep.pk in {b['id'] for b in self.client.get('/api/reserva/barberos/').json()['barberos']}
+
+    def test_pausar_y_reactivar(self):
+        from apps.independientes.models import EventoIndependiente
+        franja = self._abrir(1)
+        cita = Booking.objects.create(
+            client_name='Ya agendado', barber=self.indep, service=self.servicio, date=franja.date_from,
+            time='15:00', duration_minutes=60, price=1, status='confirmed')
+        self.assertTrue(self._en_la_web())
+        r = self._reservas(self.indep_user, False)
+        self.assertEqual(r.json()['agenda']['estado'], 'inactivo')
+        self.assertEqual(r.json()['citas_pendientes'], 1)
+        self.assertFalse(self._en_la_web())
+        r = self.client.post('/api/bookings/', {
+            'client_name': 'Nuevo', 'client_phone': '3001234567', 'service_id': self.servicio.pk,
+            'barber_id': self.indep.pk, 'date': str(franja.date_from), 'time': '11:00', 'privacy_accepted': True},
+            content_type='application/json')
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertEqual(r.json()['error'], 'Barbero no disponible')
+        # La cita que ya tenía sigue igual y la puede mover en pausa.
+        self.client.force_login(self.indep_user)
+        r = self.client.post(f'/api/admin/bookings/{cita.pk}/reschedule/',
+                             {'date': str(franja.date_from), 'time': '16:00'}, content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        cita.refresh_from_db()
+        self.assertEqual(cita.status, 'confirmed')
+        # Los socios lo ven en pausa.
+        self.assertEqual(self._ficha(self.camilo, self.cristian_local)['agenda_independiente']['estado'], 'inactivo')
+        r = self._reservas(self.indep_user, True)
+        self.assertEqual(r.json()['agenda']['estado'], 'activo')
+        self.assertTrue(self._en_la_web())
+        self.assertEqual(list(EventoIndependiente.objects.filter(accion__startswith='reservas_')
+                              .order_by('id').values_list('accion', flat=True)),
+                         ['reservas_pausadas', 'reservas_reactivadas'])
+
+    def test_solo_el_dueno_pausa(self):
+        for user in (self.camilo, self.cristian_admin, self.santiago_user, self.soporte):
+            self.assertIn(self._reservas(user, False).status_code, (403, 404), user.username)
+        self.indep.refresh_from_db()
+        self.assertTrue(self.indep.is_available)
+        self.assertEqual(self._reservas(self.indep_user, 'no').status_code, 400)
+
+    def test_no_se_reactiva_si_la_ficha_del_local_volvio(self):
+        self._reservas(self.indep_user, False)
+        Barber.objects.filter(pk=self.cristian_local.pk).update(is_available=True)
+        self.assertEqual(self._reservas(self.indep_user, True).status_code, 400)
+        self.indep.refresh_from_db()
+        self.assertFalse(self.indep.is_available)

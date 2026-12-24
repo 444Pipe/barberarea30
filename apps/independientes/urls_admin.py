@@ -4,6 +4,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('reservas/', views.reservas_view, name='indep_reservas'),   # spec 010
     path('servicios/', views.servicios_view, name='indep_servicios'),
     path('citas-por-cobrar/', views.citas_por_cobrar_view, name='indep_citas_por_cobrar'),
     path('cobros/', views.cobros_view, name='indep_cobros'),

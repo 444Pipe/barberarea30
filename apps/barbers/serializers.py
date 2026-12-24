@@ -135,8 +135,10 @@ class BarberAdminSerializer(serializers.ModelSerializer):
             return None
         if obj.es_independiente:
             return self._estado_agenda(obj)
-        if self.get_atiende_independiente(obj):
-            return self._estado_agenda(obj.misma_persona_de)
+        # Ficha oculta del local: también en pausa ("Inactivo · Reservas en pausa").
+        perfil = getattr(obj, 'misma_persona_de', None)
+        if perfil and not obj.is_available:
+            return self._estado_agenda(perfil)
         return None
 
     def validate(self, attrs):
