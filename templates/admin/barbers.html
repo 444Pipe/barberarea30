@@ -215,14 +215,18 @@ function loadBarbers() {
     });
 }
 
-// La ficha del local de quien ahora atiende con su perfil independiente está
-// oculta a propósito: "Inactivo" hacía creer que no recibía reservas.
+// Spec 010: quien atiende como independiente (también en su ficha vieja del
+// local, oculta a propósito) muestra el estado real de su agenda.
 function _estadoBarbero(b) {
-  const [punto, texto, estado] = b.is_available ? ['bg-emerald-400', 'text-emerald-400', 'Activo']
-    : b.atiende_independiente ? ['bg-sky-400', 'text-sky-300', 'Atiende como independiente']
+  const a = b.agenda_independiente;
+  const [punto, texto, estado] = a && a.estado === 'activo' ? ['bg-emerald-400', 'text-emerald-400', `Activo · Independiente · ${a.proxima}`]
+    : a && a.estado === 'sin_agenda' ? ['bg-amber-400', 'text-amber-300', 'Sin agenda disponible · Independiente']
+    : b.is_available ? ['bg-emerald-400', 'text-emerald-400', 'Activo']
     : ['bg-red-400', 'text-red-400', 'Inactivo'];
-  return `<span class="w-1.5 h-1.5 rounded-full ${punto}"></span>
-            <span class="text-[0.6rem] ${texto}">${estado}</span>`;
+  return `<span class="inline-flex items-center gap-2 min-w-0">
+              <span class="w-1.5 h-1.5 shrink-0 rounded-full ${punto}"></span>
+              <span class="text-[0.6rem] ${texto}">${estado}</span>
+            </span>`;
 }
 
 function renderBarberCards(barbers) {
@@ -243,7 +247,7 @@ function renderBarberCards(barbers) {
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
             ${_estadoBarbero(b)}
             ${b.only_custom_hours ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 uppercase tracking-wider">Horario a elección</span>' : ''}
-            ${b.is_available && b.sin_horas_7d ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 uppercase tracking-wider" title="Los clientes no lo pueden reservar en los próximos 7 días: abre franjas en su horario.">Sin horas libres en 7 días</span>' : ''}
+            ${b.is_available && b.sin_horas_7d && !b.agenda_independiente ? '<span class="text-[0.55rem] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 uppercase tracking-wider" title="Los clientes no lo pueden reservar en los próximos 7 días: abre franjas en su horario.">Sin horas libres en 7 días</span>' : ''}
           </div>
           ${_svcCommissionBadge(b)}
         </div>

@@ -78,6 +78,10 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     # Ficha vieja del local de quien hoy atiende con su perfil independiente
     # (Cristian): la tarjeta no debe decir "Inactivo" (22-dic-2026).
     atiende_independiente = serializers.SerializerMethodField()
+    # Spec 010: estado de la agenda del perfil independiente ("Activo" si tiene
+    # horas libres). También sale en la ficha vieja del local de esa persona.
+    # Es disponibilidad, que ya es pública: nada de su plata ni de sus citas.
+    agenda_independiente = serializers.SerializerMethodField()
 
     class Meta:
         model = Barber
@@ -88,6 +92,7 @@ class BarberAdminSerializer(serializers.ModelSerializer):
                   'service_commissions',
                   'cuenta_protegida',
                   'servicios_count', 'sin_horas_7d', 'atiende_independiente',
+                  'agenda_independiente',
                   'new_username', 'new_password']
         # Se cambia desde el modal de horario (/work-hours/mode/), no desde la ficha.
         read_only_fields = ['only_custom_hours']
@@ -116,12 +121,23 @@ class BarberAdminSerializer(serializers.ModelSerializer):
     def get_sin_horas_7d(self, obj):
         if not self.context.get('con_sin_horas'):
             return None
-        if not obj.is_available:
-            return False
-        from .ranking import reference_service
-        from .availability import next_free_slot
-        return next_free_slot(obj, reference_service(obj), horizon_days=7,
-                              shop_days=self.context.get('shop_days')) is None
+        return self._estado_agenda(obj)['estado'] == 'sin_agenda'
+
+    def _estado_agenda(self, barber):
+        """Una sola vez por barbero: lo usan dos campos de la lista."""
+        if not hasattr(barber, '_estado_agenda'):
+            from .availability import estado_agenda
+            barber._estado_agenda = estado_agenda(barber, shop_days=self.context.get('shop_days'))
+        return barber._estado_agenda
+
+    def get_agenda_independiente(self, obj):
+        if not self.context.get('con_sin_horas'):
+            return None
+        if obj.es_independiente:
+            return self._estado_agenda(obj)
+        if self.get_atiende_independiente(obj):
+            return self._estado_agenda(obj.misma_persona_de)
+        return None
 
     def validate(self, attrs):
         from django.contrib.auth.models import User

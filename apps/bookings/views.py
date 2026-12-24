@@ -143,16 +143,6 @@ def _bloquear_silla(barber):
     list(Barber.objects.select_for_update().filter(id__in=sorted(barber.silla_ids())).order_by('id'))
 
 
-def _sin_horas_7d(barber):
-    """Spec 007 (CA-26): True si el barbero recibe citas pero no tiene ninguna
-    hora libre en los próximos 7 días (p. ej. "horario a elección" sin franjas)."""
-    if barber is None or not barber.is_available:
-        return False
-    from apps.barbers.availability import next_free_slot
-    from apps.barbers.ranking import reference_service
-    return next_free_slot(barber, reference_service(barber), horizon_days=7) is None
-
-
 def _create_booking(request, data, *, is_walk_in, force=False):
     """Crea una reserva. Lo comparten el sitio público y el walk-in del panel.
 
@@ -727,6 +717,8 @@ def admin_my_agenda_view(request):
             for item in day['bookings']:
                 item.pop('price', None)
 
+    from apps.barbers.availability import estado_agenda
+    agenda = estado_agenda(barber)
     return Response({
         'barber': {
             'id': barber.id,
@@ -742,7 +734,9 @@ def admin_my_agenda_view(request):
         'independiente': barber.es_independiente,
         # Spec 007 (CA-26): "Los clientes no te pueden reservar en los
         # próximos 7 días" (sin ninguna hora libre en 7 días).
-        'sin_horas_7d': _sin_horas_7d(barber),
+        'sin_horas_7d': agenda['estado'] == 'sin_agenda',
+        # Spec 010: letrero Activo / Sin agenda / Inactivo del independiente.
+        'agenda_independiente': agenda if barber.es_independiente else None,
         'show_sold': show_sold,
         'barbers': barbers,
         'start': start.strftime('%Y-%m-%d'),

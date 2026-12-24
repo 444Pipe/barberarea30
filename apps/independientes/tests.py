@@ -875,3 +875,102 @@ class CambioDePanelTests(EscenarioIndependiente, TestCase):
         # La página la protege @independiente_required (redirige fuera); la API, con 403.
         self.assertNotEqual(self.client.get('/admin-panel/independiente/caja/').status_code, 200)
         self.assertEqual(self.client.get('/api/admin/independiente/cobros/').status_code, 403)
+
+
+class EstadoAgendaTests(EscenarioIndependiente, TestCase):
+    """Spec 010: Activo / Sin agenda disponible / Inactivo según la agenda real."""
+
+    def setUp(self):
+        from datetime import time
+        from unittest.mock import patch
+        self.armar_escenario(con_contabilidad=False)
+        Barber.objects.filter(pk=self.indep.pk).update(only_custom_hours=True)
+        Booking.objects.all().delete()   # sin citas: la hora libre es la de la franja
+        # Mismo horario todos los días: que no dependa de domingos ni festivos.
+        parche = patch.object(Barber, '_base_day_window', return_value={
+            'start': time(9, 0), 'end': time(20, 0), 'last_start': None, 'source': 'schedule'})
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def _abrir(self, dias):
+        from datetime import time, timedelta
+        from django.utils import timezone
+        from apps.barbers.models import BarberWorkHours
+        dia = timezone.localdate() + timedelta(days=dias)
+        return BarberWorkHours.objects.create(barber=self.indep, date_from=dia, date_to=dia,
+                                              start_time=time(10, 0), end_time=time(18, 0))
+
+    def _agenda(self):
+        self.client.force_login(self.indep_user)
+        return self.client.get('/api/admin/my-agenda/').json()['agenda_independiente']
+
+    def _ficha(self, user, barber):
+        self.client.force_login(user)
+        return {b['id']: b for b in self.client.get('/api/admin/barbers/').json()}[barber.pk]
+
+    def test_texto_de_la_proxima_hora(self):
+        from datetime import date
+        from apps.barbers.availability import texto_proxima
+        hoy = date(2026, 12, 24)
+        self.assertEqual(texto_proxima(hoy, '14:00', hoy), 'hoy 2:00\xa0p.\xa0m.')
+        self.assertEqual(texto_proxima(date(2026, 12, 25), '00:30', hoy), 'mañana 12:30\xa0a.\xa0m.')
+        self.assertEqual(texto_proxima(date(2026, 12, 26), '12:00', hoy), 'sáb 26 dic 12:00\xa0p.\xa0m.')
+
+    def test_cambia_solo_con_las_franjas(self):
+        self.assertEqual(self._agenda(), {'estado': 'sin_agenda', 'proxima': None})
+        franja = self._abrir(1)
+        self.assertEqual(self._agenda(), {'estado': 'activo', 'proxima': 'mañana 10:00\xa0a.\xa0m.'})
+        franja.delete()
+        self.assertEqual(self._agenda()['estado'], 'sin_agenda')
+
+    def test_limite_de_siete_dias(self):
+        franja = self._abrir(7)
+        agenda = self._agenda()
+        self.assertEqual(agenda['estado'], 'sin_agenda')
+        self.assertTrue(agenda['proxima'])   # la web sí muestra esa hora
+        franja.delete()
+        self._abrir(6)
+        self.assertEqual(self._agenda()['estado'], 'activo')
+
+    def test_dia_bloqueado_no_cuenta(self):
+        from datetime import time
+        from apps.barbers.models import BarberUnavailability
+        franja = self._abrir(1)
+        BarberUnavailability.objects.create(barber=self.indep, date=franja.date_from,
+                                            start_time=time(0, 0), end_time=time(23, 59))
+        self.assertEqual(self._agenda()['estado'], 'sin_agenda')
+
+    def test_perfil_apagado(self):
+        self._abrir(1)
+        Barber.objects.filter(pk=self.indep.pk).update(is_available=False)
+        self.assertEqual(self._agenda(), {'estado': 'inactivo', 'proxima': None})
+
+    def test_tarjeta_de_barberos(self):
+        self._abrir(1)
+        for user, ficha in ((self.camilo, self.cristian_local),
+                            (self.cristian_admin, self.cristian_local), (self.soporte, self.indep)):
+            self.assertEqual(self._ficha(user, ficha)['agenda_independiente'],
+                             {'estado': 'activo', 'proxima': 'mañana 10:00\xa0a.\xa0m.'}, user.username)
+        self.assertIsNone(self._ficha(self.camilo, self.frank)['agenda_independiente'])
+
+    def test_menu_del_panel_en_los_dos_lados(self):
+        self.client.force_login(self.cristian_admin)
+        self.assertContains(self.client.get('/admin-panel/barbers/'), 'is-sin_agenda" id="panel-agenda"')
+        self._abrir(1)
+        r = self.client.get('/admin-panel/barbers/')
+        self.assertContains(r, 'is-activo" id="panel-agenda"')
+        self.assertContains(r, 'mañana 10:00\xa0a.\xa0m.')
+        r = self.client.post('/admin-panel/cambiar-panel/', follow=True)
+        self.assertContains(r, 'is-activo" id="panel-agenda"')
+        for user in (self.camilo, self.soporte, self.frank_user):
+            self.client.force_login(user)
+            self.assertNotContains(self.client.get('/admin-panel/barbers/', follow=True), 'id="panel-agenda"')
+
+    def test_si_el_calculo_falla_el_panel_abre(self):
+        from unittest.mock import patch
+        self.client.force_login(self.cristian_admin)
+        with patch('apps.barbers.availability.estado_agenda', side_effect=RuntimeError), \
+                self.assertLogs('apps.independientes.cambio_panel', 'ERROR'):
+            r = self.client.get('/admin-panel/gallery/')
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, 'id="panel-agenda"')

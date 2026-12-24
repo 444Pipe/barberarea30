@@ -15,11 +15,15 @@ Seguridad (design §3):
   administrador (`SESSION_ORIGEN`): la cuenta de barbero, que no es
   superusuario, no sirve para entrar sin clave a la de socio.
 """
+import logging
+
 from django.contrib.auth import login
 
 from apps.barbers.models import Barber
 from apps.independientes.acceso import perfil_independiente
 from apps.independientes.services import registrar_evento
+
+logger = logging.getLogger(__name__)
 
 # id de la cuenta de administrador que abrió el modo Barbero en esta sesión
 SESSION_ORIGEN = 'panel_origen'
@@ -69,6 +73,23 @@ def interruptor(request):
     if admin is not None and request.session.get(SESSION_ORIGEN) == admin.pk:
         return {'actual': 'barbero'}
     return None
+
+
+def agenda_del_interruptor(request):
+    """Estado de la agenda (spec 010) del perfil independiente de quien tiene
+    el interruptor, o None. Sale en todo el panel: si el cálculo falla, se
+    registra y la página abre sin el letrero."""
+    actual = interruptor(request)
+    if actual is None:
+        return None
+    try:
+        from apps.barbers.availability import estado_agenda
+        indep = (_independiente_enlazado(request.user) if actual['actual'] == 'administrador'
+                 else perfil_independiente(request.user))
+        return estado_agenda(indep)
+    except Exception:
+        logger.exception('No se pudo calcular el estado de la agenda del independiente')
+        return None
 
 
 def cambiar_panel(request):

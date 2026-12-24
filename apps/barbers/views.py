@@ -176,10 +176,11 @@ class BarberAdminListCreateView(generics.ListCreateAPIView):
         if self.request.method == 'GET':
             from datetime import timedelta as _td
             from apps.bookings.models import BlockedDate
+            from .availability import AGENDA_HORIZONTE
             hoy = timezone.localdate()
             context['con_sin_horas'] = True
             context['shop_days'] = {b.date: b for b in BlockedDate.objects.filter(
-                date__range=(hoy, hoy + _td(days=6)))}
+                date__range=(hoy, hoy + _td(days=AGENDA_HORIZONTE - 1)))}
         return context
 
     def create(self, request, *args, **kwargs):

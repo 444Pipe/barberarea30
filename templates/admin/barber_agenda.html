@@ -52,6 +52,9 @@
     </div>
   </div>
 
+  <!-- Spec 010: estado del independiente, siempre visible -->
+  <div id="ag-estado" role="status" class="panel-agenda is-letrero hidden"></div>
+
   <!-- Sin horas libres en 7 días (spec 007, CA-26): la web no lo muestra disponible -->
   <div id="ag-no-slots" role="status" class="hidden mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs leading-relaxed text-amber-300"></div>
 
@@ -269,6 +272,26 @@
     body.innerHTML = state.view === 'week' ? renderWeek() : renderDay(dayData(state.date));
   }
 
+  // Spec 010: Activo / Sin agenda disponible / Inactivo (solo el independiente).
+  function renderEstado(w) {
+    const box = document.getElementById('ag-estado');
+    const a = w && w.agenda_independiente;
+    if (!a) { box.className = 'panel-agenda is-letrero hidden'; return; }
+    const mio = w.barber.is_me;
+    let html;
+    if (a.estado === 'activo') {
+      html = `<span><strong>Activo</strong> · Próxima hora libre: ${esc(a.proxima)}</span>`;
+    } else if (a.estado === 'sin_agenda') {
+      html = `<span><strong>Sin agenda disponible</strong> · No hay horas libres en los próximos 7 días${a.proxima ? `. La próxima es ${esc(a.proxima)}` : ''}` +
+        (w.can_edit_hours ? `<a href="/admin-panel/barbers/?horario=${Number(w.barber.id)}">${mio ? 'Abrir mi horario' : 'Abrir su horario'}</a>` : '') + '</span>';
+    } else {
+      html = `<span><strong>Inactivo</strong> · Los clientes no ${mio ? 'te' : 'lo'} ven en la página de reservas${mio ? '. Pide a soporte que te active' : ''}</span>`;
+    }
+    html = '<span class="panel-agenda-dot" aria-hidden="true"></span>' + html;
+    box.className = `panel-agenda is-letrero is-${a.estado}`;
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }  // no repetir el aviso cada 90 s
+  }
+
   function renderHeader() {
     const sub = document.getElementById('ag-subtitle');
     const w = state.week;
@@ -276,7 +299,7 @@
     // Spec 007 (CA-26): nadie lo puede reservar en los próximos 7 días
     const noSlots = document.getElementById('ag-no-slots');
     if (noSlots) {
-      if (w && w.sin_horas_7d) {
+      if (w && w.sin_horas_7d && !w.agenda_independiente) {
         const who = w.barber.is_me ? 'Los clientes no te pueden reservar' : `Los clientes no pueden reservar con ${esc(w.barber.name)}`;
         const fix = w.barber.is_me ? 'Abre franjas en Mi horario.' : 'Hay que abrir franjas en su horario.';
         noSlots.innerHTML = `<span>${who} en los próximos 7 días: no hay horas libres. ${fix}</span>` +
@@ -286,6 +309,7 @@
         noSlots.classList.add('hidden');
       }
     }
+    renderEstado(w);
     const hoursLink = document.getElementById('ag-hours-link');
     if (w && w.can_edit_hours) {
       hoursLink.href = `/admin-panel/barbers/?horario=${w.barber.id}`;

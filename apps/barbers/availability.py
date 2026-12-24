@@ -205,6 +205,54 @@ def next_free_slot(barber, service=None, *, horizon_days=14, now=None, shop_days
     return None
 
 
+AGENDA_DIAS = 7       # con una hora libre en estos días, está "Activo"
+AGENDA_HORIZONTE = 14  # hasta dónde se busca la próxima hora (igual que /reservar/)
+_DIAS = ('lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom')
+_MESES = ('ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic')
+
+
+def texto_proxima(dia, hora, hoy):
+    """'hoy 2:00 p. m.', 'mañana 9:00 a. m.' o 'sáb 26 dic 9:00 a. m.'"""
+    h, m = (int(x) for x in hora.split(':'))
+    # Espacios duros (\xa0): en el celular la hora no se parte en dos renglones.
+    reloj = f"{h % 12 or 12}:{m:02d}\xa0{'p' if h >= 12 else 'a'}.\xa0m."
+    delta = (dia - hoy).days
+    if delta == 0:
+        cuando = 'hoy'
+    elif delta == 1:
+        cuando = 'mañana'
+    else:
+        cuando = f'{_DIAS[dia.weekday()]} {dia.day} {_MESES[dia.month - 1]}'
+    return f'{cuando} {reloj}'
+
+
+def estado_agenda(barber, *, now=None, shop_days=None):
+    """Estado que ve el barbero en el panel, sacado de su agenda real (spec 010).
+
+    - 'activo': tiene alguna hora libre en los próximos 7 días;
+    - 'sin_agenda': recibe reservas, pero no tiene horas libres en 7 días;
+    - 'inactivo': su perfil está oculto (`is_available=False`).
+
+    Mide igual que `/reservar/` (mismo servicio de referencia y mismos 14 días
+    para la próxima hora). `shop_days`, si se pasa, debe cubrir esos 14 días.
+    """
+    from .ranking import reference_service
+
+    if not barber.is_available:
+        return {'estado': 'inactivo', 'proxima': None}
+    now_local = timezone.localtime(now) if now is not None else timezone.localtime()
+    hoy = now_local.date()
+    libre = next_free_slot(barber, reference_service(barber), horizon_days=AGENDA_HORIZONTE,
+                           now=now_local, shop_days=shop_days)
+    if libre is None:
+        return {'estado': 'sin_agenda', 'proxima': None}
+    dia, hora = libre
+    return {
+        'estado': 'activo' if (dia - hoy).days < AGENDA_DIAS else 'sin_agenda',
+        'proxima': texto_proxima(dia, hora, hoy),
+    }
+
+
 def upcoming_load(barber, *, days=7, today=None):
     """Citas activas (pending/confirmed) de la silla del barbero entre hoy y
     hoy + `days` - 1. Cuenta los dos perfiles de la misma persona (spec 005)."""

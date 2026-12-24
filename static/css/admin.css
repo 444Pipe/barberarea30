@@ -526,3 +526,14 @@ input[type="time"].admin-input:not([value=""]) {
   .panel-switch-btn:not([aria-pressed="true"]):hover { color: var(--role); }
 }
 .panel-switch-btn:focus-visible { outline: 2px solid rgba(212, 175, 55, 0.6); outline-offset: 2px; }
+
+/* Spec 010: estado de la agenda del independiente (menú y Mi agenda) */
+.panel-agenda { --estado: #34d399; display: flex; align-items: center; gap: 0.45rem; margin: 0 1rem 0.6rem; font-size: 0.75rem; line-height: 1.35; color: rgba(245, 245, 245, 0.7); }
+.panel-agenda strong { color: var(--estado); font-weight: 600; }
+.panel-agenda-dot { width: 0.5rem; height: 0.5rem; flex-shrink: 0; border-radius: 9999px; background: var(--estado); }
+.panel-agenda.is-sin_agenda { --estado: #fbbf24; }
+.panel-agenda.is-inactivo { --estado: #f87171; }
+.panel-agenda.is-letrero { align-items: flex-start; margin: 0 0 1rem; padding: 0.65rem 1rem; min-height: 2.75rem; border-radius: 0.6rem; font-size: 0.85rem; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--estado); }
+.panel-agenda.is-letrero .panel-agenda-dot { margin-top: 0.35rem; }
+.panel-agenda.is-letrero.hidden { display: none; }
+.panel-agenda.is-letrero a { display: flex; width: fit-content; align-items: center; min-height: 2.75rem; font-weight: 600; color: var(--estado); text-decoration: underline; text-underline-offset: 4px; }

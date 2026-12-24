@@ -23,6 +23,7 @@ su encabezado.
 | 007 | [Reserva con el barbero primero, servicios por barbero y "Consulta" por WhatsApp](007-reserva-barbero-primero/requirements.md) | **Desplegada** (21-dic-2026), con la optimización móvil | Cristian: mandar su presentación (P-5); hoy dice "…" |
 | 008 | [Interruptor "Administrador / Barbero" en el panel de Cristian](008-cambio-de-panel-cristian/requirements.md) | **Desplegada** (22-dic-2026) | Avisar a Cristian: entra con `cristian.admin` y cambia abajo con "Administrador" / "Barbero" |
 | 009 | [Servicio manual de Franko al 60 %](009-servicio-manual-franko-60/requirements.md) | **Desplegada** (22-dic-2026) | Cristian: qué pasa con lo ya pagado al 50 % ($150.800 o $569.450) |
+| 010 | [Letrero "Activo" según la agenda de Cristian](010-estado-activo-cristian/requirements.md) | **Implementada**, sin desplegar | Visto bueno de Juan; ¿botón para ponerse inactivo? |
 
 ## Por dónde empezar (próxima sesión)
 
