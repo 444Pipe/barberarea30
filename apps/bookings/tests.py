@@ -1352,3 +1352,13 @@ class ServiciosPorBarberoReservaTests(_KeratinaBase):
             self.assertEqual(r.status_code, 400)
             self.assertTrue(r.json()['requires_consultation'])
         self.assertFalse(Booking.objects.exists())
+
+
+class PanelReservasSinComentariosTests(_KeratinaBase):
+    def test_el_walkin_no_muestra_comentarios_del_codigo(self):
+        """Un {# ... #} de varias líneas no es comentario en Django: se imprime."""
+        self.client.force_login(self.socio)
+        r = self.client.get('/admin-panel/bookings/')
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'id="walkin-form"')
+        self.assertNotContains(r, '{#')
