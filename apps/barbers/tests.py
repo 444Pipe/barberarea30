@@ -1536,7 +1536,7 @@ class OrdenReservaTests(TestCase):
         self.assertEqual(len(data['barberos']), 2)
         for row in data['barberos']:
             self.assertEqual(set(row), {'id', 'nombre', 'avatar', 'bio', 'independiente',
-                                        'proxima', 'servicios'})
+                                        'proxima', 'servicios', 'duraciones'})
 
     def test_endpoint_con_servicio(self):
         dama = Service.objects.create(name='Dama o2', slug='dama-o2', price=Decimal('1'),
@@ -1826,3 +1826,60 @@ class FotosLivianasTests(TestCase):
             self.assertEqual(r.status_code, 201, r.content[:300])
             g = GalleryImage.objects.get()
             self.assertEqual(max(Image.open(g.image).size), 2000)
+
+
+class TiemposPropiosTests(TestCase):
+    """Spec 011: Cristian con Silver de 40 min y turnos cada 40; los demás igual."""
+
+    def setUp(self):
+        shop = Barbershop.objects.create(name='Área 30 Test')
+        mk = lambda u, n, **kw: Barber.objects.create(
+            user=User.objects.create_user(u, password='x'), barbershop=shop, display_name=n, **kw)
+        self.santi = mk('santi_t', 'Santiago')
+        self.cris = mk('cris_t', 'Cristian', es_independiente=True, slot_minutes=40,
+                       service_durations={'silver-t': 40, 'silver-barba-t': 60})
+        sv = lambda n, slug, d: Service.objects.create(name=n, slug=slug, price=Decimal('30000'), duration_minutes=d)
+        self.silver = sv('Silver T', 'silver-t', 60)
+        self.barba = sv('Silver barba T', 'silver-barba-t', 80)
+        self.gold = sv('Gold T', 'gold-t', 90)
+        self.day = _next_working_wednesday()
+
+    def _libres(self, barber, svc):
+        from apps.barbers.availability import day_slots
+        return [s['time'] for s in day_slots(barber, self.day, svc)['slots'] if s['available']]
+
+    def _reservar(self, barber, svc, hora):
+        return self.client.post('/api/bookings/', {
+            'client_name': 'Ana', 'client_phone': '3001234567', 'barber_id': barber.id,
+            'service_id': svc.id, 'date': self.day.isoformat(), 'time': hora, 'privacy_accepted': True,
+        }, content_type='application/json')
+
+    def test_duraciones_solo_de_el(self):
+        dur = lambda b: [b.effective_duration_minutes(s) for s in (self.silver, self.barba, self.gold)]
+        self.assertEqual(dur(self.cris), [40, 60, 90])
+        self.assertEqual(dur(self.santi), [60, 80, 90])
+
+    def test_turnos_cada_40_y_los_demas_cada_30(self):
+        self.assertEqual(self._libres(self.cris, self.silver)[:4], ['10:00', '10:40', '11:20', '12:00'])
+        self.assertEqual(self._libres(self.santi, self.silver)[:3], ['10:00', '10:30', '11:00'])
+
+    def test_todo_turno_ofrecido_se_puede_reservar(self):
+        r = self._reservar(self.cris, self.silver, '10:40')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(Booking.objects.get().duration_minutes, 40)
+        self.assertEqual(self._libres(self.cris, self.silver)[:3], ['10:00', '11:20', '12:00'])
+        self.assertEqual(self._reservar(self.cris, self.silver, '11:20').status_code, 201)
+
+    def test_despues_de_una_cita_sigue_cuando_termina(self):
+        Booking.objects.create(client_name='B', client_phone='3000000002', barber=self.cris, service=self.barba,
+                               date=self.day, time=time(10, 0), duration_minutes=60,
+                               price=Decimal('40000'), status='confirmed')
+        BarberUnavailability.objects.create(barber=self.cris, date=self.day,
+                                            start_time=time(12, 0), end_time=time(13, 0))
+        self.assertEqual(self._libres(self.cris, self.silver)[:3], ['11:00', '13:00', '13:40'])
+
+    def test_la_web_recibe_sus_minutos(self):
+        filas = {b['id']: b for b in self.client.get('/api/reserva/barberos/').json()['barberos']}
+        self.assertEqual(filas[self.cris.id]['duraciones'],
+                         {str(self.silver.id): 40, str(self.barba.id): 60})
+        self.assertEqual(filas[self.santi.id]['duraciones'], {})

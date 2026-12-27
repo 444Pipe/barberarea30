@@ -81,6 +81,17 @@ class Barber(models.Model):
         max_digits=5, decimal_places=2, null=True, blank=True,
         help_text='Porcentaje en Servicio manual (0-100). Vacío: el de su perfil.'
     )
+    # Spec 011 (Cristian, 27-dic-2026): tiempos propios de un barbero, sin tocar
+    # los del catálogo. {slug del servicio: minutos}; lo que no esté usa el catálogo.
+    service_durations = models.JSONField(
+        default=dict, blank=True,
+        help_text='Duración propia por servicio: {"silver-premium": 40}'
+    )
+    # Cada cuántos minutos ofrece turnos la web. Vacío = cada 30, como siempre.
+    slot_minutes = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(5)],
+        help_text='Cada cuántos minutos ofrece turnos. Vacío: cada 30.'
+    )
     # Punto de partida del saldo/ledger: si está fijado, solo se cuentan las
     # comisiones, vales y pagos POSTERIORES a esta fecha. Sirve para "reiniciar"
     # el acumulado de un barbero (ej. Frank) dejando su historial intacto en BD.
@@ -409,9 +420,12 @@ class Barber(models.Model):
 
         Frank usa mínimo 2h por servicio (decisión de negocio); uno más largo
         (Keratina, 4 h) dura lo que dura (spec 002). El resto de barberos toma
-        la duración del servicio (default 60).
+        la duración del servicio (default 60), salvo que tenga una propia para
+        ese servicio en `service_durations` (spec 011).
         """
         base = (service.duration_minutes if service is not None else 60) or 60
+        if service is not None:
+            base = (self.service_durations or {}).get(service.slug) or base
         return max(120, base) if self.is_frank else base
 
     def occupied_minutes(self, stored_duration_minutes):

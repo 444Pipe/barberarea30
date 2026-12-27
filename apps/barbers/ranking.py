@@ -117,6 +117,9 @@ def booking_ranking(*, now=None, service=None):
             'independiente': b.es_independiente,
             'proxima': {'date': nf[0].isoformat(), 'time': nf[1]} if nf else None,
             'servicios': [s.id for s in offered],
+            # Solo los que duran distinto con él (spec 011)
+            'duraciones': {s.id: b.effective_duration_minutes(s) for s in offered
+                           if s.slug in (b.service_durations or {})},
         }))
     ranked.sort(key=lambda item: item[0])
     return [row for _, row in ranked]

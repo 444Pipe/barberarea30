@@ -468,12 +468,17 @@
     if (S.barber === null) return S.services;
     return S.services.filter(function (s) { return offers(S.barber, s); });
   }
+  // Minutos del servicio con el barbero elegido (algunos tienen tiempos propios, spec 011)
+  function svcMinutes(s) {
+    var b = isBarberId(S.barber) ? barberById(S.barber) : null;
+    return (b && b.duraciones && b.duraciones[s.id]) || s.duration_minutes;
+  }
   function renderServices() {
     if (!S.services.length) return;
     if (S.svc && !S.svcOpen) {
       el.svcBox.innerHTML =
         '<div class="rsv-picked' + tierClass(S.svc.name) + '"><div><b>' + esc(S.svc.name) + '</b><small>' + money(S.svc.price) +
-        ' · ' + S.svc.duration_minutes + ' min</small></div>' +
+        ' · ' + svcMinutes(S.svc) + ' min</small></div>' +
         '<button type="button" class="rsv-link" data-act="svc-change">Cambiar</button></div>';
       return;
     }
@@ -490,7 +495,7 @@
         '" aria-pressed="' + !!(S.svc && S.svc.id === s.id) + '"' +
         (c ? ' aria-label="' + esc(s.name) + ', a consulta por WhatsApp"' : '') +
         '><span class="rsv-svc-main"><b>' + esc(s.name) +
-        '</b><small>' + (c ? 'Por WhatsApp' : s.duration_minutes + ' min') + '</small></span><span class="rsv-svc-price">' +
+        '</b><small>' + (c ? 'Por WhatsApp' : svcMinutes(s) + ' min') + '</small></span><span class="rsv-svc-price">' +
         (c ? 'Consulta' : money(s.price)) + '</span></button>';
     }).join('');
     el.svcBox.innerHTML = '<div class="rsv-svcs" role="group" aria-label="Servicios">' + cards + '</div>' +
@@ -859,7 +864,7 @@
     var x = hm(time), ini = parseYmd(day);
     ini.setHours(x.h, x.m, 0, 0);
     // Duración real que devuelve el servidor (Frank = 2 h); si no llega, la del servicio.
-    var mins = Number(data.duration_minutes) || Number(svc.duration_minutes) || 60;
+    var mins = Number(data.duration_minutes) || Number(svcMinutes(svc)) || 60;
     var fin = new Date(ini.getTime() + mins * 60000);
     var cf = function (d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00'; };
     var lugar = 'Área 30 Barber Club, ' + DIRECCION;

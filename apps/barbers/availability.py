@@ -88,6 +88,11 @@ def day_slots(barber, target_date, service=None, *, now=None, prefetched=None):
 
     # Para cada slot se verifica que TODO el servicio quepa libre. Ejemplo:
     # Diamond VIP (120 min) a las 11:00 necesita 11:00–13:00 libre.
+    # Con turnos propios (spec 011) la lista avanza cada `slot_minutes`, y después
+    # de una cita o bloqueo vuelve a empezar justo cuando termina: sin huecos.
+    turno = barber.slot_minutes
+    ocupado = booked_ranges + unavail_ranges
+
     slots = []
     current = datetime.combine(target_date, start_time)
     end = datetime.combine(target_date, end_time)
@@ -97,12 +102,16 @@ def day_slots(barber, target_date, service=None, *, now=None, prefetched=None):
     # hora exacta (domingos y festivos: 6:30 p.m.); sin él, se ofrecen bloques
     # hasta el cierre y el servicio debe caber antes de esa hora.
     if last_start:
-        slot_limit = datetime.combine(target_date, last_start) + timedelta(minutes=SLOT_SIZE)
+        slot_limit = datetime.combine(target_date, last_start) + timedelta(minutes=1 if turno else SLOT_SIZE)
     else:
         slot_limit = end
 
     while current < slot_limit:
-        slot_end = current + timedelta(minutes=SLOT_SIZE)
+        slot_end = current + timedelta(minutes=turno or SLOT_SIZE)
+        if turno:
+            fines = [f for i, f in ocupado if i < slot_end and f > current]
+            if fines:
+                slot_end = min(fines)
         service_end = current + timedelta(minutes=service_duration)
 
         is_available = True
