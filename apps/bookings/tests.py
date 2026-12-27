@@ -1362,3 +1362,40 @@ class PanelReservasSinComentariosTests(_KeratinaBase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, 'id="walkin-form"')
         self.assertNotContains(r, '{#')
+
+
+@mock.patch('threading.Thread')
+class CitaRepetidaTests(_KeratinaBase):
+    """26-dic-2026: un cliente quedó con dos citas seguidas el mismo día. La
+    página pregunta si la segunda es para otra persona; no la bloquea."""
+
+    def _reservar(self, hora, nombre='Samuel Pérez', tel='321 396 8474', dia=None, **extra):
+        return self.client.post('/api/bookings/', {
+            'client_name': nombre, 'client_phone': tel, 'service_id': self.silver.id,
+            'barber_id': self.carlos.id, 'date': (dia or self.day).strftime('%Y-%m-%d'),
+            'time': hora, 'privacy_accepted': True, 'avisa_repetida': True, **extra,
+        }, content_type='application/json')
+
+    def test_avisa_con_la_hora_y_deja_confirmar(self, _thread):
+        self.assertEqual(self._reservar('14:00').status_code, 201)
+        r = self._reservar('15:00', nombre='samuel  pérez', tel='+57 3213968474')
+        self.assertEqual(r.status_code, 409)
+        self.assertTrue(r.json()['cita_repetida'])
+        self.assertIn('2:00 PM', r.json()['error'])
+        self.assertEqual(Booking.objects.count(), 1)
+        r = self._reservar('15:00', nombre='Su hijo', confirma_repetida=True)
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_con_otro_nombre_no_revela_la_hora(self, _thread):
+        self._reservar('14:00')
+        r = self._reservar('15:00', nombre='Curioso')
+        self.assertEqual(r.status_code, 409)
+        self.assertNotIn('2:00', r.json()['error'])
+        self.assertNotIn('Samuel', r.json()['error'])
+
+    def test_no_avisa_si_cancelo_u_otro_celular_o_pagina_vieja(self, _thread):
+        self._reservar('14:00')
+        self.assertEqual(self._reservar('15:00', tel='3000000000').status_code, 201)
+        self.assertEqual(self._reservar('16:00', avisa_repetida=False).status_code, 201)
+        Booking.objects.update(status='cancelled')
+        self.assertEqual(self._reservar('17:00').status_code, 201)

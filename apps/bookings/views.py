@@ -143,6 +143,32 @@ def _bloquear_silla(barber):
     list(Barber.objects.select_for_update().filter(id__in=sorted(barber.silla_ids())).order_by('id'))
 
 
+def _cita_repetida(data, req_d):
+    """Aviso si ese celular ya tiene una cita activa ese día, o None.
+
+    La hora solo se dice si también coincide el nombre: esto es público y no
+    debe servir para averiguar a qué hora va otra persona. Tampoco dice con quién.
+    """
+    from apps.clients.loyalty import phone_key
+
+    clave = phone_key(str(data.get('client_phone') or ''))
+    if len(clave) < 7:
+        return None
+    citas = [
+        (nombre, hora) for nombre, telefono, hora in
+        Booking.objects.filter(date=req_d, status__in=['pending', 'confirmed'])
+        .order_by('time').values_list('client_name', 'client_phone', 'time')
+        if phone_key(telefono) == clave
+    ]
+    if not citas:
+        return None
+    nombre = ' '.join(str(data.get('client_name') or '').split()).casefold()
+    for otro, hora in citas:
+        if ' '.join(otro.split()).casefold() == nombre:
+            return f"Ya tienes una cita ese día a las {hora.strftime('%I:%M %p').lstrip('0')}. ¿Esta es para otra persona?"
+    return 'Ya hay una cita ese día con este celular. ¿Esta es para otra persona?'
+
+
 def _create_booking(request, data, *, is_walk_in, force=False):
     """Crea una reserva. Lo comparten el sitio público y el walk-in del panel.
 
@@ -252,6 +278,14 @@ def _create_booking(request, data, *, is_walk_in, force=False):
         not_his = service_barber_problem(service, barber)
         if not_his:
             return Response({'error': not_his}, status=400)
+
+    # Mismo celular, mismo día: se avisa, no se bloquea (un papá reserva para él
+    # y su hijo). Solo si la página sabe mostrar el aviso (`avisa_repetida`).
+    if (not is_walk_in and str(data.get('avisa_repetida', '')).lower() == 'true'
+            and str(data.get('confirma_repetida', '')).lower() != 'true'):
+        aviso = _cita_repetida(data, req_d)
+        if aviso:
+            return Response({'ok': False, 'cita_repetida': True, 'error': aviso}, status=409)
 
     # ── Nivel 2: chequeo final + creación, serializados por barbero ─────────
     # BIZ-06: select_for_update dentro de la transacción ordena dos requests

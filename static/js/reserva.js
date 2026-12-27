@@ -43,7 +43,7 @@
     data: $('rsv-blk-data'),
     name: $('rsv-name'), phone: $('rsv-phone'), more: $('rsv-more'), extra: $('rsv-extra'),
     email: $('rsv-email'), notes: $('rsv-notes'), optin: $('rsv-optin'), forget: $('rsv-forget'),
-    err: $('rsv-err'), sumWhat: $('rsv-sum-what'), sumPrice: $('rsv-sum-price'), book: $('rsv-book'),
+    err: $('rsv-err'), dup: $('rsv-dup'), dupMsg: $('rsv-dup-msg'), sumWhat: $('rsv-sum-what'), sumPrice: $('rsv-sum-price'), book: $('rsv-book'),
     sSvc: $('rsv-s-svc'), sDay: $('rsv-s-day'), sTime: $('rsv-s-time'), sBarber: $('rsv-s-barber'), sPrice: $('rsv-s-price'),
     done: $('rsv-done'), prog: $('rsv-prog'), vWhen: $('rsv-v-when'), vData: $('rsv-v-data'),
     aside: document.querySelector('.rsv-aside')
@@ -59,7 +59,8 @@
     day: null, dayByUser: false, seeking: false,
     time: null,
     avail: {},            // "svcId|fecha|barbero" → { status, times: {hora: [ids libres]}, listed: [horas] }
-    sending: false, againDismissed: false
+    sending: false, againDismissed: false,
+    dupOk: null           // "celular|fecha" que el cliente confirmó que es para otra persona
   };
 
   // ─── Utilidades ───────────────────────────────────────────────
@@ -702,7 +703,14 @@
   }
 
   function showErr(msg) { el.err.textContent = msg; el.err.hidden = false; el.err.scrollIntoView({ behavior: smooth(), block: 'center' }); }
-  function hideErr() { el.err.hidden = true; el.err.textContent = ''; }
+  function hideErr() { el.err.hidden = true; el.err.textContent = ''; el.dup.hidden = true; }
+  // Ese celular ya tiene cita ese día: se pregunta si es para otra persona.
+  function dupKey() { return phoneDigits() + '|' + S.day; }
+  function showDup(msg) {
+    el.dupMsg.textContent = msg; el.dup.hidden = false;
+    el.dup.scrollIntoView({ behavior: smooth(), block: 'center' });
+    $('rsv-dup-yes').focus({ preventScroll: true });
+  }
 
   // ─── Acciones ─────────────────────────────────────────────────
   function openWhatsApp(text) {
@@ -809,7 +817,9 @@
       date: day,
       time: time,
       privacy_accepted: true,          // tocar Reservar = aceptar (texto bajo el botón)
-      marketing_opt_in: el.optin.checked
+      marketing_opt_in: el.optin.checked,
+      avisa_repetida: true,
+      confirma_repetida: S.dupOk === dupKey()
     };
     var headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
     var token = csrfToken(); if (token) headers['X-CSRFToken'] = token;
@@ -821,13 +831,15 @@
       })
       .then(function (res) {
         if (res.ok && (res.data.ok || res.data.id)) {
-          remember({
+          // Para otra persona: este navegador sigue recordando a su dueño.
+          if (!payload.confirma_repetida) remember({
             name: payload.client_name, phone: payload.client_phone, email: payload.client_email,
             svcId: svc.id, barberId: S.barber
           });
           showDone(res.data, payload, svc, day, time);
           return;
         }
+        if (res.data.cita_repetida) { showDup(firstError(res.data)); return; }
         showErr(firstError(res.data));
         // Lo más común: alguien tomó esa hora mientras tanto. Se refrescan las horas.
         delete S.avail[availKey(svc, day)];
@@ -890,6 +902,8 @@
     S.svc = null; S.svcOpen = true; S.day = null; S.dayByUser = false; S.time = null;
     S.barber = null; S.barberOpen = true; S.againDismissed = false; S.avail = {};
     el.notes.value = ''; el.optin.checked = false;
+    if (S.dupOk) { el.name.value = ''; el.phone.value = ''; el.email.value = ''; }
+    S.dupOk = null;
     hideErr(); prefill(); render();
     // La cita recién creada cambia la próxima hora libre y el orden.
     loadBarbers(null).then(render);
@@ -1033,6 +1047,18 @@
     var m = missing();
     if (m) { focusMissing(m[0]); return; }
     submit();
+  });
+
+  $('rsv-dup-yes').addEventListener('click', function () {
+    S.dupOk = dupKey();
+    el.name.value = '';
+    hideErr(); renderSummary();
+    el.name.placeholder = 'Nombre de la otra persona';
+    focusMissing('name');
+  });
+  $('rsv-dup-no').addEventListener('click', function () {
+    showErr('Listo, no hicimos otra reserva: tu cita sigue en pie. Si quieres cambiar la hora, escríbenos por WhatsApp.');
+    el.dup.hidden = true;
   });
 
   // ─── Arranque ─────────────────────────────────────────────────
