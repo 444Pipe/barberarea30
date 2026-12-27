@@ -182,9 +182,20 @@ def dashboard_stats_view(request):
     # Today's bookings for Kanban
     today_bookings = (
         base.filter(date=today)
-        .select_related('barber', 'service')
+        .select_related('barber', 'service', 'sale__payment_method')
         .order_by('time')
     )
+
+    def _pago(booking):
+        """Cómo se pagó la cita, o None si no tiene una venta vigente."""
+        sale = getattr(booking, 'sale', None)
+        if sale is None or sale.approval_status == Sale.STATUS_REJECTED:
+            return None
+        metodo = sale.payment_method
+        # Sin método cuenta como efectivo, igual que en Caja.
+        if metodo is None:
+            return {'tipo': 'efectivo', 'nombre': 'Efectivo'}
+        return {'tipo': metodo.slug, 'nombre': metodo.name}
 
     kanban = defaultdict(list)
     for b in today_bookings:
@@ -197,6 +208,7 @@ def dashboard_stats_view(request):
             'service': b.service.name if b.service else '',
             'status': b.status,
             'price': int(b.price),
+            'pago': _pago(b),
         })
 
     # Cancel rate (this month)
@@ -220,6 +232,7 @@ def dashboard_stats_view(request):
         for items in kanban.values():
             for item in items:
                 item.pop('price', None)
+                item.pop('pago', None)
     return Response({
         'revenue': None if is_barber_only else {
             'day': day_revenue,

@@ -302,3 +302,50 @@ class IndependienteFueraDeEstadisticasTests(TestCase):
                         f'/api/admin/barbers/{self.esc.indep.pk}/stats/'):
                 r = self.client.get(url)
                 self.assertIn(r.status_code, (403, 404), (user.username, url))
+
+
+class MetodoDePagoEnElDashboardTests(TestCase):
+    """La agenda del Dashboard Diario dice cómo se pagó cada cita."""
+
+    def setUp(self):
+        from apps.cashflow.models import PaymentMethod
+        shop = Barbershop.objects.create(name='Área 30 Test')
+        self.admin = User.objects.create_user('admin_t', password='x')
+        UserProfile.objects.create(user=self.admin, role='superadmin', barbershop=shop)
+        self.user = User.objects.create_user('jesus_t', password='x')
+        UserProfile.objects.create(user=self.user, role='barber', barbershop=shop)
+        self.barber = Barber.objects.create(user=self.user, barbershop=shop, display_name='Jesús')
+        self.svc = Service.objects.create(name='Silver', slug='silver-t', price=Decimal('30000'))
+        self.efectivo = PaymentMethod.objects.get_or_create(
+            slug='efectivo', defaults={'name': 'Efectivo'})[0]
+        self.transferencia = PaymentMethod.objects.get_or_create(
+            slug='transferencia', defaults={'name': 'Transferencia'})[0]
+
+    def _cita(self, hora, metodo=None, venta=True, estado='approved'):
+        bk = Booking.objects.create(
+            client_name=f'C{hora}', client_phone=f'30000000{hora:02d}', barber=self.barber,
+            service=self.svc, date=DAY, time=time(hora, 0), price=Decimal(30000),
+            status='completed')
+        if venta:
+            Sale.objects.create(
+                booking=bk, barber=self.barber, service=self.svc, base_price=Decimal(30000),
+                payment_method=metodo, approval_status=estado)
+
+    def _agenda(self, user):
+        self.client.force_login(user)
+        r = self.client.get('/api/admin/stats/dashboard/', {'date': DAY.isoformat()})
+        self.assertEqual(r.status_code, 200)
+        return r.json()['today_kanban']['Jesús']
+
+    def test_dice_como_se_pago(self):
+        self._cita(9, self.efectivo)
+        self._cita(10, self.transferencia)
+        self._cita(11)                                        # sin método = efectivo, como en Caja
+        self._cita(12, venta=False)
+        self._cita(13, self.transferencia, estado='rejected')
+        tipos = [c['pago'] and c['pago']['tipo'] for c in self._agenda(self.admin)]
+        self.assertEqual(tipos, ['efectivo', 'transferencia', 'efectivo', None, None])
+
+    def test_el_barbero_no_recibe_el_dato(self):
+        self._cita(9, self.efectivo)
+        self.assertNotIn('pago', self._agenda(self.user)[0])

@@ -472,6 +472,20 @@ document.addEventListener('DOMContentLoaded', function() {
     }).join('');
     return;
     {% endif %}
+    // Loguito de cómo se pagó: billete = efectivo, celular = transferencia.
+    const PAGO_ICONOS = {
+      efectivo: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+      transferencia: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M9 9h6l-2-2M15 13H9l2 2M11 18.5h2"/>',
+      otro: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+    };
+    const pagoIcono = (pago) => {
+      if (!pago) return '';
+      const texto = esc('Pagado: ' + pago.nombre);
+      const color = pago.tipo === 'transferencia' ? 'text-sky-300 bg-sky-500/15' : 'text-emerald-300 bg-emerald-500/15';
+      return `<span class="inline-flex items-center justify-center w-6 h-6 rounded-md ${color}" role="img" aria-label="${texto}" title="${texto}">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PAGO_ICONOS[pago.tipo] || PAGO_ICONOS.otro}</svg>
+      </span>`;
+    };
     container.innerHTML = '';
     for (const [barberName, bookings] of Object.entries(kanban)) {
       const col = document.createElement('div');
@@ -496,7 +510,10 @@ document.addEventListener('DOMContentLoaded', function() {
             <span class="ml-2 text-white/80">${esc(b.client)}</span>
             ${b.phone ? `<div class="mt-1">${window.phoneLinks(b.phone)}</div>` : ''}
           </div>
-          <span>${statusIcons[b.status] || '⏳'}</span>
+          <div class="flex ${b.phone ? 'flex-col gap-1' : 'gap-2'} items-center flex-shrink-0">
+            ${b.status === 'completed' ? pagoIcono(b.pago) : ''}
+            <span>${statusIcons[b.status] || '⏳'}</span>
+          </div>
         </div>`;
       });
 
