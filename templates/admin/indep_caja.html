@@ -187,6 +187,7 @@
     try {
       pendientes = (await I.api('citas-por-cobrar/')).citas;
       pintarPendientes();
+      cobrarDesdeAgenda();
     } catch (e) { I.toastError(e); }
   }
 
@@ -219,11 +220,9 @@
     return citaActual.precio - desc + I.pesos($('ic-propina').value);
   }
 
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-cobrar]');
-    if (b) {
-      citaActual = pendientes.find(c => String(c.id) === b.dataset.cobrar);
-      if (!citaActual) return;
+  function abrirCobro(id) {
+      citaActual = pendientes.find(c => String(c.id) === String(id));
+      if (!citaActual) return false;
       $('ic-cobro-detalle').textContent = `${citaActual.cliente || 'Cliente'} · ${citaActual.servicio} · ${I.fecha(citaActual.fecha)} ${citaActual.hora}`;
       const dif = $('ic-cobro-difiere');
       dif.classList.toggle('hidden', !citaActual.precio_difiere);
@@ -235,8 +234,22 @@
       $('ic-metodo').value = 'efectivo';
       $('ic-total').textContent = I.money(totalCobro());
       I.abrir(mCobro);
-      return;
-    }
+      return true;
+  }
+
+  // "Cobrar" desde Mi agenda (?cobrar=ID): abre de una el cobro de esa cita.
+  function cobrarDesdeAgenda() {
+    const id = new URLSearchParams(location.search).get('cobrar');
+    if (!id) return;
+    history.replaceState(null, '', location.pathname);
+    const cita = pendientes.find(c => String(c.id) === id);
+    if (cita && cita.cobrable) { abrirCobro(id); return; }
+    window.showToast && window.showToast(cita ? 'Ese servicio no se cobra aquí.' : 'Esa cita ya no está por cobrar.', 'error');
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-cobrar]');
+    if (b) { abrirCobro(b.dataset.cobrar); return; }
     const a = e.target.closest('[data-anular]');
     if (a) {
       cobroAnular = a.dataset.anular;

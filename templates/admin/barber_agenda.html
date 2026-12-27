@@ -143,18 +143,23 @@
   function showSold() { return !!(state.week && state.week.show_sold); }
   // Spec 005: el perfil independiente cobra en "Mi caja" (no en Reservas del local).
   function isIndep() { return !!(state.week && state.week.independiente); }
-  function indepActions(b) {
+  function indepActions(b, d) {
     if (!isIndep()) {
       return '<a href="/admin-panel/bookings/" class="h-11 rounded-lg border border-white/10 text-smoke/70 text-xs uppercase tracking-widest flex items-center justify-center hover:text-gold">Ir a Reservas</a>';
     }
     if (!ES_DUENO_INDEP) return '';   // soporte: Mi caja es solo del dueño
+    // Se cobra desde el día de la cita (igual que "Por cobrar" en Mi caja).
+    if (['pending', 'confirmed'].includes(b.status) && d.date <= isoDate(new Date())) {
+      return `<a href="/admin-panel/independiente/caja/?cobrar=${b.id}" class="h-11 rounded-lg bg-gold text-jet text-xs font-bold uppercase tracking-widest flex items-center justify-center">Cobrar</a>`;
+    }
     return '<a href="/admin-panel/independiente/caja/" class="h-11 rounded-lg border border-gold/40 text-gold text-xs uppercase tracking-widest flex items-center justify-center hover:bg-gold/10">Ir a Mi caja</a>';
   }
   // Spec 005: el independiente (y soporte) mueve o cancela sus citas desde aquí;
   // no tiene la página de Reservas del local.
   function indepManage(b, d) {
     if (!isIndep() || !['pending', 'confirmed'].includes(b.status)) return '';
-    const field = 'h-11 w-full min-w-0 rounded-lg bg-jet border border-white/10 px-3 text-sm text-white';
+    // appearance-none: en iPhone los campos de fecha y hora se salían y se montaban.
+    const field = 'appearance-none block h-11 w-full min-w-0 max-w-full rounded-lg bg-jet border border-white/10 px-3 text-sm text-white';
     return `<div class="mt-5 pt-4 border-t border-white/5">
         <p class="text-smoke/40 text-xs uppercase tracking-wider mb-2">Cambiar día y hora</p>
         <div class="grid grid-cols-2 gap-2">
@@ -631,8 +636,8 @@
       ${b.notes ? `<div class="mt-3"><p class="text-smoke/40 text-xs uppercase tracking-wider mb-1">Notas</p><p class="text-sm text-smoke/80 whitespace-pre-wrap break-words">${esc(b.notes)}</p></div>` : ''}
       ${indepManage(b, d)}
       <div class="grid grid-cols-2 gap-2 mt-5">
-        ${indepActions(b)}
-        <button type="button" data-close class="h-11 rounded-lg bg-gold text-jet text-xs font-bold uppercase tracking-widest">Cerrar</button>
+        <button type="button" data-close class="h-11 rounded-lg ${isIndep() ? 'border border-white/15 text-smoke/70' : 'bg-gold text-jet font-bold order-last'} text-xs uppercase tracking-widest">${isIndep() ? 'Volver' : 'Cerrar'}</button>
+        ${indepActions(b, d)}
       </div>`;
     document.getElementById('ag-sheet').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
